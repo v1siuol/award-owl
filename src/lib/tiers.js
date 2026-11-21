@@ -1,0 +1,174 @@
+// Hotel elite tiers: nights earned this calendar year and the gap to the next tier.
+// Thresholds as published for the 2026 qualifying year:
+//   World of Hyatt  https://world.hyatt.com/content/gp/en/tiers-and-benefits.html
+//     Discoverist 10 nights or 25,000 base points, Explorist 30 / 50,000, Globalist 60 / 100,000.
+//   Marriott Bonvoy https://www.marriott.com/loyalty/member-benefits.mi
+//     Silver 10 nights, Gold 25, Platinum 50, Titanium 75, Ambassador 100 plus qualifying spend.
+//   Hilton Honors https://www.hilton.com/en/hilton-honors/member-benefits/
+//   IHG One Rewards https://www.ihg.com/onerewards/content/us/en/tier-benefits
+
+const LADDERS = {
+  hyatt: {
+    site: 'Hyatt',
+    tiers: [
+      { name: 'Discoverist', nights: 10, basePoints: 25000 },
+      { name: 'Explorist', nights: 30, basePoints: 50000 },
+      { name: 'Globalist', nights: 60, basePoints: 100000 },
+    ],
+  },
+  marriott: {
+    site: 'Marriott',
+    tiers: [
+      { name: 'Silver Elite', nights: 10 },
+      { name: 'Gold Elite', nights: 25 },
+      { name: 'Platinum Elite', nights: 50 },
+      { name: 'Titanium Elite', nights: 75 },
+      { name: 'Ambassador Elite', nights: 100, extra: '另需 $23,000 合格消费' },
+    ],
+  },
+  hilton: {
+    site: 'Hilton',
+    tiers: [
+      { name: 'Silver', nights: 10, stays: 4, eligibleSpend: 2500 },
+      { name: 'Gold', nights: 25, stays: 15, eligibleSpend: 6000 },
+      { name: 'Diamond', nights: 50, stays: 25, eligibleSpend: 11500 },
+      { name: 'Diamond Reserve', nights: 80, stays: 40, eligibleSpend: 18000, requiresSpend: true },
+    ],
+  },
+  ihg: {
+    site: 'IHG',
+    baseTier: 'club member',
+    tiers: [
+      { name: 'Silver Elite', nights: 10 },
+      { name: 'Gold Elite', nights: 20, qualifyingPoints: 40000 },
+      { name: 'Platinum Elite', nights: 40, qualifyingPoints: 60000 },
+      { name: 'Diamond Elite', nights: 70, qualifyingPoints: 120000 },
+    ],
+  },
+  delta: {
+    site: 'Delta',
+    baseTier: 'skymiles member',
+    tiers: [
+      { name: 'Silver Medallion', mqd: 5000 },
+      { name: 'Gold Medallion', mqd: 10000 },
+      { name: 'Platinum Medallion', mqd: 15000 },
+      { name: 'Diamond Medallion', mqd: 28000 },
+    ],
+  },
+  american: {
+    site: 'American Airlines',
+    baseTier: 'aadvantage member',
+    tiers: [
+      { name: 'Gold', loyaltyPoints: 40000 },
+      { name: 'Platinum', loyaltyPoints: 75000 },
+      { name: 'Platinum Pro', loyaltyPoints: 125000 },
+      { name: 'Executive Platinum', loyaltyPoints: 200000 },
+    ],
+  },
+  alaska: {
+    site: 'Alaska Airlines',
+    baseTier: 'atmos member',
+    tiers: [
+      { name: 'Atmos Silver', statusPoints: 20000 },
+      { name: 'Atmos Gold', statusPoints: 40000 },
+      { name: 'Atmos Platinum', statusPoints: 80000 },
+      { name: 'Atmos Titanium', statusPoints: 135000 },
+    ],
+  },
+};
+
+const n = (v) => v.toLocaleString('en-US');
+const AMOUNTS = {
+  nights: (v) => `${n(v)} 晚`,
+  stays: (v) => `${n(v)} 次入住`,
+  basePoints: (v) => `${n(v)} 基础积分`,
+  qualifyingPoints: (v) => `${n(v)} 合格积分`,
+  eligibleSpend: (v) => `$${n(Math.round(v * 100) / 100)} 合格消费`,
+  mqd: (v) => `${n(v)} MQD`,
+  loyaltyPoints: (v) => `${n(v)} Loyalty Points`,
+  statusPoints: (v) => `${n(v)} Status Points`,
+};
+
+// Colour family for a tier chip, shared across programs so the same level looks the same:
+// silver, gold, platinum, titanium (also United 1K), the top tiers (Globalist, Ambassador,
+// Global Services), Hyatt's Discoverist / Explorist, and Bilt Blue. Base membership: null.
+export function tierTone(tier) {
+  const t = String(tier || '').toLowerCase().replace(/[®™℠]/g, '').replace(/^lifetime\s+/, '').trim();
+  if (/globalist|ambassador|global services|^(?:delta 360|conciergekey|executive platinum|atmos titanium|diamond (?:reserve|elite|medallion))$/.test(t)) return 'top';
+  if (/titanium|\b1k\b|^platinum pro$/.test(t)) return 'titanium';
+  if (/platinum|^diamond$/.test(t)) return 'platinum';
+  if (/gold/.test(t)) return 'gold';
+  if (/silver/.test(t)) return 'silver';
+  if (/explorist/.test(t)) return 'explorist';
+  if (/discoverist/.test(t)) return 'discoverist';
+  if (/^blue$/.test(t)) return 'blue';
+  return null;
+}
+
+// Tier thresholds as progress-bar ticks. Tiers without a threshold on this path have no tick.
+export function tierTicks(programId, measure) {
+  return (LADDERS[programId]?.tiers || []).flatMap((tier) => tier[measure] == null ? [] : [{ at: tier[measure], name: tier.name }]);
+}
+export const nightTicks = (programId) => tierTicks(programId, 'nights');
+
+function tierIndex(ladder, currentTier) {
+  const tier = String(currentTier || '').trim().replace(/^lifetime\s+/i, '').toLowerCase();
+  const index = ladder.tiers.findIndex(({ name }) => name.toLowerCase() === tier);
+  return index >= 0 || tier === (ladder.baseTier || 'member') ? index : null;
+}
+
+function pathsTo(tier) {
+  if (tier.requiresSpend) return [['nights', 'eligibleSpend'], ['stays', 'eligibleSpend']];
+  return Object.keys(AMOUNTS).filter((measure) => tier[measure] != null).map((measure) => [measure]);
+}
+
+export function tierPaths(programId, currentTier) {
+  const ladder = LADDERS[programId];
+  if (!ladder) return [];
+  const index = tierIndex(ladder, currentTier) ?? -1;
+  return pathsTo(ladder.tiers[index + 1] || ladder.tiers[index]);
+}
+
+// Name of the tier after `currentTier` (null at the top or when the tier is unknown).
+export function nextTierName(programId, currentTier) {
+  const ladder = LADDERS[programId];
+  const index = ladder && tierIndex(ladder, currentTier);
+  return index == null ? null : ladder.tiers[index + 1]?.name ?? null;
+}
+
+// Nights needed for a tier ("Titanium Elite" -> 75), or null.
+export function tierNights(programId, tierName) {
+  const name = String(tierName || '').replace(/^lifetime\s+/i, '').trim().toLowerCase();
+  return LADDERS[programId]?.tiers.find((t) => t.name.toLowerCase() === name)?.nights ?? null;
+}
+
+export const tierDeadline = (progress) => progress?.deadline ?? (progress?.year ? `${progress.year}-12-31` : null);
+
+// "距 Explorist：还差 18 晚，或 46,900 基础积分", or a top-tier line. Null when the tier is unknown.
+export function tierGapText(programId, progress, currentTier) {
+  const ladder = LADDERS[programId];
+  if (!ladder || !progress) return null;
+  const lifetime = /^lifetime\s+/i.test(String(currentTier || '').trim());
+  const index = tierIndex(ladder, currentTier);
+  if (index == null) return null;
+  const isTop = index === ladder.tiers.length - 1;
+  const target = ladder.tiers[isTop ? index : index + 1];
+  const paths = pathsTo(target);
+  const extra = target.extra ? `（${target.extra}）` : '';
+  if (isTop && lifetime) return `已是最高等级 ${target.name}（终身），不用保级`;
+  if (paths.some((path) => path.every((key) => progress[key] != null && progress[key] >= target[key]))) {
+    if (isTop) return `已是最高等级 ${target.name}，今年已够保级${extra}`;
+    return extra ? `房晚已够 ${target.name}${extra}` : `已达到 ${target.name} 门槛，等 ${ladder.site} 更新会籍`;
+  }
+
+  const gaps = paths.filter((path) => path.some((key) => progress[key] != null)).map((path) =>
+    path.flatMap((key) => {
+      const current = progress[key];
+      if (current == null) return `需 ${AMOUNTS[key](target[key])}（进度未知）`;
+      return current < target[key] ? AMOUNTS[key](target[key] - current) : [];
+    }).join('，且 '));
+  const gap = [...new Set(gaps)].join('，或 ');
+  if (!gap) return null;
+  // Below the top tier a co-brand credit card may already cover requalification.
+  return isTop ? `已是最高等级 ${target.name}；保级还差 ${gap}${extra}` : `距 ${target.name}：还差 ${gap}${extra}`;
+}

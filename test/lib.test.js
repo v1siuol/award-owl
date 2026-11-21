@@ -1,0 +1,363 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { captureChanges, trackCapture } from '../src/lib/capture-changes.js';
+import { expiryIsFar, firstReminderDays } from '../src/lib/expiry.js';
+import { applyOrder, moveKey, stepKey } from '../src/lib/order.js';
+import { addMonths, calendarSpan, daysBetween, findDate, lastDateIn, spanText, todayISO } from '../src/lib/dates.js';
+import { csvCell, toCSV, toJSON } from '../src/lib/export.js';
+import { dueReminders } from '../src/lib/reminders.js';
+import { shouldAutoRefresh, shouldRefreshOnVisit } from '../src/lib/schedule.js';
+import { applyCapture, buildDashboard, normalizeSettings, staleAge } from '../src/lib/store.js';
+import { htmlToLines } from '../src/lib/text.js';
+
+const TODAY = '2026-11-20';
+const SETTINGS = normalizeSettings();
+
+function record(overrides = {}) {
+  return {
+    program: 'hyatt',
+    programName: 'World of Hyatt',
+    accountKey: 'hyatt:789A',
+    account: { memberLast4: '789A', tier: 'Discoverist', status: null },
+    points: { balance: 381, lastActivity: null, expiresAt: null, expiresInferred: false },
+    awards: [],
+    sourcePage: 'awards',
+    url: 'https://www.hyatt.com/profile/en-US/awards',
+    capturedAt: '2026-11-20T12:00:00.000Z',
+    warnings: [],
+    ...overrides,
+  };
+}
+const award = (id, expiresAt, label = 'Free Night Award') => ({ id, type: 'free-night', label, category: null, expiresAt, expiresText: null, details: [] });
+
+test('findDate formats and ordering', () => {
+  assert.equal(findDate('Expires Nov 20, 2026'), '2026-11-20');
+  assert.equal(findDate('Expires November 5th 2026'), '2026-11-05');
+  assert.equal(findDate('valid until 5 Dec 2026'), '2026-12-05');
+  assert.equal(findDate('2027-02-28'), '2027-02-28');
+  assert.equal(findDate('Exp 03/01/27'), '2027-03-01');
+  assert.equal(findDate('Feb 30, 2027'), null);
+  assert.equal(findDate('Issued Jan 2, 2026 · Expires Jul 1, 2026'), '2026-01-02', 'earliest date in the text wins');
+  assert.equal(findDate('no date here'), null);
+  assert.equal(findDate('2026年10月14日'), '2026-10-14');
+  assert.equal(lastDateIn('Sep 29 - Oct 2, 2026'), '2026-10-02');
+  assert.equal(lastDateIn('Dec 30, 2025 – Jan 2, 2026'), '2026-01-02');
+  assert.equal(lastDateIn('Oct 14, 2026'), '2026-10-14');
+  assert.equal(lastDateIn('2026-10-14'), '2026-10-14', 'ISO dashes are not a range');
+});
+
+test('date arithmetic', () => {
+  assert.equal(addMonths('2026-10-30', 24), '2028-10-30');
+  assert.equal(addMonths('2026-01-31', 1), '2026-02-28');
+  assert.equal(addMonths('2027-12-15', 2), '2028-02-15');
+  assert.equal(daysBetween('2026-11-20', '2026-11-25'), 5);
+  assert.equal(daysBetween('2026-11-20', '2026-11-19'), -1);
+  assert.equal(daysBetween('2026-03-07', '2026-03-09'), 2, 'DST changes do not skew the count');
+  assert.equal(todayISO(new Date(2026, 10, 20, 23, 59)), '2026-11-20');
+});
+
+test('htmlToLines keeps inline text together and drops scripts', () => {
+  assert.deepEqual(
+    htmlToLines('<div>Expires <span>Dec 10,</span> <b>2026</b></div><script>var x = "<p>no</p>";</script><p>A &amp; B&nbsp;C</p>'),
+    ['Expires Dec 10, 2026', 'A & B C'],
+  );
+});
+
+test('settings normalization', () => {
+  const defaults = {
+    reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, syncPrograms: [],
+    unitedTrackers: ['miles', 'travelBank', 'wallet', 'plusPoints', 'clubPasses', 'premierProgress'],
+  };
+  assert.deepEqual(normalizeSettings(), defaults);
+  assert.deepEqual(normalizeSettings({ reminderDays: '7， 30,30 abc 90', staleDays: '14' }), { ...defaults, reminderDays: [90, 30, 7], staleDays: 14 });
+  assert.deepEqual(normalizeSettings({ reminderDays: '', staleDays: 'x' }), defaults);
+  assert.deepEqual(normalizeSettings({ autoCapture: true, autoRefreshDays: '7' }), { ...defaults, autoCapture: true, autoRefreshDays: 7 });
+  assert.equal(normalizeSettings({ autoCapture: 'yes' }).autoCapture, false, 'only a real boolean turns it on');
+  assert.equal(normalizeSettings({ autoRefreshDays: 500 }).autoRefreshDays, 90);
+  assert.equal(normalizeSettings({ autoRefreshDays: -3 }).autoRefreshDays, 0);
+  assert.equal(normalizeSettings({ autoRefreshDays: 2.5 }).autoRefreshDays, 0);
+  assert.deepEqual(normalizeSettings({ syncPrograms: ['marriott', 'unknown', 'marriott', 'hyatt'] }).syncPrograms, ['hyatt', 'marriott']);
+  assert.deepEqual(normalizeSettings({ syncPrograms: 'hyatt' }).syncPrograms, []);
+  assert.deepEqual(normalizeSettings({ unitedTrackers: [] }).unitedTrackers, []);
+  assert.deepEqual(normalizeSettings({ unitedTrackers: ['clubPasses', 'invalid', 'clubPasses'] }).unitedTrackers, ['clubPasses']);
+});
+
+test('refresh on visiting hyatt.com: off by default, at most once a day', () => {
+  // Local-time timestamps, so the calendar-day check does not depend on the machine's time zone.
+  const local = (d, h) => new Date(2026, 10, d, h).toISOString();
+  const now = Date.parse(local(20, 21));
+  const on = normalizeSettings({ autoCapture: true, syncPrograms: ['hyatt'] });
+  const at = (iso) => applyCapture({}, [], record({ capturedAt: iso })).records;
+  assert.deepEqual(shouldRefreshOnVisit({ records: {}, settings: normalizeSettings(), now }), { due: false, reason: 'off' });
+  assert.deepEqual(shouldRefreshOnVisit({ records: {}, settings: on, now }), { due: true, reason: 'never' });
+  assert.deepEqual(shouldRefreshOnVisit({ records: at(local(20, 0)), settings: on, now }), { due: false, reason: 'today' }, 'earlier today');
+  assert.deepEqual(shouldRefreshOnVisit({ records: at(local(19, 23)), settings: on, now }), { due: true, reason: 'stale' }, 'late yesterday');
+  assert.deepEqual(
+    shouldRefreshOnVisit({ records: at(local(18, 10)), settings: on, now, auto: { lastAttemptAt: local(20, 8) } }),
+    { due: false, reason: 'today' },
+    'an attempt today counts even if it failed',
+  );
+});
+
+test('background refresh schedule', () => {
+  const now = Date.parse('2026-11-20T18:00:00.000Z');
+  const settings = normalizeSettings({ autoRefreshDays: 7, syncPrograms: ['hyatt'] });
+  const { records } = applyCapture({}, [], record({ capturedAt: '2026-11-10T18:00:00.000Z' }));
+  const fresh = applyCapture({}, [], record({ capturedAt: '2026-11-18T18:00:00.000Z' })).records;
+
+  assert.deepEqual(shouldAutoRefresh({ records, settings: normalizeSettings(), now }), { due: false, reason: 'off' });
+  assert.deepEqual(shouldAutoRefresh({ records: {}, settings, now }), { due: true, reason: 'never' });
+  assert.deepEqual(shouldAutoRefresh({ records, settings, now }), { due: true, reason: 'stale' });
+  assert.deepEqual(shouldAutoRefresh({ records: fresh, settings, now }), { due: false, reason: 'fresh' });
+  assert.deepEqual(
+    shouldAutoRefresh({ records, settings, now, auto: { lastAttemptAt: '2026-11-20T08:00:00.000Z', lastResult: 'login-needed' } }),
+    { due: false, reason: 'recent-attempt' },
+    'a failed attempt 10 hours ago is not retried yet',
+  );
+  assert.deepEqual(
+    shouldAutoRefresh({ records, settings, now, auto: { lastAttemptAt: '2026-11-19T08:00:00.000Z', lastResult: 'login-needed' } }),
+    { due: true, reason: 'stale' },
+  );
+  const otherPageOnly = applyCapture({}, [], record({ sourcePage: 'other' })).records;
+  assert.equal(shouldAutoRefresh({ records: otherPageOnly, settings, now }).reason, 'never', 'only awards-page captures count');
+});
+
+test('automatic refreshes require a selected program even when enabled', () => {
+  const settings = normalizeSettings({ autoCapture: true, autoRefreshDays: 7, syncPrograms: ['marriott'] });
+  for (const shouldRefresh of [shouldRefreshOnVisit, shouldAutoRefresh]) {
+    assert.deepEqual(shouldRefresh({ settings, program: 'hyatt' }), { due: false, reason: 'not-selected' });
+    assert.deepEqual(shouldRefresh({ settings, program: 'marriott' }), { due: true, reason: 'never' });
+    assert.deepEqual(shouldRefresh({ settings: { ...settings, syncPrograms: [] }, program: 'marriott' }), { due: false, reason: 'not-selected' });
+  }
+});
+
+test('awards page capture replaces the award list; other pages keep it', () => {
+  let state = applyCapture({}, [], record({ awards: [award('a', '2026-12-10'), award('b', '2027-01-01')] }));
+  assert.equal(state.records['hyatt:789A'].awards.length, 2);
+  assert.equal(state.records['hyatt:789A'].awardsCapturedAt, '2026-11-20T12:00:00.000Z');
+
+  state = applyCapture(state.records, state.history, record({
+    sourcePage: 'other',
+    awards: [],
+    capturedAt: '2026-11-21T12:00:00.000Z',
+    points: { balance: 1631, lastActivity: '2026-11-01', expiresAt: '2028-11-01', expiresInferred: true },
+  }));
+  const r = state.records['hyatt:789A'];
+  assert.equal(r.awards.length, 2, 'awards survive a non-awards capture');
+  assert.equal(r.points.balance, 1631);
+  assert.equal(r.points.expiresAt, '2028-11-01');
+  assert.equal(r.awardsCapturedAt, '2026-11-20T12:00:00.000Z');
+
+  state = applyCapture(state.records, state.history, record({ awards: [award('b', '2027-01-01')], points: { balance: null, lastActivity: null, expiresAt: null } }));
+  const r2 = state.records['hyatt:789A'];
+  assert.deepEqual(r2.awards.map((a) => a.id), ['b'], 'a used award disappears');
+  assert.equal(r2.points.balance, 1631, 'a missing balance does not wipe the old one');
+  assert.equal(r2.points.expiresAt, '2028-11-01', 'older activity does not replace newer');
+  assert.equal(state.history.length, 3);
+  assert.equal(state.history[0].source, 'manual');
+  state = applyCapture(state.records, state.history, record({ captureSource: 'auto-refresh' }));
+  assert.equal(state.history[0].source, 'auto-refresh');
+});
+
+test('capture changes compare the final account to its baseline across pages and key adoption', () => {
+  const original = record({
+    accountKey: 'hyatt:default',
+    account: { memberLast4: null, tier: 'Discoverist' },
+    awards: [award('old', '2026-12-10', 'Old award'), award('expired', '2026-11-01', 'Expired award')],
+  });
+  const initial = applyCapture({}, [], original);
+  const updates = new Map();
+  const first = applyCapture(initial.records, initial.history, record({
+    points: { balance: 500 },
+    awards: [award('new', '2027-01-01', 'New award')],
+  }));
+  trackCapture(updates, first.saved);
+  const second = applyCapture(first.records, first.history, record({
+    sourcePage: 'activity',
+    points: { balance: 381, lastActivity: '2026-11-01', expiresAt: '2028-11-01', expiresInferred: true },
+  }));
+  trackCapture(updates, second.saved);
+  assert.deepEqual([...updates.keys()], ['hyatt:789A']);
+  assert.deepEqual(captureChanges(updates.get('hyatt:789A'), TODAY), [
+    '最后一次积分活动 2026-11-01',
+    '新增 New award（2027-01-01 到期）',
+    '移除 Old award（2026-12-10 到期）',
+  ]);
+});
+
+test('capture changes show a balance delta and ignore a repeated capture', () => {
+  const initial = applyCapture({}, [], record());
+  const updated = applyCapture(initial.records, initial.history, record({ points: { balance: 1381 } }));
+  assert.deepEqual(captureChanges(updated.saved, TODAY), ['积分 +1,000（381 → 1,381）']);
+  const repeated = applyCapture(updated.records, updated.history, record({ points: { balance: 1381 }, capturedAt: '2026-11-21T12:00:00.000Z' }));
+  assert.deepEqual(captureChanges(repeated.saved, TODAY), []);
+});
+
+test('an Account Activity capture replaces the stored activity date, even a later one', () => {
+  // e.g. a date an earlier version took from a 0-point stay
+  let state = applyCapture({}, [], record({
+    sourcePage: 'other',
+    awards: [],
+    points: { balance: 500, lastActivity: '2026-11-08', expiresAt: '2028-11-08', expiresInferred: true },
+  }));
+  state = applyCapture(state.records, state.history, record({
+    sourcePage: 'activity',
+    awards: [],
+    points: { balance: 500, lastActivity: '2026-10-14', expiresAt: '2028-10-14', expiresInferred: true },
+  }));
+  assert.equal(state.records['hyatt:789A'].points.expiresAt, '2028-10-14');
+  state = applyCapture(state.records, state.history, record({
+    sourcePage: 'activity',
+    awards: [],
+    points: { balance: 500, lastActivity: null, expiresAt: null, expiresInferred: false },
+  }));
+  assert.equal(state.records['hyatt:789A'].points.expiresAt, '2028-10-14', 'an activity page with no rows keeps the date');
+});
+
+test('accounts: default record is adopted, different members stay separate', () => {
+  let state = applyCapture({}, [], record({ accountKey: 'hyatt:default', account: { memberLast4: null, tier: 'Discoverist', status: null } }));
+  assert.deepEqual(Object.keys(state.records), ['hyatt:default']);
+  state = applyCapture(state.records, state.history, record());
+  assert.deepEqual(Object.keys(state.records), ['hyatt:789A']);
+  state = applyCapture(state.records, state.history, record({ accountKey: 'hyatt:111B', account: { memberLast4: '111B', tier: 'Globalist', status: null } }));
+  assert.deepEqual(Object.keys(state.records).sort(), ['hyatt:111B', 'hyatt:789A']);
+});
+
+test('dashboard sorts awards and counts the ones due within 30 days', () => {
+  const { records } = applyCapture({}, [], record({
+    awards: [award('later', '2027-03-01'), award('none', null), award('gone', '2026-11-01'), award('soon', '2026-11-25')],
+  }));
+  const dash = buildDashboard(records, SETTINGS, TODAY);
+  const acc = dash.accounts[0];
+  assert.deepEqual(acc.awards.map((a) => [a.id, a.daysLeft, a.urgency]), [
+    ['soon', 5, 'critical'],
+    ['later', 101, 'ok'],
+    ['none', null, 'unknown'],
+    ['gone', -19, 'expired'],
+  ]);
+  assert.equal(dash.expiringSoon, 1);
+  assert.equal(acc.stale, false);
+});
+
+test('reminders catch up, fire once per threshold, skip expired', () => {
+  const { records } = applyCapture({}, [], record({
+    awards: [award('soon', '2026-11-25'), award('mid', '2027-02-28'), award('gone', '2026-11-01')],
+  }));
+  const first = dueReminders({ records, settings: SETTINGS, notified: {}, today: TODAY });
+  assert.deepEqual(first.notifications.map((n) => n.id).sort(), [
+    'award|hyatt:789A|mid|180',
+    'award|hyatt:789A|soon|7',
+  ]);
+  assert.match(first.notifications.find((n) => n.id.endsWith('|7')).message, /还剩 5 天/);
+
+  const again = dueReminders({ records, settings: SETTINGS, notified: first.notified, today: TODAY });
+  assert.equal(again.notifications.length, 0, 'no repeats on the same day');
+
+  const later = dueReminders({ records, settings: SETTINGS, notified: first.notified, today: '2027-01-05' });
+  assert.deepEqual(later.notifications.map((n) => n.id).filter((id) => id.startsWith('award')), ['award|hyatt:789A|mid|60']);
+});
+
+test('stale reminder fires once per capture', () => {
+  const { records } = applyCapture({}, [], record({ capturedAt: '2026-10-01T12:00:00.000Z' }));
+  const first = dueReminders({ records, settings: SETTINGS, notified: {}, today: TODAY });
+  assert.equal(first.notifications.length, 1);
+  assert.match(first.notifications[0].message, /50 天没更新/);
+  assert.equal(dueReminders({ records, settings: SETTINGS, notified: first.notified, today: '2026-11-25' }).notifications.length, 0);
+});
+
+test('CSV export escapes text and guards formulas', () => {
+  assert.equal(csvCell('a,b'), '"a,b"');
+  assert.equal(csvCell('say "hi"'), '"say ""hi"""');
+  assert.equal(csvCell('=HYPERLINK("x")'), '"\'=HYPERLINK(""x"")"');
+  assert.equal(csvCell(-3), '-3');
+  const { records } = applyCapture({}, [], record({ awards: [award('a', '2026-12-10', 'Category 1-4, Free Night')] }));
+  const lines = toCSV(records, TODAY).replace(/^﻿/, '').trim().split('\r\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /^World of Hyatt,··789A,Discoverist,381,,,free-night,"Category 1-4, Free Night",,2026-12-10,20,/);
+  assert.equal(JSON.parse(toJSON(records, 'x')).records.length, 1);
+});
+
+test('manifest points at files that exist and asks for narrow permissions', () => {
+  const root = new URL('../', import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8'));
+  const files = [
+    manifest.background.service_worker,
+    manifest.action.default_popup,
+    ...Object.values(manifest.icons),
+    ...Object.values(manifest.action.default_icon),
+  ];
+  for (const f of files) assert.ok(existsSync(new URL(f, root)), `missing ${f}`);
+  assert.ok(!manifest.permissions.includes('tabs'));
+  assert.ok(!manifest.permissions.includes('activeTab'), 'every read goes through the opt-in site permission');
+  assert.equal(manifest.host_permissions, undefined, 'no host access until the user opts in');
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*.hyatt.com/*', 'https://*.marriott.com/*', 'https://*.hilton.com/*', 'https://*.ihg.com/*', 'https://www.united.com/*', 'https://www.delta.com/*', 'https://www.aa.com/*', 'https://www.alaskaair.com/*', 'https://www.bilt.com/*']);
+  assert.equal(manifest.content_scripts, undefined);
+});
+
+test('time left reads as years, months and days', () => {
+  const today = '2026-11-21';
+  assert.equal(spanText(today, '2026-11-21'), '');
+  assert.equal(spanText(today, '2026-11-30'), '9 天');
+  assert.equal(spanText(today, '2026-12-21'), '1 个月');
+  assert.equal(spanText(today, '2027-03-11'), '3 个月 18 天', '110 days');
+  assert.equal(spanText(today, '2028-10-14'), '1 年 10 个月', 'days are dropped from a year on');
+  assert.equal(spanText(today, '2027-11-21'), '1 年');
+  assert.equal(spanText(today, '2026-11-20'), null, 'already past');
+  assert.deepEqual(calendarSpan('2027-01-31', '2027-03-01'), { years: 0, months: 1, days: 1 }, 'month ends clamp to Feb 28');
+  assert.deepEqual(calendarSpan('2028-02-29', '2029-02-28'), { years: 1, months: 0, days: 0 }, 'leap day');
+});
+
+test('a far-off activity-based expiry stays quiet until the first reminder', () => {
+  const today = '2026-11-21';
+  const points = (expiresAt, lastActivity = '2026-10-14') => ({ balance: 100, lastActivity, expiresAt, expiresInferred: true });
+  assert.equal(firstReminderDays(undefined), 180);
+  assert.equal(firstReminderDays({ reminderDays: [60, 7] }), 60);
+  assert.equal(expiryIsFar(points('2028-10-14'), today), true);
+  assert.equal(expiryIsFar(points('2027-05-01'), today), false, 'within 180 days');
+  assert.equal(expiryIsFar(points('2027-05-01'), today, { reminderDays: [60] }), true, 'follows the reminder setting');
+  assert.equal(expiryIsFar({ expiresAt: '2028-10-14' }, today), false, 'a fixed date without activity is always shown');
+
+  const capture = (before, after) => captureChanges({ before: before && record({ points: before }), after: record({ points: after }) }, today);
+  assert.ok(!capture(points('2028-10-14'), points('2028-11-17', '2026-11-17')).some((l) => l.startsWith('积分到期日')), 'pushed later: routine');
+  assert.ok(capture(points('2027-03-01', '2025-03-01'), points('2027-04-01', '2025-04-01')).some((l) => l.startsWith('积分到期日')), 'near: reported');
+  assert.ok(capture(points('2028-11-17', '2026-11-17'), points('2028-10-14')).some((l) => l.startsWith('积分到期日')), 'moved earlier: reported');
+});
+
+test('the user\'s card order', () => {
+  const cards = ['bilt:default', 'hyatt:789A', 'marriott:6789', 'united:3456'].map((accountKey) => ({ accountKey }));
+  const keys = (list) => list.map((c) => c.accountKey);
+  assert.deepEqual(keys(applyOrder(cards, [])), ['bilt:default', 'hyatt:789A', 'marriott:6789', 'united:3456']);
+  assert.deepEqual(keys(applyOrder(cards, ['united:3456', 'hyatt:789A', 'gone:0000'])),
+    ['united:3456', 'hyatt:789A', 'bilt:default', 'marriott:6789'], 'unknown keys are ignored, new accounts follow');
+  const order = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(moveKey(order, 'd', 'a'), ['d', 'a', 'b', 'c']);
+  assert.deepEqual(moveKey(order, 'a', 'c', true), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(moveKey(order, 'b', 'b'), order);
+  assert.deepEqual(stepKey(order, 'c', -1), ['a', 'c', 'b', 'd']);
+  assert.deepEqual(stepKey(order, 'a', -1), order, 'already first');
+  assert.deepEqual(stepKey(order, 'd', 1), order, 'already last');
+});
+
+test('each piece remembers when it was last read', () => {
+  const first = applyCapture({}, [], record({
+    capturedAt: '2026-09-01T12:00:00.000Z', sourcePage: 'awards', points: { balance: 500 },
+    tierProgress: { nights: 3, year: 2026 },
+  }));
+  const r1 = first.records['hyatt:789A'];
+  assert.equal(r1.pointsCapturedAt, '2026-09-01T12:00:00.000Z');
+  assert.equal(r1.tierProgress.capturedAt, '2026-09-01T12:00:00.000Z');
+  assert.equal(r1.awardsCapturedAt, '2026-09-01T12:00:00.000Z');
+
+  // A later page that only had the balance: the awards and tier progress keep their older dates.
+  const second = applyCapture(first.records, first.history, record({ capturedAt: '2026-11-20T12:00:00.000Z', sourcePage: 'other', points: { balance: 600 } }));
+  const r2 = second.records['hyatt:789A'];
+  assert.equal(r2.pointsCapturedAt, '2026-11-20T12:00:00.000Z');
+  assert.equal(r2.tierProgress.capturedAt, '2026-09-01T12:00:00.000Z');
+  assert.equal(r2.awardsCapturedAt, '2026-09-01T12:00:00.000Z');
+
+  assert.equal(staleAge(r2.pointsCapturedAt, '2026-11-21', 30), null, 'fresh');
+  assert.equal(staleAge(r2.awardsCapturedAt, '2026-11-21', 30), 81);
+  assert.equal(staleAge(null, '2026-11-21', 30), null, 'never read is not "stale"');
+});

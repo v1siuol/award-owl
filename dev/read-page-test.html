@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>readPage test</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 24px; }
+      #spacer { height: 2400px; }
+      #result { white-space: pre-wrap; padding: 12px; border-radius: 8px; background: #f4f4f5; }
+      #result.pass { background: #dcfce7; }
+      #result.fail { background: #fee2e2; }
+    </style>
+  </head>
+  <body>
+    <!--
+      Browser check for src/page/readPage(): a fake awards page that renders late, hides
+      awards behind "Show more", lazy-loads one more on scroll, and has links that must not
+      be followed. Serve the repo root and open /dev/read-page-test.html.
+    -->
+    <pre id="result">running…</pre>
+    <main>
+      <div id="header"></div>
+      <a id="trap-link" href="/should-not-navigate">See all</a>
+      <form onsubmit="window.__submitted = true; return false;"><button id="trap-submit">View all</button></form>
+      <ul id="awards"></ul>
+      <button id="more" type="button">Show more</button>
+      <div id="spacer"></div>
+      <div id="lazy-end"></div>
+    </main>
+    <script type="module">
+      import { readPage } from '../src/page/read-page.js';
+      import { parseHyattPage } from '../src/lib/hyatt.js';
+
+      const card = (label, date) =>
+        `<li><h3 data-locator="description">${label}</h3><p data-locator="expiration">Expires ${date}</p></li>`;
+      const awards = document.getElementById('awards');
+      const more = document.getElementById('more');
+      const trap = document.getElementById('trap-link');
+      let trapClicked = false;
+      trap.addEventListener('click', (e) => { trapClicked = true; e.preventDefault(); });
+
+      // 1. Account data shows up late, like a single-page app fetching after load.
+      setTimeout(() => {
+        document.getElementById('header').innerHTML =
+          '<span data-locator="type">Discoverist</span> <span data-locator="points-balance">381</span> <span data-locator="member-number">123456789A</span>';
+        awards.innerHTML = card('Category 1-4 Free Night Award', 'Dec 10, 2026') + card('Suite Upgrade Award', 'Feb 28, 2027');
+      }, 700);
+
+      // 2. "Show more" adds two awards per click, twice, then hides itself.
+      let pages = 0;
+      more.addEventListener('click', () => {
+        setTimeout(() => {
+          pages += 1;
+          awards.insertAdjacentHTML('beforeend', card(`Club Access Award ${pages}a`, 'Jan 15, 2027') + card(`Club Access Award ${pages}b`, 'Jan 16, 2027'));
+          if (pages >= 2) more.hidden = true;
+        }, 300);
+      });
+
+      // 3. Reaching the bottom lazy-loads one more award, once.
+      let lazyDone = false;
+      window.addEventListener('scroll', () => {
+        if (lazyDone || window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 50) return;
+        lazyDone = true;
+        setTimeout(() => awards.insertAdjacentHTML('beforeend', card('Guest of Honor Award', 'Nov 30, 2026')), 200);
+      });
+
+      const out = document.getElementById('result');
+      try {
+        const startUrl = location.href;
+        const page = await readPage({ readyMs: 5000 });
+        const parsed = parseHyattPage({ ...page, url: 'https://www.hyatt.com/profile/en-US/awards', today: '2026-11-20' });
+        const labels = parsed.ok ? parsed.record.awards.map((a) => a.label) : [];
+        const visible = document.visibilityState === 'visible';
+        const checks = {
+          ready: page.ready === true,
+          expandClicks: page.expandClicks === 2,
+          lazyLoaded: page.lazyLoaded === true,
+          sevenAwards: labels.length === 7,
+          includesLazyAward: labels.includes('Guest of Honor Award'),
+          noScriptTemplates: !labels.some((l) => l.includes('${')),
+          linkNotClicked: trapClicked === false,
+          formNotSubmitted: !window.__submitted,
+          stayedOnPage: location.href === startUrl,
+          scrollRestored: window.scrollY === 0,
+        };
+        const pass = Object.values(checks).every((v) => v === true);
+        out.className = pass ? 'pass' : 'fail';
+        out.textContent = `${pass ? 'PASS' : 'FAIL'}\n${JSON.stringify({ visible, checks, labels, expandClicks: page.expandClicks, waitedMs: page.waitedMs }, null, 2)}`;
+      } catch (err) {
+        out.className = 'fail';
+        out.textContent = `FAIL\n${err.stack || err}`;
+      }
+    </script>
+  </body>
+</html>

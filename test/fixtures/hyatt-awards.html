@@ -1,0 +1,51 @@
+<!--
+  SYNTHETIC fixture, not a real Hyatt page. The account header matches the live site
+  (checked November 2026: type, points-label, points-balance, status = "Member since ...",
+  member-number). The synthetic award cards use description and expiration data-locators.
+  These card locators still need live verification. Use a sanitized capture if the parser breaks.
+-->
+<html>
+  <body>
+    <header>
+      <nav><a href="/">Hyatt</a> <a href="/profile/en-US/awards">My Awards</a></nav>
+      <div class="member-summary">
+        <span data-locator="name">Test Member</span>
+        <div data-locator="type">Discoverist</div>
+        <div data-locator="points-label">Current point balance</div>
+        <div data-locator="status">Member since May 3, 2019</div>
+        <div data-locator="points-balance">1,381</div>
+        <div data-locator="member-number">123456789A</div>
+      </div>
+    </header>
+    <main>
+      <h1>My Awards</h1>
+      <ul class="awards">
+        <li class="card">
+          <h3 data-locator="description">Category 1-4 Free Night Award</h3>
+          <p data-locator="expiration" class="exp"><span>Expires</span> <span>Dec 10, 2026</span></p>
+        </li>
+        <li class="card">
+          <h3 data-locator="description">Category 1-4 Free Night Award</h3>
+          <p data-locator="expiration" class="exp"><span>Expires</span> <span>Dec 10, 2026</span></p>
+        </li>
+        <li class="card">
+          <h3 data-locator="description">Suite Upgrade Award</h3>
+          <p>Valid for up to 7 nights on a paid stay</p>
+          <p data-locator="expiration"><span>Expires Feb 28, 2027</span></p>
+        </li>
+        <li class="card">
+          <h3 data-locator="description">Club Access Award</h3>
+          <p data-locator="expiration">See award details</p>
+        </li>
+        <li class="card">
+          <h3 data-locator="description">Guest of Honor Award &amp; Benefits</h3>
+          <p data-locator="expiration">Expires Nov 25, 2026</p>
+        </li>
+      </ul>
+    </main>
+    <footer>
+      <p>&copy; 2026 Hyatt Corporation. Bonus offer ends Dec 15, 2026.</p>
+      <script>window.example = "Expires Jan 1, 2030";</script>
+    </footer>
+  </body>
+</html>

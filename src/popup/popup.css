@@ -1,0 +1,274 @@
+:root {
+  /* Each colour is light-dark(light, dark). The theme setting picks one through color-scheme:
+     no data-theme follows the system, data-theme="light" / "dark" forces one. */
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7f9, #111214);
+  --surface: light-dark(#ffffff, #1b1c1f);
+  --text: light-dark(#18181b, #f4f4f5);
+  --muted: light-dark(#6b7280, #a1a1aa);
+  --border: light-dark(#e4e4e7, #2e2f33);
+  --accent: light-dark(#0f766e, #2dd4bf);
+  --accent-text: light-dark(#ffffff, #042f2e);
+  --critical: light-dark(#b91c1c, #f87171);
+  --critical-bg: light-dark(#fef2f2, #3b1616);
+  --soon: light-dark(#b45309, #fbbf24);
+  --soon-bg: light-dark(#fffbeb, #3a2a0c);
+  --ok: light-dark(#047857, #34d399);
+  --ok-bg: light-dark(#ecfdf5, #0f2e24);
+  --neutral-bg: light-dark(#f4f4f5, #26272b);
+  /* Tier chips: background / text / border per level. */
+  --tier-silver: light-dark(#eef0f3, #2c2f34);
+  --tier-silver-text: light-dark(#4b5563, #d1d5db);
+  --tier-silver-border: light-dark(#c4c9d1, #4b5058);
+  --tier-gold: light-dark(#fdf3d7, #3a2f10);
+  --tier-gold-text: light-dark(#855d00, #f2cd5c);
+  --tier-gold-border: light-dark(#e3c463, #6b5617);
+  --tier-platinum: light-dark(#e6edf3, #23303b);
+  --tier-platinum-text: light-dark(#334e68, #b9d0e3);
+  --tier-platinum-border: light-dark(#a9bccb, #3d5466);
+  --tier-titanium: light-dark(#454c56, #4b525c);
+  --tier-titanium-text: light-dark(#f1f3f5, #f1f3f5);
+  --tier-titanium-border: light-dark(#353b43, #646c77);
+  --tier-top: light-dark(#18181b, #000000);
+  --tier-top-text: light-dark(#e8c766, #e8c766);
+  --tier-top-border: light-dark(#18181b, #5a4a14);
+  --tier-discoverist: light-dark(#e2f4f8, #0f2f36);
+  --tier-discoverist-text: light-dark(#0e6377, #8bd5e4);
+  --tier-discoverist-border: light-dark(#94d2df, #1e5561);
+  --tier-explorist: light-dark(#e7e9fb, #22254d);
+  --tier-explorist-text: light-dark(#3238a0, #b4b8f5);
+  --tier-explorist-border: light-dark(#aab0ee, #3b408a);
+  --tier-blue: light-dark(#e3effd, #172a45);
+  --tier-blue-text: light-dark(#1d4f91, #9cc3f2);
+  --tier-blue-border: light-dark(#9cc0ee, #2b4a75);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+
+body {
+  width: 380px;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+}
+
+#app { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+
+button {
+  font: inherit;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+button.ghost { background: transparent; color: var(--muted); padding: 4px 8px; }
+button.danger { background: transparent; color: var(--critical); border-color: var(--critical); }
+button.link { background: none; border: none; color: var(--muted); padding: 0; font-size: 12px; text-decoration: underline; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+p { margin: 0; }
+
+.top { display: flex; justify-content: space-between; align-items: center; }
+.top-actions { gap: 2px; align-items: center; }
+button.icon-button { display: inline-flex; align-items: center; justify-content: center; padding: 4px 6px; }
+button.icon-button svg { display: block; }
+button.ghost.on { color: var(--accent); font-weight: 600; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tab-title { font-weight: 600; }
+.sync-programs { border: 0; min-width: 0; padding: 0; margin: 0; }
+.sync-programs legend { padding: 0; margin-bottom: 5px; color: var(--muted); font-size: 12px; }
+.sync-programs .row { gap: 8px 16px; }
+.check { display: flex; align-items: center; gap: 8px; }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.tracking-options { border-top: 1px solid var(--border); padding-top: 7px; }
+.tracking-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tracking-list { list-style: none; padding: 0; margin: 4px 0 0; }
+.tracking-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+.tracking-list li + li { border-top: 1px solid var(--border); }
+.tracking-list button.link { flex: none; padding: 4px 2px; }
+.tracking-list .tracking-add { color: var(--accent); }
+
+.status { border-radius: 10px; padding: 8px 12px; border: 1px solid; }
+.status ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
+.status .status-items { margin: 2px 0 0; padding-left: 16px; font-weight: normal; }
+.status .row { margin-top: 8px; }
+.status-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.status-head p { margin: 0; }
+.status-close {
+  flex: none; border: 0; background: none; padding: 0 2px; margin: -2px -4px 0 0;
+  font-size: 18px; line-height: 1; color: var(--muted); cursor: pointer;
+}
+.status-close:hover { color: inherit; }
+.status progress.progress { display: block; width: 100%; height: 6px; margin-top: 6px; accent-color: var(--ok); }
+.status.ok { background: var(--ok-bg); border-color: var(--ok); }
+.status.warn { background: var(--soon-bg); border-color: var(--soon); }
+.status.error { background: var(--critical-bg); border-color: var(--critical); }
+
+.settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.segmented button { border: 0; border-radius: 0; background: var(--surface); color: var(--text); padding: 4px 10px; font-size: 12px; }
+.segmented button + button { border-left: 1px solid var(--border); }
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.settings hr { border: none; border-top: 1px solid var(--border); margin: 2px 0; width: 100%; }
+.settings label.check { flex-direction: row; color: var(--text); font-size: 13px; }
+.settings input {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.accounts { display: flex; flex-direction: column; gap: 10px; }
+.acc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.acc-title { font-weight: 700; display: flex; align-items: center; gap: 2px; }
+/* Drag handle: dim until the card is hovered or the handle has focus. */
+.drag-handle {
+  margin: 0 2px 0 -6px; padding: 0 3px; border: 0; background: none; color: var(--muted);
+  font-size: 14px; line-height: 1; cursor: grab; opacity: 0.35;
+}
+.account:hover .drag-handle, .drag-handle:focus-visible { opacity: 1; }
+.account.dragging { opacity: 0.4; }
+.account.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.account.drop-after { box-shadow: 0 3px 0 var(--accent); }
+.chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--neutral-bg);
+  border: 1px solid var(--border);
+}
+.chip.tier-silver { background: var(--tier-silver); color: var(--tier-silver-text); border-color: var(--tier-silver-border); }
+.chip.tier-gold { background: var(--tier-gold); color: var(--tier-gold-text); border-color: var(--tier-gold-border); }
+.chip.tier-platinum { background: var(--tier-platinum); color: var(--tier-platinum-text); border-color: var(--tier-platinum-border); }
+.chip.tier-titanium { background: var(--tier-titanium); color: var(--tier-titanium-text); border-color: var(--tier-titanium-border); }
+.chip.tier-top { background: var(--tier-top); color: var(--tier-top-text); border-color: var(--tier-top-border); }
+.chip.tier-discoverist { background: var(--tier-discoverist); color: var(--tier-discoverist-text); border-color: var(--tier-discoverist-border); }
+.chip.tier-explorist { background: var(--tier-explorist); color: var(--tier-explorist-text); border-color: var(--tier-explorist-border); }
+.chip.tier-blue { background: var(--tier-blue); color: var(--tier-blue-text); border-color: var(--tier-blue-border); }
+
+/* Columns are set per card (see statsGrid in popup.js); wide boxes take a row of their own. */
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.stats > div { background: var(--neutral-bg); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.stats dt { font-size: 11px; color: var(--muted); }
+.stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* How long the points last, under the balance: "持续有效 / 最近活动 …" or "date 到期 · 推算 / 还有 …".
+   An inferred date has a dotted underline; the formula or rule is on hover. */
+.stats .expiry { display: flex; flex-direction: column; margin-top: 2px; font-size: 11px; line-height: 1.4; color: var(--muted); }
+.stats .expiry .line { overflow-wrap: anywhere; }
+.stats .expiry .calm { color: var(--ok); font-weight: 600; }
+.stats .expiry .date { color: var(--text); }
+.stats .expiry .inferred { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.stats .expiry .unknown { color: var(--muted); }
+.stats .expiry .tag { color: var(--muted); }
+.stats > div.wide { grid-column: 1 / -1; }
+.stats .metric-note { margin: 2px 0 0; font-size: 11px; line-height: 1.4; color: var(--muted); }
+
+/* Tier progress bar: the current value above the end of the fill, 0 to the top tier below it,
+   a tick per threshold, threshold numbers under the ticks. */
+.meter { margin: 4px 4px 0; }
+.meter-value { position: relative; height: 15px; font-size: 11px; line-height: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.meter-value span { position: absolute; white-space: nowrap; transform: translateX(-50%); }
+.meter-value span.at-start { transform: none; }
+.meter-value span.at-end { transform: translateX(-100%); }
+.meter-track { position: relative; height: 6px; margin-top: 2px; border-radius: 999px; background: var(--border); }
+.meter-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent); }
+.meter-tick { position: absolute; top: -2px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: var(--muted); opacity: 0.45; }
+.meter-tick.reached { background: var(--surface); opacity: 1; }
+.meter-tick.next { background: var(--soon); opacity: 1; }
+/* A tier the member already has (e.g. from a credit card) though the count hasn't reached it. */
+.meter-tick.held { top: -3px; width: 8px; height: 12px; margin-left: -4px; border-radius: 3px; background: var(--accent); opacity: 1; }
+.meter-labels { position: relative; height: 13px; margin-top: 3px; font-size: 10px; line-height: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meter-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; cursor: help; }
+.meter-labels span:last-child { transform: translateX(-100%); }
+.meter-labels span.next { color: var(--soon); font-weight: 600; }
+.meter-labels span.held { color: var(--accent); font-weight: 600; }
+/* Ways to a tier: cards side by side are alternatives with "or" between them; bars stacked in one
+   card must all be met, with "+" between them. */
+.meter-ways { display: flex; align-items: stretch; gap: 5px; margin-top: 5px; }
+.meter-way { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;
+  padding: 1px 3px 3px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.meter-way .meter { margin: 2px 3px 0; }
+.meter-or { flex: none; align-self: center; font-size: 10px; font-weight: 600; color: var(--muted); }
+.meter-and { margin: 0 0 -5px; text-align: center; font-size: 11px; font-weight: 700; line-height: 11px; color: var(--muted); }
+.stats .metric-note + .metric-note { margin-top: 0; }
+
+.awards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.award {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border-left: 3px solid var(--border);
+  background: var(--neutral-bg);
+}
+.award-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+/* The name in medium weight, its amount or count in bold, so the value stands out. */
+.award-label { font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
+.award-value { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.award-date { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.badge { flex: none; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--surface); }
+
+.award.critical { border-left-color: var(--critical); background: var(--critical-bg); }
+.award.critical .badge { color: var(--critical); }
+.award.soon { border-left-color: var(--soon); background: var(--soon-bg); }
+.award.soon .badge { color: var(--soon); }
+.award.ok { border-left-color: var(--ok); }
+.award.ok .badge { color: var(--ok); }
+.award.expired { opacity: 0.6; }
+.award.expired .award-label { text-decoration: line-through; }
+.award.unknown .badge { color: var(--muted); }
+
+.acc-foot { display: flex; justify-content: flex-end; }
+.empty { text-align: center; padding: 18px 0; display: flex; flex-direction: column; gap: 4px; }
+.bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+/* Hover hint (see showTip in popup.js). */
+.tip {
+  position: fixed; z-index: 10; max-width: 260px; padding: 5px 8px; border-radius: 6px;
+  background: var(--text); color: var(--bg); font-size: 11px; line-height: 1.45;
+  white-space: pre-line; pointer-events: none; box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+.tip[hidden] { display: none; }
+[data-tip] { cursor: help; }
+button[data-tip] { cursor: pointer; }
+
+/* Something with a hover hint: a small circled "!" after it. */
+.info::after {
+  content: "!"; display: inline-flex; align-items: center; justify-content: center;
+  width: 12px; height: 12px; margin-left: 4px; vertical-align: 1px;
+  border: 1.2px solid var(--muted); border-radius: 50%; color: var(--muted);
+  font-size: 9px; font-weight: 700; line-height: 1; font-style: normal; opacity: 0.85;
+}
+.info:hover::after { opacity: 1; border-color: var(--accent); color: var(--accent); }
+
+/* Out of date: only on the piece that hasn't been read for the stale period. */
+.stale-mark {
+  display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 999px; vertical-align: 1px;
+  background: var(--soon-bg); color: var(--soon); font-size: 10px; font-weight: 600; line-height: 15px;
+}
+.awards-head { margin: 0 0 -2px; font-size: 11px; color: var(--muted); }

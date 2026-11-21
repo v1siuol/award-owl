@@ -1,0 +1,244 @@
+// My Account renders a preview under rewards-available. "See all" reveals the Current
+// rewards dialog. In November 2026, the tested account showed Total Points and omitted
+// the rewards section when it had no rewards.
+
+import { finalizeAwards } from './awards.js';
+import { addMonths, findDate, todayISO } from './dates.js';
+import { htmlElements, htmlToLines, stripNonContent } from './text.js';
+
+const ACCOUNT_PATH = '/hilton-honors/guest/my-account';
+export const HILTON = {
+  id: 'hilton',
+  name: 'Hilton Honors',
+  overviewUrl: `https://www.hilton.com/en${ACCOUNT_PATH}/`,
+  origins: ['https://*.hilton.com/*'],
+};
+
+export function isHiltonUrl(url) {
+  try {
+    const site = new URL(url);
+    return site.protocol === 'https:' && /(^|\.)hilton\.com$/i.test(site.hostname);
+  } catch {
+    return false;
+  }
+}
+
+const ACCOUNT_PAGE = new RegExp(`^(?:/[a-z]{2}(?:-[a-z]{2})?)?${ACCOUNT_PATH}/?$`, 'i');
+export const isHiltonAccountPage = (url) => isHiltonUrl(url) && ACCOUNT_PAGE.test(new URL(url).pathname);
+
+const testId = (id) => `[data-testid="${id}"]`;
+const elementWithTestId = (source, id) => htmlElements(source, new RegExp(`\\sdata-testid=["']${id}["']`, 'i')).next().value;
+const AVAILABLE = testId('rewards-available');
+const MEMBER_INFO = 'memberInfoBlock';
+const POINTS_VALUE = 'honorsPointsBlock';
+const TIER_TRACKER = 'newTierTrackerWrap';
+const OVERVIEW_SECTIONS = [TIER_TRACKER, 'usePointsWrapper'];
+const COMPLETE_OVERVIEW = `main:has(${testId(MEMBER_INFO)} ${testId(POINTS_VALUE)} > span:not(:empty))${OVERVIEW_SECTIONS.map((id) => `:has(${testId(id)})`).join('')}`;
+const CURRENT_CARD = '[data-testid^="award-card-"]:not(#tab-panel-usedRewards *, [data-testid="rewards-used"] *)';
+const SEE_ALL = /^see all(?:\s+(?:current\s+|free night\s+)?rewards)?(?:\s*\(\d+\))?$/i;
+const EMPTY_REWARDS = /\b(?:no (?:current |available |active )?(?:free night )?rewards(?: are)?(?: (?:currently )?available)?|you (?:don['’]t|do not) (?:currently )?have any (?:current |available |active )?(?:free night )?rewards)\b/i;
+const REWARDS_TITLE = /^current rewards\b/i;
+const POINTS_LABEL = '(?:total points|points balance|available points|(?:hilton )?honors points)';
+const POINTS_NUMBER = '(?:\\d{1,3}(?:[, ]\\d{3})+|\\d+)';
+const NUMBER_AND_POINTS = `${POINTS_NUMBER}\\s+(?:hilton honors )?points`;
+const BALANCE_VALUE = new RegExp(`^(${POINTS_NUMBER})(?:\\s+points)?$`, 'i');
+const SIGN_IN_FORM = /<input\b[^>]*\btype=["']password["']/i;
+const MEMBER_LABEL = /^(?:your )?(?:(?:hilton )?honors\s*(?:#|(?:account |member(?:ship)? )?(?:number|no\.?))|(?:member(?:ship)?|account)\s*(?:#|number))\s*:?\s*/i;
+const TIER = '(lifetime diamond|diamond reserve|diamond|gold|silver|member)';
+const BARE_TIER = new RegExp(`^${TIER}(?: elite)?$`, 'i');
+const OWN_TIER = new RegExp(`^(?:your (?:hilton honors )?|current )?(?:tier|status)\\s*:?\\s+${TIER}(?: (?:elite|status|member))*$|^(?:you are (?:an? )?|hilton honors )${TIER}(?: (?:elite|status|member))*$|^${TIER}(?: elite)? (?:member|status)$`, 'i');
+
+export const hiltonSignedIn = {
+  selector: `${AVAILABLE}, ${testId(MEMBER_INFO)}, header a[href*="${ACCOUNT_PATH}"], header button`,
+  text: `current rewards|available rewards|${POINTS_LABEL}|\\b${NUMBER_AND_POINTS}\\b`,
+};
+
+export function hiltonReadOptions(url) {
+  if (!isHiltonAccountPage(url)) return { expand: false };
+  return {
+    ready: { selector: `${AVAILABLE}, ${COMPLETE_OVERVIEW}`, text: `\\b(?:${POINTS_LABEL}|${NUMBER_AND_POINTS})\\b`, all: true },
+    signedOut: 'input[type="password"]',
+    expand: false,
+    open: [{
+      selector: `${AVAILABLE} button`,
+      text: SEE_ALL.source,
+      optional: true,
+      waitFor: '[role="dialog"], dialog[open]',
+      panelTitle: REWARDS_TITLE.source,
+      titleSelector: '[data-osc-product="osc-dialog-title"], h1, h2, h3, [role="heading"]',
+      content: { selector: CURRENT_CARD, text: EMPTY_REWARDS.source },
+      close: 'button',
+      closeText: '^close(?: (?:dialog|modal|rewards))?$',
+    }],
+  };
+}
+
+function memberFrom(lines) {
+  for (const [i, line] of lines.entries()) {
+    if (!MEMBER_LABEL.test(line)) continue;
+    const value = line.replace(MEMBER_LABEL, '') || lines[i + 1] || '';
+    const member = value.match(/^(?:\d{6,14}|[•*·xX\s-]{2,}\d{4})(?=\s|$)/)?.[0];
+    if (member) return { last4: member.slice(-4), index: i };
+  }
+  return null;
+}
+
+function accountTier(lines, memberIndex) {
+  for (const [i, line] of lines.entries()) {
+    const text = /^(?:(?:your|current) (?:hilton honors )?)?(?:tier|status):?$/i.test(line)
+      ? `${line} ${lines[i + 1] || ''}` : line;
+    const nearMember = memberIndex >= 0 && Math.abs(i - memberIndex) <= 2;
+    const match = text.match(OWN_TIER) || (nearMember ? text.match(BARE_TIER) : null);
+    const tier = match?.slice(1).find(Boolean);
+    if (tier) return tier.toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+  return null;
+}
+
+function balanceValue(text) {
+  const match = text.match(BALANCE_VALUE);
+  return match ? Number(match[1].replace(/[, ]/g, '')) : null;
+}
+
+function balanceFrom(lines, memberIndex) {
+  const label = new RegExp(`^${POINTS_LABEL}\\s*:?\\s*`, 'i');
+  const valueFirst = new RegExp(`^(${POINTS_NUMBER})\\s+${POINTS_LABEL}$`, 'i');
+  for (const [i, line] of lines.entries()) {
+    const value = label.test(line) ? line.replace(label, '') || lines[i + 1] : line.match(valueFirst)?.[1];
+    const balance = balanceValue(value || '');
+    if (balance != null) return balance;
+  }
+  if (memberIndex >= 0) {
+    const shortBalance = new RegExp(`^(${POINTS_NUMBER})\\s+points$`, 'i');
+    for (const line of lines.slice(Math.max(0, memberIndex - 3), memberIndex + 5)) {
+      const match = line.match(shortBalance);
+      if (match) return Number(match[1].replace(/[, ]/g, ''));
+    }
+  }
+  return null;
+}
+
+function progressFrom(source, today) {
+  const tracker = elementWithTestId(source, TIER_TRACKER);
+  if (!tracker) return null;
+  const values = {};
+  const usd = new RegExp(`^\\$\\s*(${POINTS_NUMBER}(?:\\.\\d{1,2})?)(k)?$`, 'i');
+  for (const row of htmlElements(tracker.contents, /\sdata-testid=["']tier-tracker["']/i)) {
+    const unit = htmlToLines(elementWithTestId(row.contents, 'units-text')?.contents).join(' ').toLowerCase();
+    const value = htmlToLines(elementWithTestId(row.contents, 'progress-text')?.contents).join(' ');
+    if (unit === 'nights' || unit === 'stays') {
+      const count = balanceValue(value);
+      if (count != null) values[unit] = count;
+    } else if (unit === 'spend' || unit === 'eligible spend') {
+      const match = value.match(usd);
+      if (match) values.eligibleSpend = Number(match[1].replace(/[, ]/g, '')) * (match[2] ? 1000 : 1);
+    }
+  }
+  return Object.keys(values).length ? { year: Number(today.slice(0, 4)), ...values } : null;
+}
+
+function dateAfterLabel(lines, label) {
+  for (const [i, line] of lines.entries()) {
+    if (!label.test(line)) continue;
+    const rest = line.replace(label, '').trim();
+    const date = findDate(rest || lines[i + 1]);
+    if (date) return date;
+  }
+  return null;
+}
+
+function lastEligibleActivity(source, lines, today) {
+  const shown = dateAfterLabel(lines, /^(?:(?:your )?last|latest|most recent) (?:qualifying|eligible) (?:points |account )?activity(?: date)?(?: was| on)?\s*:?\s*/i);
+  if (shown && shown <= today) return shown;
+
+  // Qualify actual activity rows. A generic date near a points amount (a promotion, a
+  // redemption or a certificate) is insufficient under Hilton's inactivity policy.
+  let latest = null;
+  for (const section of htmlElements(source, /\s(?:id|data-testid)=["'](?:recent[-_]activity|(?:points|account)[-_]activity)["']/i)) {
+    for (const row of htmlElements(section.contents, /^(?:<tr\b|.*\sdata-testid=["']activity-(?:row|card)-[^"']+["'])/i)) {
+      const text = htmlToLines(row.contents).join(' ');
+      if (!/\+\s*[1-9][\d,]*\s*(?:hilton honors )?points\b/i.test(text) ||
+          /\b(?:transfers?|transferred|pool(?:ed|ing)?|refund|reversal|adjustment|expired)\b/i.test(text)) continue;
+      const date = findDate(text);
+      if (date && date <= today && (!latest || date > latest)) latest = date;
+    }
+  }
+  return latest;
+}
+
+function currentRewards(source, completeOverview) {
+  const available = elementWithTestId(source, 'rewards-available');
+  const dialog = [...htmlElements(source, /^(?:<dialog\b|.*\srole=["']dialog["'])/i)].find((element) =>
+    htmlToLines(element.contents).some((line) => REWARDS_TITLE.test(line)));
+  if (!dialog && !available) {
+    const rewardsMarkup = /\s(?:data-testid=["'](?:rewards-used["']|award-card-)|id=["']tab-panel-(?:current|used)Rewards["'])/i;
+    return completeOverview && !rewardsMarkup.test(source) ? [] : null;
+  }
+  if (!dialog && (htmlToLines(available.contents).some((line) => SEE_ALL.test(line)) ||
+      /\saria-label=["']see all\b/i.test(available.html))) return null;
+
+  let list = (dialog || available).contents;
+  for (const used of htmlElements(list, /\s(?:data-testid=["']rewards-used["']|id=["']tab-panel-usedRewards["'])/i)) {
+    list = list.replace(used.html, '');
+  }
+  const awards = [];
+  const cards = [...htmlElements(list, /\sdata-testid=["']award-card-[^"']+["']/i)];
+  for (const card of cards) {
+    const lines = htmlToLines(card.contents);
+    if (!lines.some((line) => /\bfree night\b/i.test(line))) return null;
+    const expiresAt = dateAfterLabel(lines, /^(?:valid (?:until|through)|expires?(?: on)?|expiration date)\s*:?\s*/i);
+    awards.push({ label: 'Hilton Free Night Reward', expiresAt, expiresText: expiresAt, details: [] });
+  }
+  return cards.length || htmlToLines(list).some((line) => EMPTY_REWARDS.test(line)) ? finalizeAwards(awards) : null;
+}
+
+export function parseHiltonPage({ html, url, ready = true, capturedAt = new Date().toISOString(), today = todayISO() }) {
+  if (!isHiltonAccountPage(url)) return { ok: false, reason: 'not-account-page', error: '请打开 Hilton Honors 的 My Account 页面。' };
+  const source = stripNonContent(html);
+  const lines = htmlToLines(source);
+  const member = memberFrom(lines);
+  const memberIndex = member?.index ?? -1;
+  const memberLast4 = member?.last4 ?? null;
+  const memberInfo = elementWithTestId(source, MEMBER_INFO)?.contents || '';
+  const points = elementWithTestId(memberInfo, POINTS_VALUE);
+  const dashboardBalance = points ? balanceValue(htmlToLines(points.contents).join(' ')) : null;
+  const balance = dashboardBalance ?? balanceFrom(lines, memberIndex);
+  const tier = accountTier(lines, memberIndex);
+  const tierProgress = progressFrom(source, today);
+  const completeOverview = ready && memberLast4 && dashboardBalance != null &&
+    OVERVIEW_SECTIONS.every((id) => elementWithTestId(source, id));
+  const awards = currentRewards(source, completeOverview);
+  if (balance == null && !memberLast4 && !awards?.length && !(tier && awards)) {
+    return SIGN_IN_FORM.test(source)
+      ? { ok: false, reason: 'login-needed', error: 'Hilton 要求重新登录。' }
+      : { ok: false, reason: 'missing-account-data', error: '没读到 Hilton 账户数据。请确认 My Account 已加载。' };
+  }
+
+  const shownExpiry = dateAfterLabel(lines, /^(?:points? (?:expiry|expiration)(?: date)?|(?:your |hilton honors )?points (?:will )?expires?(?: on)?)\s*:?\s*/i);
+  const lastActivity = lastEligibleActivity(source, lines, today);
+  const inferred = !shownExpiry && lastActivity ? addMonths(lastActivity, 24) : null;
+  const warnings = [];
+  if (balance == null) warnings.push('没读到 Hilton 积分余额。');
+  if (!tier) warnings.push('没读到 Hilton 会籍。');
+  if (!awards) warnings.push('没读到完整的 Current rewards 列表，保留上次的券。');
+  if (awards?.some((award) => !award.expiresAt)) warnings.push('有 Hilton 免房券未显示到期日。');
+  const pageUrl = new URL(url);
+  return {
+    ok: true,
+    record: {
+      program: HILTON.id,
+      programName: HILTON.name,
+      accountKey: `${HILTON.id}:${memberLast4 || 'default'}`,
+      account: { memberLast4, tier, status: null },
+      points: { balance, lastActivity, expiresAt: shownExpiry || inferred, expiresInferred: Boolean(inferred) },
+      ...(tierProgress && { tierProgress }),
+      awards: awards || [],
+      sourcePage: awards ? 'awards' : 'overview',
+      noAwards: Boolean(awards) && awards.length === 0,
+      url: `${pageUrl.origin}${pageUrl.pathname}`,
+      title: 'My Account',
+      capturedAt,
+      warnings,
+    },
+  };
+}

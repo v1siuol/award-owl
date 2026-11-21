@@ -1,0 +1,79 @@
+<!--
+  SYNTHETIC fixture with made-up values. Its structure copies the live Marriott Bonvoy
+  My Account overview (https://www.marriott.com/loyalty/myAccount/default.mi, checked
+  November 2026) after the points widget's "Awards" button has been clicked: the member
+  header ribbon, the points widget with its expiry and last-activity tooltip, and the
+  Awards modal. Lower on the real page every tier name is listed again (the benefits
+  carousel), which must not be read as the member's tier.
+-->
+<html>
+  <body>
+    <div data-component-name="m-common-static-SignInDrawer" data-testid="common-static-SignInDrawer">Alex</div>
+    <main>
+      <div data-testid="account-container">
+        <div data-testid="membersnapshotribbon-v2" data-component-name="o-account-membersnapshotribbon-v2" class="d-flex flex-column">
+          <div class="card card__wrapper"><div class="card__header"><div class="d-flex align-items-start mb-3"><svg viewBox="0 0 10 10"><path d="M0 0"/></svg>
+            <div class="d-flex flex-column">
+              <h2 data-component-name="a-ui-library-Heading" data-testid="ui-library-Heading" class="t-subtitle-l mb-1">Gold Elite</h2>
+              <div class="member-id-copy" data-custom_click_track_value="Member Details|Member Number Copy|internal">
+                <div class="" data-content="Copied!"><span data-component-name="a-ui-library-Text" data-testid="ui-library-Text" class="t-font-xs text-muted">123456789</span><span class="icon-copy d-lg-none" role="status"></span></div>
+              </div>
+            </div>
+          </div></div>
+          <div class="card__divider"></div>
+          <div data-component-name="m-account-NightsProgressV2" data-testid="account-NightsProgressV2"><div class="svg position-relative night-progress-height"><div class="meterText" data-testid="meter-text"><div class="t-numbers-l number-height">4</div><div class="btn d-flex justify-content-center"><button class="m-link-tertiary-button">Nights This Year</button></div></div></div></div>
+          </div>
+        </div>
+        <div data-testid="account-WalletWidget" data-component-name="o-account-WalletWidget" class="col-xl-12">
+          <div class="d-flex flex-column align-items-start wallet-widget-wrapper">
+            <div class="d-flex justify-content-between align-items-start points_wrapper">
+              <div class="d-flex flex-column align-items-start">
+                <span class="t-subtitle-l">Points Balance</span>
+                <div class="d-flex my-1 align-items-center">
+                  <span data-component-name="a-ui-library-Text" data-testid="ui-library-Text" class="t-font-xs points-subheader m-0">Expires Mar 3, 2028</span>
+                  <div class="m-tooltip-right" data-content="The date of your last Qualifying Activity was Mar 3, 2026. Your account will remain active and Points won&#39;t expire as long as you stay or use some of your Points by Mar 3, 2028."><button data-component-name="a-ui-library-Button" data-testid="points-tooltip" type="button" class="m-link-icon-button"></button></div>
+                </div>
+                <span class="t-title-s wallet_widget_points-balance-value">87,250</span>
+              </div>
+            </div>
+            <div class="d-flex"><a href="/loyalty/redeem/purchasePoints.mi">Buy</a><a href="/loyalty/earn.mi">Earn</a><a href="/loyalty/redeem.mi">Redeem</a></div>
+            <button type="button" data-component-name="a-ui-library-Button">Awards<div class="card-count non-empty-card-count">3</div></button>
+            <button type="button" data-component-name="a-ui-library-Button">Gift Cards<div class="card-count empty-card-count">0</div></button>
+          </div>
+        </div>
+        <section data-testid="account-MembershipBenefits">
+          <h3>Ambassador Elite</h3><h3>Titanium Elite</h3><h3>Platinum Elite</h3><h3>Gold Elite</h3><h3>Silver Elite</h3><h3>Member</h3>
+          <p>Offer ends Dec 15, 2026. Earn up to 50,000 bonus points.</p>
+        </section>
+      </div>
+    </main>
+    <!-- The Nights Detail panel is in the page while closed. Its own night counts read 0 until it is opened; the sentences below do not. -->
+    <div class="modal nights-detail" role="dialog">
+      <h4>Nights Detail</h4>
+      <div><span>0</span><span>10</span><span>25</span><span>50</span><span>75</span></div>
+      <p>You are Gold Elite</p>
+      <p>Unlock More Benefits</p>
+      <p data-testid="ui-library-Text">Stay 23 more nights by December 31 to reach Platinum Elite.</p>
+      <p>Total Nights</p><p>Nights Stayed</p><p>0</p><p>Bonus Nights</p><p>0</p><p>2026 Total Nights</p><p>0</p>
+      <p>Lifetime Nights</p><p>Total Nights:</p><p>120</p>
+    </div>
+    <div data-component-name="m-ui-library-Modal" data-testid="ui-library-Modal">
+      <div class="modal__container" role="dialog" aria-labelledby="gift-cards-modal" tabindex="-1" aria-modal="true" id="gift-cards-modal">
+        <div class="header"><h4 data-testid="ui-library-Heading" class="header-heading">Awards</h4><div class="popup-close custom_click_track" role="button" aria-label="Close pop up"><div class="icon-clear"></div></div></div>
+        <div class="user-gift-cards">
+          <div data-testid="ui-library-RichText" id="awards-instruction">Use your awards to enrich your experience at participating Marriott Bonvoy&reg; properties.</div>
+          <div class="accordion__title"><div data-testid="ui-library-Text">Free Night Awards (2)</div></div>
+          <p>How To Use Free Night Awards</p>
+          <div class="nights-wrapper py-3 d-flex"><div class="nights-icon-wrapper"><span class="nights-icon icon-free-night-certificates" role="status"></span></div>
+            <div class="d-flex flex-column nights-info ml-3"><span class="t-label-alt-s">Free Night Award valued up to 35K pts: Boundless Anniversary</span><span class="t-label-s mt-1">Expires: Aug 14, 2027</span></div></div>
+          <div class="nights-wrapper py-3 d-flex"><div class="nights-icon-wrapper"><span class="nights-icon icon-free-night-certificates" role="status"></span></div>
+            <div class="d-flex flex-column nights-info ml-3"><span class="t-label-alt-s">Free Night Award valued up to 85K pts:Brilliant Anniversary</span><span class="t-label-s mt-1">Expires: Dec 2, 2026</span></div></div>
+          <div class="accordion__title"><div data-testid="ui-library-Text">Nightly Upgrade Awards (1)</div></div>
+          <div class="nights-wrapper py-3 d-flex"><div class="nights-icon-wrapper"><span class="nights-icon icon-upgrade" role="status"></span></div>
+            <div class="d-flex flex-column nights-info ml-3"><span class="t-label-alt-s">Nightly Upgrade Award</span><span class="t-label-s mt-1">Expires: Jan 31, 2027</span></div></div>
+          <button type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,149 @@
+# AwardOwl
+
+一个只在本地运行的 Chrome 插件。它从已登录的账户页面读取 Hyatt、Marriott、Hilton Honors 和 IHG One Rewards 的会籍、积分和券，United MileagePlus、Delta SkyMiles、American Airlines AAdvantage 和 Alaska Airlines Atmos Rewards 的会籍进度、积分或里程及旅行权益，以及 Bilt Rewards 的积分、等级和 Bilt Cash。适用的权益快到期时会发出系统通知。
+
+## 工作方式
+
+1. 在 Chrome 登录要同步的账户。
+2. 点插件图标，在「同步项目」里勾选要同步的项目，再点「一键抓取」。默认各项都未勾选，选择会自动保存。勾选多个项目时，弹窗分别显示进度。后台项目可以并行抓取，Delta 和 Bilt 的前台读取会依次进行。
+   每个网站各自计时，整次抓取更新最多用 1 分钟。需要重新登录时，弹窗会提供登录按钮。
+   抓取完成后，弹窗会突出显示本次积分、到期日、会籍和券的变动。
+   抓取期间插件每 20 秒调用一次 Chrome 接口，防止 Chrome 把后台脚本停掉、留下没关的后台标签页；万一还是被停掉，下次启动时会关掉留下的标签页。
+3. **Hyatt**：插件在一个不激活的标签页里依次打开 **My Awards**（`/profile/en-US/awards`）、**Account Activity**（`/profile/en-US/account-activity`）和 **Account Overview**（`/profile/en-US/account-overview`），读完自动关闭（如果你恰好切到了这个标签页，就不关）。每个页面上，它往标签页注入 `src/page/read-page.js` 里的函数：
+   - 等列表本身渲染出来（券卡片或「没有券」的提示、活动记录卡片），不只是等页头；
+   - 在 `<main>` 里找「Show more / View all / Load more」这类按钮，点到不再出现新内容为止（My Awards 最多 8 次，Account Activity 最多 3 次）；
+   - 滚到页面底部触发懒加载，再滚回原位置；
+   - 取回 `document.body.outerHTML`。
+   它不会点带真实链接的 `<a>`，不会点表单提交按钮，也不发任何网络请求。
+   Hyatt 页面由 `src/lib/hyatt.js` 解析 HTML（会先去掉 `<script>`、`<template>` 等不可见内容）：
+   - 每个 `/profile/...` 页面的页头都有 `data-locator`：`type`（会籍）、`points-balance`、`member-number`、`status`（"Member since …"，不是会籍有效期）。
+   - 券读 `description` + `expiration`；找不到这些属性时，改用文字兜底：找 "Expires …" 这类行，往上找券名。My Awards 上写着 "There are no awards currently available" 时，记为没有券，不报警告。
+   - 积分过期日只在 Account Activity 页面上推算：每行是一个 `data-js="past-activity-card"`，取标签为 Points、数值不为 0 的最近一行（入住按退房日算），加 24 个月，标注为推算值。只用免房券（"Night Redeemed"）、0 积分的入住不算；其他页面上的日期（比如页头的 "Member since"）一律不算。找不到这种卡片时，改用文字兜底，只认 "500 points"、"Points" 标签后的数字或带正负号的数字。
+   - 新抓的 Account Activity 结果总是替换旧的推算值，旧版本推算错的日期也会被纠正。
+   - 今年的房晚和基础积分从 Account Overview 的「YOUR YEAR-TO-DATE PROGRESS」读（两个 `data-locator="pointBox"`："12 Qualifying Nights"、"3,100 Base Points"），下方 Milestone Rewards 里的「20 Nights / or 35,000 Base Points」不算。
+   **Marriott**：插件在一个不激活的标签页里打开 **My Account**（`/loyalty/myAccount/default.mi`），等积分卡片出来，点卡片上的 **Awards** 按钮（Marriott 只在点开后才把券列表放进页面），读完把面板关掉、关掉标签页。`src/lib/marriott.js` 解析（2026 年 11 月对照真实页面核对过）：
+   - 积分余额在 `.wallet_widget_points-balance-value`；Marriott **直接显示积分过期日**（`.points-subheader`："Expires Nov 12, 2027"），不用推算；旁边提示框里写着最后一次 Qualifying Activity 的日期，也一起存下。
+   - 后台页面读不到积分余额时，会尝试从已打开的 Marriott My Account 页面读取余额。
+   - 会籍和会员号在页头 `data-testid="membersnapshotribbon-v2"` 里（页面下方的会籍权益介绍里也列着所有会籍名称，不读那里）。
+   - 今年的房晚不读页头那个数字（"38" + "Nights This Year"）：它载入后要花几秒从 0 往上跳，后台标签页里基本不动，读到的是半路的数。改读 Nights Detail 面板里的句子（面板关着时也在页面里）："Stay 37 more nights by December 31 to reach Titanium Elite." 或 "Continue as Platinum Elite / Stay 12 more nights by December 31."，用那个等级的门槛减去差的晚数。房晚包括信用卡送的 Elite Night Credits，和 Marriott 页头的数字一致。页面上没有这两句时（比如已经保级的最高等级），不更新房晚。
+   - 券在 Awards 面板（`id="gift-cards-modal"`）里，每张一个 `.nights-info`："Free Night Award valued up to 50K pts: …" + "Expires: Jul 12, 2027"。分类记成 "50K" 这样的上限。Nightly Upgrade Award 也会读。
+   - 没点开 Awards 面板时（比如手动抓 Marriott 别的页面），只更新积分，券列表保持上次的结果。
+   - Awards 面板里还会列着已经过期的券。插件照样存下来（导出里有），但弹窗只显示能用的券，另起一行写「另有 N 张已过期」，一键抓取的结果也只数能用的券。
+   插件在后台打开 **Hilton Honors** 的 **My Account**（`/en/hilton-honors/guest/my-account/`），读取 **Total Points**、当前会籍及会员号后 4 位。在奖励区点 **See all**，等 **Current rewards** 内容出现后读取免房券及到期日，再关掉弹窗。Hilton 的新版账户总览会在没有奖励时省略奖励区，插件等账户总览完整加载后才将这种情况记为空列表。兑换码不会保存或导出。
+   - 积分优先采用页面上明确显示的到期日。页面有可确认的合格活动时，按该日期加 24 个月推算。条款列出的合格活动包括符合条件的入住、赚取或购买积分，以及通过 Hilton 的捐赠计划捐赠积分。[Hilton Honors 条款](https://www.hilton.com/en/hilton-honors/terms/)
+   插件在后台打开 **IHG One Rewards** 的 **My Account** 和 **Free Nights**，读取积分、会籍、会员号后 4 位和免房券。券上同时显示预订和住宿截止日时，按较早的日期提醒，悬停可查看两个窗口。券页没读完整时保留原有列表。
+   - 精英会籍有效期间积分不过期。Club 会员优先采用网站给出的日期，或根据 **Account Activity** 最近一次已入账的赚分、兑分加 12 个月推算。信用卡免房券兑换不算积分活动。[IHG 会员条款](https://www.ihg.com/content/us/en/customer-care/member-tc)
+   **酒店会籍差距**：Hyatt、Marriott、Hilton 和 IHG 的账户卡片把今年的会籍进度、离下一个等级的差距和截止日（12 月 31 日）放在同一格里。进度用进度条画：从 0 画到最高等级，每个等级门槛一个刻度，当前数值写在填充末端上方，已达到的刻度落在填充里；你当前的等级（哪怕数字还没到，比如联名卡送的 Platinum）用主题色的实心块标出；当前等级的下一档用黄色标出。鼠标在门槛数字上停一下（0.35 秒）会显示是哪个等级；弹窗里的悬停提示都是自己画的，比浏览器自带的快。有几条路能升级就画几张小卡片：并排的卡片是「或」，中间写「or」；同一张卡片里竖着叠的进度条是「且」，中间写「+」。Hyatt 是「房晚」or「基础积分」；United 2026 年是「只看 PQP（6k / 12k / 18k / 28k）」or「PQP（5k / 10k / 15k / 22k）+ PQF（15 / 30 / 45 / 60）」；2027 年起只剩 PQP 一条；Marriott 只有房晚一条，整宽显示。门槛写在 `src/lib/tiers.js`，按 2026 资格年度：Hyatt Discoverist 10 晚或 25,000 基础积分、Explorist 30 / 50,000、Globalist 60 / 100,000；Marriott Silver 10 晚、Gold 25、Platinum 50、Titanium 75、Ambassador 100 晚另加 $23,000 合格消费（页面上没有消费额，只提示）。不显示「保级当前等级还差多少」：联名卡会直接送等级（比如 Marriott Brilliant 送 Platinum Elite，Hyatt 联名卡送 Discoverist），这时房晚不够也不会掉级。已经是最高等级（Globalist、Ambassador）时，显示今年保级还差多少，或「今年已够保级」；终身最高等级（Lifetime Globalist）显示不用保级。
+   - Hilton 从账户总览读取房晚、入住次数和美元合格消费。Diamond Reserve 需要 80 晚或 40 次入住，同时也要达到 $18,000 的合格消费。[Hilton 会籍门槛](https://www.hilton.com/en/hilton-honors/member-benefits/)
+   - IHG 从 **Earning Summary** 读取会籍资格房晚和合格积分。Silver 只看房晚，从 Gold 开始也可以用合格积分达标。[IHG 会籍门槛](https://www.ihg.com/onerewards/content/us/en/tier-benefits)
+   **United**：插件读取 My United 总览的可兑换里程余额和可见的 MileagePlus 会籍。United 的里程[没有过期日](https://ir.united.com/news-releases/news-release-details/united-airlines-announces-mileageplus-miles-never-expire)，弹窗会显示「不过期」。
+   - My United 的 Wallet 会同步账户里列出的 Future Flight Credit 和 Travel Certificate 的剩余金额及截止日期。需要单独查询的额度可在 [United Travel Credits](https://www.united.com/en/us/fly/travel/credit.html) 用确认号或 PIN 查询。
+   - 「一键抓取」核对会员号后会打开 TravelBank 明细页，读取总余额及网站列出的到期金额。金额与期限会显示在账户卡片里，并用于到期提醒。
+   - 保级进度读取 My United 当前资格年度的 PQP 和 PQF。账户有显示时，也会同步 PlusPoints 余额和分批到期日，以及 Wallet 里 United Club 单次通行证的有效期。
+   - 勾选 United 后，点「管理 United 追踪项」添加或移除各类数据。移除后立即从弹窗和导出中隐藏，并停止刷新及到期提醒。移除全部追踪项会暂停 United 的抓取。
+   **Delta Air Lines**：在「同步项目」勾选 Delta Air Lines 并授权读取 `www.delta.com`。插件从账户页读取 SkyMiles 可兑换里程、当前会籍和会员号后 4 位。SkyMiles 里程不过期。[SkyMiles 条款](https://www.delta.com/us/en/skymiles/program-resources/program-rules)
+   - 「一键抓取」使用前台标签页读取账户和证书，完成后回到原标签页。定时刷新继续使用后台标签页。
+   - **My SkyMiles** 的 **MQD Earning Summary** 提供本资格年度已入账的 MQD。弹窗显示 Medallion 进度条、下一档差距和 12 月 31 日的资格截止日。[Medallion 资格规则](https://www.delta.com/us/en/skymiles/medallion-program/how-to-qualify)
+   - **Certificates, eCredits & Vouchers** 同步账户列出的 Companion Certificate、eCredit 和未使用电子客票，也会读取网页显示的金额与到期日。证书列表加载不完整时保留上次的结果。兑换号和票号不保存。Companion Certificate 的期限用于提醒完成旅行。[Companion Certificate 条款](https://www.delta.com/us/en/booking-information/companion-certificates)
+   **American Airlines AAdvantage**：勾选 American Airlines 并授权读取 `www.aa.com`。插件从 **Account summary** 读取可兑换里程、页面显示的到期日、当前会籍和会员号后 4 位。Loyalty Points 进度条显示下一档会籍差距，资格期从 3 月 1 日到次年 2 月最后一天。[AAdvantage FAQ](https://www.aa.com/pubcontent/en_US/aadvantage-program/answers-support/aadvantage-faq.html)
+   - **Travel credit** 同步账户列出的 Trip Credit 和 Flight Credit，读取金额与期限，并接入到期提醒和导出。列表加载不完整时保留原有数据。票号和旅行额度号码不保存。[American Airlines 旅行额度说明](https://www.aa.com/web/i18n/customer-service/payment-options/travel-credit.html)
+   **Alaska Airlines Atmos Rewards**：勾选 Alaska Airlines 并授权读取 `www.alaskaair.com`。插件从 **Account Overview** 读取可兑换积分、当前会籍、会员号后 4 位和当年 Status Points。进度条显示下一档会籍差距和 12 月 31 日的资格截止日。[Atmos Rewards 会籍规则](https://news.alaskaair.com/loyalty/atmos-rewards-2026-expanded-status-earning-bew-partnerships-and-exclusive-perks-announced/)
+   - **Wallet** 同步资金可用余额、账户内的旅行额度、升级券及折扣／同伴票，支持到期提醒和导出。权益列表加载不完整时保留原有数据。兑换码和支付卡信息不保存。[Alaska 折扣与同伴票说明](https://www.alaskaair.com/shared/tips/AboutDiscountCodes.aspx)
+   **Bilt**：Bilt 在后台标签页里只加载积分、等级和 Bilt Cash，**从不加载交易记录**（实测：Rewards Activity 等了 22 秒什么都没有，Wallet 上 Bilt 卡的「Recent activity」也一直是空的），而前台不到 1 秒就全部出来。所以：
+   - **一键抓取**时，插件在**前台**新开一个标签页，依次读 **Wallet**（`/wallet`）和 **Rewards Activity**（`/rewards/activity`），读完切回你原来的标签页，再关掉它。切到前台会关掉插件弹窗，抓取照样跑完，结束后发通知，10 分钟内重新打开弹窗也能看到结果。读的时候如果你自己切到别的标签页，插件不会把你拉回来。
+   - **后台定时刷新和访问时自动刷新**不抢你的焦点，仍在后台只读 Wallet：积分、等级、Bilt Cash 会更新，最近消费读不到时沿用上次推算的过期日。
+   - 只读不点。`src/lib/bilt.js` 解析（2026 年 11 月对照真实页面核对过）：
+   - 积分和等级读每个页面都有的账户菜单（平时隐藏）：`<a href="/rewards/activity">` 里的「Your Points 58,240」和 `<a href="/account/status-tracker">` 里的「Your Status Gold」。
+   - Bilt Cash 读 Wallet 上「Redeem your Bilt Cash」后面的金额。Wallet 是分步加载的：金额先显示 $0.00 占位，Bilt 卡「Recent activity」里的日期又比金额晚约半秒。所以要等页头积分、非零金额、最近消费的日期都出来才读（页面上没有 Bilt 卡时不等最近消费）；一直是 $0.00 时保留上次的余额，并提示一句（Bilt Cash 真是 $0 时也会这样，可以忽略）。
+   - Bilt 不显示积分过期日。Bilt Rewards 条款（"Account inactivity"）写的是 18 个月里没有下面任何一项，积分作废：通过账户交房租、用联名卡消费、兑换积分、参加 Bilt 的抽奖。所以按最近一次这类活动 + 18 个月推算，标注为推算值：
+     - Wallet：选中的是 Bilt 卡时（「Bilt Palladium Card •••• 1234」到「Your card multipliers」之间），读它「Recent activity」里最近一笔消费的日期；还款、退款、credit 不算。只取日期，商户、金额、余额、账单一律不读、不存。轮播里选中的是别的关联卡时不读。
+     - Rewards Activity：积分转出或兑换（「-10,000 pts」）都算；赚分只算用卡消费和房租（「2X Points on All Transactions」「+240 pts」），餐厅、Lyft、推荐等合作方送的积分不算。只列最近 14 天。
+     - 两页读到的日期取较晚的那个。没看到这类记录时沿用上次的日期。
+   - Bilt Cash 从 2026 年 10 月起按每笔赚到的月份 + 12 个月到期、先用旧的，但网页上没有分批明细，所以只记余额，不提醒到期。
+   - 页面上没有会员号，一个浏览器只记一个 Bilt 账户。
+4. 每个网站的规则写在 `src/lib/programs.js` 里：要打开哪些页面、等什么出现、要点哪个按钮、怎么判断已登录。
+5. 结果存进 `chrome.storage.local`，只存会员号后 4 位。
+6. 后台每 6 小时检查一次，按「提前 180 / 60 / 7 天」发通知（可在设置里改）。错过的提醒会补发，每个档位只发一次。券列表超过 30 天没刷新也会提醒；点通知会打开对应网站的账户页面。
+
+「一键抓取」会请求读取所选网站的权限，可在「设置」里收回。授权弹窗关闭插件弹窗时，获准的抓取会在后台继续，结束后会发通知。
+
+## 自动更新（可选，默认关闭）
+
+在弹窗的「设置」里打开。访问时刷新和定时后台刷新可独立开启，都只刷新已勾选的同步项目，并使用对应的网站读取权限。
+
+- **访问已登录的同步项目时刷新**：
+  - 在 Hyatt 的 My Awards 或 Account Activity 页面上，直接读当前页，不产生额外的网络请求。Marriott 的券要点按钮才出来，所以不碰你正在看的页面，改走下面的后台刷新。
+  - 在其他页面上（比如首页），先确认你已登录（Hyatt 页头 `data-locator="account-panel"`、Marriott 页头 `data-testid="common-static-SignInDrawer"` 里有名字），再看这个网站今天（按本地日期）有没有刷新过；都满足时，在后台刷新这个网站。没登录时什么都不做（退出登录后页头显示 "Sign In / Join"，2026 年 11 月核对过）。每天第一次打开已登录的 Hyatt 页面时刷新一次。
+- **每隔 N 天定时后台刷新**：到期后，插件在后台刷新**抓过的**网站。间隔填 0 会关闭定时刷新，访问时刷新仍按自己的开关运行。
+  - 只在这个浏览器里保持 Hyatt 登录时有效。登录失效时会发一次「需要重新登录」的通知，不会反复打开标签页（每次尝试后至少间隔 20 小时；点「一键抓取」也算一次尝试）。
+  - 只能刷新当前登录的那个账号。
+
+页面还没渲染完时，自动抓取不会用空的券列表覆盖已经存的数据。
+
+## 安装测试
+
+1. 打开 `chrome://extensions`
+2. 打开右上角「开发者模式」
+3. 点「加载已解压的扩展程序」，选择这个文件夹（有 `manifest.json` 的那一层）
+4. 把插件固定到工具栏，在弹窗勾选同步项目，登录对应的网站，再点「一键抓取」并授权。
+
+改了代码之后，在 `chrome://extensions` 里点插件卡片上的刷新按钮，再重新打开弹窗。
+
+积分有效期写在积分（United 是里程）那一格里，大数字下面一两行小字。Hyatt、Marriott、Hilton 和 Bilt 的积分都是「一段时间没有合格活动才过期」，每次合格活动日期就往后推。所以离过期还远（超过设置里最早的那档提醒，默认 180 天）时，只写绿色的「持续有效」和「最近活动 X 前」，悬停时说明规则和最早的过期日；进入提醒范围后才显示「日期 到期」和「还有 …」。抓取结果里也不报「积分到期日往后推了」这种例行变化（日期提前或已进入提醒范围时照常报）。推算的日期标灰色的「· 推算」，只是说明来源。
+
+剩余时间按年月日写：「剩 19 天」「剩 3 个月 18 天」「剩 1 年 2 个月」（一年以上不写天）。券的标签、积分有效期下面的「还有 …」、会籍截止日和到期通知都用这个写法。
+
+截图或分享前，点顶部「设置」左边的眼睛图标（点了变成闭眼）：会员号变成「··••••」，积分 / 里程 / PlusPoints 余额变成「•••••」，Bilt Cash、TravelBank、Hilton 合格消费和各种额度的金额变成「$•••」，抓取结果里的这些数字也一样。会籍、券名、到期日、剩余时间和保级进度（房晚、PQP / PQF）保留。打开时导出的 CSV / JSON 也打码（文件名带 `-masked`，账户写成 `hyatt:****`），按钮上会注明。再点一下恢复；开关会记住。规则在 `src/lib/mask.js`。
+
+账户卡片的顺序可以自己排：拖卡片标题左边的「⠿」（鼠标移到卡片上才明显），或用 Tab 选中它再按上下方向键。顺序存在弹窗自己的 `localStorage` 里，新加的账户排在最后。
+
+数据新的时候卡片上不写「更新于」。某一项超过设置里的天数（默认 30 天）没读到，只在那一项旁边出现黄色的「1 个月 2 天前」：积分余额、Bilt Cash、TravelBank、PlusPoints、会籍进度、券列表各自记着上次读到的时间，所以一个项目里只有过期的那一项会被标出来。悬停会显示上次更新的日期。
+
+带小圆圈「!」的地方，鼠标停一下会显示说明（积分有效期、有详情的券、会籍进度的刻度）。
+
+弹窗「设置」里的「外观」可以选跟随系统（默认）、浅色或深色，点了立即生效，存在弹窗自己的 `localStorage` 里。配色用 CSS 的 `light-dark()`，所以需要 Chrome 123 或更新版本。
+
+如果抓取结果不对，「一键抓取」的结果里会在对应页面下面显示警告，可以据此调整 `src/lib/` 里对应的解析器。
+
+## 开发
+
+```bash
+npm test                     # 单元测试（Node 20+，无依赖）
+python3 scripts/make-icons.py  # 重新生成图标
+python3 -m http.server 8765    # 然后打开 http://127.0.0.1:8765/dev/preview.html 预览弹窗
+```
+
+`dev/preview.html` 用模拟的 `chrome.*` API 和 `test/fixtures/` 里的账户样例加载弹窗。查询参数包括 `?empty=1`（无数据）、`?auto=1`（打开自动功能）、`?perm=0&grant=0`（模拟拒绝授权）、`?login=0`（所选项目都没登录）以及 `?united=0`（United 没登录）。
+
+`dev/read-page-test.html` 在真浏览器里测 `readPage()`，模拟延迟渲染、「Show more」分页、滚动懒加载，以及不该被点的链接和表单。`dev/read-page-open-test.html` 测 Marriott 的 Awards 面板。`dev/read-page-hilton-test.html` 测 Hilton 的奖励弹窗，包括当前券比已使用的券更晚加载的情况。页面上都显示 PASS / FAIL。
+
+## 文件
+
+| 路径 | 作用 |
+|---|---|
+| `manifest.json` | MV3 配置和各项目的可选网站权限 |
+| `src/background.js` | 抓取、保存、定时提醒、一键抓取、自动抓取、后台刷新、导出 |
+| `src/page/read-page.js` | 注入页面的读取函数：等待渲染、点开面板、展开「显示更多」、触发懒加载；以及判断是否已登录 |
+| `src/lib/schedule.js` | 判断后台刷新该不该跑 |
+| `src/popup/` | 弹窗界面 |
+| `src/lib/programs.js` | 支持的计划和各自的规则（打开哪些页面、等什么、点什么、怎么判断登录） |
+| `src/lib/hyatt.js`、`marriott.js`、`hilton.js`、`ihg.js`、`united.js`、`delta.js`、`american.js`、`alaska.js`、`bilt.js` | 各计划的账户页面解析 |
+| `src/lib/awards.js` | 两边共用的券分类、去重 |
+| `src/lib/store.js` | 合并多次抓取、生成弹窗数据 |
+| `src/lib/reminders.js` | 计算该发哪些提醒 |
+| `src/lib/tiers.js` | 酒店会籍门槛和离下一级的差距 |
+| `src/lib/dates.js`、`text.js`、`export.js` | 日期、HTML 转文本、CSV/JSON 导出 |
+| `test/` | 单元测试和**合成**的测试页面：结构照真实页面写，数据是编的 |
+
+## 已知限制
+
+- 2026 年 11 月对照真实页面核对过：页头的 `data-locator`、Account Activity 的地址和活动卡片结构、「没有券」的提示。**券卡片（`description` / `expiration`）还没核对过**，当时用来核对的账号里没有券；自动展开按钮靠按钮文字识别，也没在真实页面上点过。
+- 按 World of Hyatt 条款（"(a) Inactivity"），兑换免房券不算账户活动，插件也不算。转赠奖励算活动但不动积分，插件认不出来，这时推算出的日期会偏早。持有有效的 Hyatt 联名卡时积分不会因不活跃过期，插件目前不知道你有没有卡，仍会推算和提醒。
+- Hyatt 的一键抓取和后台刷新固定打开 `en-US` 页面；你自己打开 `zh-CN` 页面触发自动抓取时，能认「2026年10月14日」和「积分」，其他语言的活动页可能推算不出积分过期日。
+- Marriott：2026 年 11 月对照一个已登录、有免房券的账号核对过积分卡片、页头和 Awards 面板。**没核对过**：退出登录时页头的样子（按显示 "Sign In / Join" 处理）、Nightly Upgrade Award 的具体样子（那个账号是 0 张）、非英文页面。
+- Hilton 在 2026 年 11 月用真实已登录、无券的账户核对过积分余额和总览布局。持券奖励面板用合成页面测试。
+- IHG 在 2026 年 11 月用已登录的精英会员账户核对过账户总览、无券状态和活动字段。持券和 Club 会员的分支使用合成样例测试。
+- 用页码翻页（1、2、3 / Next）的列表不会自动翻。
+- 后台标签页不渲染画面，所以用 `IntersectionObserver` 做的懒加载在后台刷新时不会触发（监听 scroll 事件的懒加载可以）；打开页面时的自动抓取不受影响。
+- Hyatt 改版后解析可能失效。
+- 后台刷新依赖浏览器里的 Hyatt 登录状态；Chrome 没开着的时候不会运行，下次启动后两分钟内补跑。

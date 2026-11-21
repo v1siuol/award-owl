@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hilton reward dialog test</title>
+  </head>
+  <body>
+    <pre id="result">running…</pre>
+    <div id="stage"></div>
+    <script type="module">
+      import { readPage } from '../src/page/read-page.js';
+      import { programById } from '../src/lib/programs.js';
+
+      const html = await (await fetch('../test/fixtures/hilton-overview.html')).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const rewards = doc.querySelector('[role="dialog"]');
+      const current = rewards.querySelector('#tab-panel-currentRewards');
+      current.remove();
+      rewards.remove();
+
+      const stage = document.querySelector('#stage');
+      stage.innerHTML = doc.body.innerHTML;
+      const other = document.createElement('div');
+      other.setAttribute('role', 'dialog');
+      other.innerHTML = '<h2>Other details</h2><button aria-label="Close">×</button><button>See all</button>';
+      stage.append(other);
+
+      let opens = 0;
+      let closes = 0;
+      let otherClicks = 0;
+      other.addEventListener('click', () => { otherClicks += 1; });
+      stage.querySelector('[data-testid="rewards-available"] button').addEventListener('click', () => {
+        opens += 1;
+        setTimeout(() => stage.append(rewards), 100);
+        // A used reward exists as soon as the shell renders. Current rewards arrive later.
+        setTimeout(() => rewards.prepend(current), 1250);
+      });
+      rewards.querySelector('[aria-label="Close"]').addEventListener('click', () => {
+        closes += 1;
+        rewards.remove();
+      });
+
+      const result = document.querySelector('#result');
+      try {
+        const hilton = programById('hilton');
+        const options = { ...hilton.readOptions(hilton.openUrl), readyMs: 3000 };
+        const page = await readPage(options);
+        const parsed = hilton.parse({ ...page, url: hilton.openUrl, today: '2026-11-21' });
+        const removed = !rewards.isConnected;
+        stage.append(rewards);
+        const alreadyOpen = await readPage(options);
+        const checks = {
+          openedOnce: opens === 1 && page.opened === 1,
+          currentAwards: parsed.record?.awards.length === 3,
+          closedAfterRead: removed && closes === 1,
+          existingDialogLeftOpen: alreadyOpen.opened === 0 && rewards.isConnected,
+          ignoredOtherControls: otherClicks === 0,
+        };
+        const pass = Object.values(checks).every(Boolean);
+        result.textContent = `${pass ? 'PASS' : 'FAIL'}\n${JSON.stringify(checks, null, 2)}`;
+      } catch (error) {
+        result.textContent = `FAIL\n${error.stack || error}`;
+      }
+    </script>
+  </body>
+</html>

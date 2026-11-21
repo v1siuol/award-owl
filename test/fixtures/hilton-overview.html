@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Synthetic account data and rewards dialog. -->
+<html lang="en"><body>
+  <header><button>Sign Out</button></header>
+  <main>
+    <section>
+      <h1>My Account</h1>
+      <p>Hilton Honors # <span>987654321</span></p>
+      <p>Current status: Diamond Reserve</p>
+      <div><h2>Points Balance</h2><strong>61,025</strong></div>
+    </section>
+    <section data-testid="rewards-available">
+      <h2>Current rewards</h2>
+      <div data-testid="award-card-preview"><h4>Free Night Reward</h4><p>Valid until Dec 3, 2026</p></div>
+      <button type="button">See all</button>
+    </section>
+    <section data-testid="recent-activity">
+      <h2>Recent activity</h2>
+      <table><tbody>
+        <tr><td>Nov 17, 2026</td><td>Points redemption</td><td>-9,000 points</td></tr>
+        <tr><td>Nov 15, 2026</td><td>Points transferred</td><td>+5,000 points</td></tr>
+        <tr><td>Oct 24, 2026</td><td>Hilton Honors American Express</td><td>+2,400 points</td></tr>
+        <tr><td>Oct 18, 2026</td><td>Completed stay</td><td>+800 points</td></tr>
+      </tbody></table>
+    </section>
+    <p>Earn 130,000 points with this offer</p>
+  </main>
+  <div role="dialog">
+    <h2 data-osc-product="osc-dialog-title">Current rewards</h2>
+    <button type="button" aria-label="Close">×</button>
+    <div id="tab-panel-currentRewards">
+      <div data-testid="award-card-a"><h4>Free Night Reward</h4><div><p>Certificate # 9123456789</p><p>Valid until Dec 3, 2026</p></div></div>
+      <div data-testid="award-card-b"><h4>Free Night Reward</h4><p>Certificate # 9123456790</p><p>Valid until Dec 3, 2026</p></div>
+      <div data-testid="award-card-c"><h4>Free Night Reward</h4><p>Expires: Jul 18, 2027</p></div>
+    </div>
+    <div id="tab-panel-usedRewards" hidden><div data-testid="award-card-used"><h4>Free Night Reward</h4><p>Valid until Aug 12, 2027</p></div></div>
+  </div>
+</body></html>

@@ -1,0 +1,272 @@
+// The loyalty programs AwardOwl supports, and everything the background and popup need
+// to know about each one. Pure: no chrome.* here.
+//
+// pages:       the account pages a refresh opens, in order. The first one must carry the
+//              account header; a refresh stops there if it fails (usually signed out).
+// readOptions: what readPage should wait for and click on a given page.
+// signedIn:    a selector whose text is the member's name when signed in, and says
+//              "Sign In / Join" when not.
+
+import { ALASKA, alaskaReadOptions, alaskaSignedIn, isAlaskaOverview, isAlaskaUrl, isAlaskaWallet, parseAlaskaPage } from './alaska.js';
+import { AMERICAN, americanReadOptions, americanSignedIn, isAmericanOverview, isAmericanTravelCredits,
+  isAmericanUrl, parseAmericanPage } from './american.js';
+import { BILT, isBiltActivityPage, isBiltUrl, isBiltWalletPage, parseBiltPage } from './bilt.js';
+import { DELTA, deltaReadOptions, deltaSignedIn, isDeltaCertificates, isDeltaOverview, isDeltaUrl, parseDeltaPage } from './delta.js';
+import { HILTON, hiltonReadOptions, hiltonSignedIn, isHiltonAccountPage, isHiltonUrl, parseHiltonPage } from './hilton.js';
+import { HYATT, isAccountOverviewPage, isActivityPage, isAwardsPage, isHyattUrl, parseHyattPage } from './hyatt.js';
+import { IHG, ihgReadOptions, ihgSignedIn, isIhgActivityPage, isIhgAwardsPage, isIhgElite,
+  isIhgOverviewPage, isIhgProgressPage, isIhgUrl, parseIhgPage } from './ihg.js';
+import { MARRIOTT, MARRIOTT_POINTS_BALANCE, isMarriottUrl, isOverviewPage, parseMarriottPage } from './marriott.js';
+import {
+  UNITED, UNITED_SIGNED_IN_SELECTOR, isUnitedAccountPage, isUnitedPlusPointsPage, isUnitedTravelBankPage,
+  isUnitedUrl, needsPlusPointsPage, parseUnitedPage, unitedReadOptions,
+} from './united.js';
+import { unitedTrackers } from './united-tracking.js';
+
+const hyatt = {
+  id: HYATT.id,
+  name: HYATT.name,
+  site: 'hyatt.com',
+  origins: HYATT.origins,
+  openUrl: HYATT.awardsUrl,
+  isSiteUrl: isHyattUrl,
+  isAccountPage: (url) => isAwardsPage(url) || isActivityPage(url) || isAccountOverviewPage(url),
+  pages: [
+    { page: 'awards', label: 'My Awards', url: HYATT.awardsUrl, matches: isAwardsPage },
+    { page: 'activity', label: 'Account Activity', url: HYATT.activityUrl, matches: isActivityPage },
+    { page: 'overview', label: 'Account Overview', url: HYATT.overviewUrl, matches: isAccountOverviewPage },
+  ],
+  // The account header renders before the lists, so wait for the list itself or its empty message.
+  readOptions(url) {
+    if (isAwardsPage(url)) {
+      return {
+        ready: {
+          selector: '[data-locator="description"], [data-locator="expiration"]',
+          text: "no awards currently available|you (?:don't|do not) have any (?:current )?awards|no (?:current |available )?awards",
+        },
+        maxClicks: 8,
+      };
+    }
+    if (isActivityPage(url)) {
+      // The activity list pages with "Load more"; a few pages are enough to find the latest points row.
+      return { ready: { selector: '[data-js="past-activity-card"]', text: 'no (?:recent |account )?activity' }, maxClicks: 3 };
+    }
+    // Year-to-date nights render after the header.
+    if (isAccountOverviewPage(url)) return { ready: { selector: '[data-locator="pointBox"]' }, expand: false };
+    return { ready: { selector: '[data-locator="points-balance"], [data-locator="type"]' } };
+  },
+  signedIn: { selector: '[data-locator="points-balance"], [data-locator="account-panel"]' },
+  parse: parseHyattPage,
+  inferredNote: (lastActivity) => `最后一次赚分或用分 ${lastActivity} + 24 个月。只用免房券、0 积分的入住不算。`,
+  inactivityRule: '连续 24 个月没有赚分或用分，积分才会过期',
+  pointsNote: 'Hyatt 不显示积分过期日：连续 24 个月没有赚分或用分才清零。点「一键抓取」会去 Account Activity 推算。',
+};
+
+const marriott = {
+  id: MARRIOTT.id,
+  name: MARRIOTT.name,
+  site: 'marriott.com',
+  origins: MARRIOTT.origins,
+  openUrl: MARRIOTT.overviewUrl,
+  isSiteUrl: isMarriottUrl,
+  isAccountPage: isOverviewPage,
+  pages: [{ page: 'awards', label: 'My Account', url: MARRIOTT.overviewUrl, matches: isOverviewPage }],
+  readOptions(url) {
+    const ready = { selector: MARRIOTT_POINTS_BALANCE.selector };
+    if (!isOverviewPage(url)) return { ready, expand: false };
+    // The award list is only rendered after the points widget's "Awards" button opens its panel.
+    return {
+      ready,
+      pointsBalance: MARRIOTT_POINTS_BALANCE,
+      expand: false,
+      open: [{ selector: '[data-testid="account-WalletWidget"] button', text: '^awards\\s*\\d*$', waitFor: '#gift-cards-modal' }],
+      close: '#gift-cards-modal .popup-close',
+    };
+  },
+  signedIn: { selector: `${MARRIOTT_POINTS_BALANCE.selector}, [data-testid="common-static-SignInDrawer"]` },
+  parse: parseMarriottPage,
+  pointsNote: 'Marriott 的 My Account 页面会直接显示积分过期日；点「一键抓取」读一次。',
+  inactivityRule: '连续 24 个月没有积分活动（入住或用分），积分才会过期',
+};
+
+const hilton = {
+  id: HILTON.id,
+  name: HILTON.name,
+  site: 'hilton.com',
+  origins: HILTON.origins,
+  openUrl: HILTON.overviewUrl,
+  isSiteUrl: isHiltonUrl,
+  isAccountPage: isHiltonAccountPage,
+  pages: [{ page: 'overview', label: 'My Account', url: HILTON.overviewUrl, matches: isHiltonAccountPage }],
+  readOptions: hiltonReadOptions,
+  signedIn: hiltonSignedIn,
+  parse: parseHiltonPage,
+  inferredNote: (lastActivity) => `最近一次可确认的合格活动 ${lastActivity} + 24 个月。`,
+  inactivityRule: '连续 24 个月没有合格活动，积分才会过期',
+  pointsNote: '连续 24 个月没有合格活动，积分才会过期。已显示的到期日优先，其次按账户页可确认的活动推算。',
+};
+
+const ihg = {
+  id: IHG.id,
+  name: IHG.name,
+  site: 'ihg.com',
+  origins: IHG.origins,
+  openUrl: IHG.overviewUrl,
+  isSiteUrl: isIhgUrl,
+  isAccountPage: (url) => isIhgOverviewPage(url) || isIhgAwardsPage(url) || isIhgActivityPage(url) || isIhgProgressPage(url),
+  pages: [
+    { page: 'overview', label: 'Overview', url: IHG.overviewUrl, matches: isIhgOverviewPage },
+    { page: 'awards', label: 'Free Nights', url: IHG.freeNightsUrl, matches: isIhgAwardsPage, requiresOverviewMember: true },
+    { page: 'progress', label: 'Earning Summary', url: IHG.progressUrl, matches: isIhgProgressPage, requiresOverviewMember: true },
+    { page: 'activity', label: 'Account Activity', url: IHG.activityUrl, matches: isIhgActivityPage, requiresOverviewMember: true,
+      shouldVisit: (record) => record?.account?.tier === 'Club Member' && !record.points?.expiresAt },
+  ],
+  readOptions: ihgReadOptions,
+  signedIn: ihgSignedIn,
+  parse: parseIhgPage,
+  pointsNeverExpire: isIhgElite,
+  pointsNeverExpireLabel: '精英会籍期间不过期',
+  inferredNote: (lastActivity) => `Club 会员最近一次赚分或兑分 ${lastActivity} + 12 个月。使用信用卡免房券不计入。`,
+  inactivityRule: 'Club 会员连续 12 个月没有赚分或兑分，积分才会过期',
+  pointsNote: 'Club 会员连续 12 个月没有赚分或兑分，积分才会过期。精英会员在保有精英会籍期间积分不过期。',
+};
+
+const united = {
+  id: UNITED.id,
+  name: UNITED.name,
+  site: 'united.com',
+  origins: UNITED.origins,
+  openUrl: UNITED.overviewUrl,
+  isSiteUrl: isUnitedUrl,
+  isAccountPage: isUnitedAccountPage,
+  pages: [
+    { page: 'overview', label: 'My United', url: UNITED.overviewUrl, matches: isUnitedAccountPage },
+    { page: 'travel-bank', label: 'TravelBank', url: UNITED.travelBankUrl, matches: isUnitedTravelBankPage,
+      tracker: 'travelBank', requiresOverviewMember: true },
+    { page: 'plus-points', label: 'PlusPoints', url: UNITED.plusPointsUrl, matches: isUnitedPlusPointsPage,
+      tracker: 'plusPoints', requiresOverviewMember: true, shouldVisit: needsPlusPointsPage },
+  ],
+  readOptions: unitedReadOptions,
+  // Account pages can be refreshed directly. The homepage requires a confirmed signed-in header.
+  signedIn: { selector: UNITED_SIGNED_IN_SELECTOR },
+  parse: parseUnitedPage,
+  tracksAwards: false,
+  balanceLabel: '里程',
+  pointsNeverExpire: true,
+};
+
+const delta = {
+  id: DELTA.id,
+  name: DELTA.name,
+  site: 'delta.com',
+  origins: DELTA.origins,
+  openUrl: DELTA.overviewUrl,
+  isSiteUrl: isDeltaUrl,
+  isAccountPage: (url) => isDeltaOverview(url) || isDeltaCertificates(url),
+  pages: [
+    { page: 'overview', label: 'My SkyMiles', url: DELTA.overviewUrl, matches: isDeltaOverview },
+    { page: 'awards', label: 'Certificates, eCredits & Vouchers', url: DELTA.certificatesUrl, matches: isDeltaCertificates, requiresOverviewMember: true },
+  ],
+  readOptions: deltaReadOptions,
+  signedIn: deltaSignedIn,
+  parse: parseDeltaPage,
+  // Delta's certificate wallet can stay unrendered in an inactive tab.
+  foregroundRead: true,
+  balanceLabel: '里程',
+  pointsNeverExpire: true,
+};
+
+const american = {
+  id: AMERICAN.id,
+  name: AMERICAN.name,
+  site: 'aa.com',
+  origins: AMERICAN.origins,
+  openUrl: AMERICAN.overviewUrl,
+  isSiteUrl: isAmericanUrl,
+  isAccountPage: (url) => isAmericanOverview(url) || isAmericanTravelCredits(url),
+  pages: [
+    { page: 'overview', label: 'Account summary', url: AMERICAN.overviewUrl, matches: isAmericanOverview },
+    { page: 'awards', label: 'Travel credit', url: AMERICAN.travelCreditsUrl, matches: isAmericanTravelCredits, requiresOverviewMember: true },
+  ],
+  readOptions: americanReadOptions,
+  signedIn: americanSignedIn,
+  parse: parseAmericanPage,
+  balanceLabel: '里程',
+  pointsNote: 'AAdvantage 账户总览会显示最早的里程到期日。点「一键抓取」更新。',
+};
+
+const alaska = {
+  id: ALASKA.id,
+  name: ALASKA.name,
+  site: 'alaskaair.com',
+  origins: ALASKA.origins,
+  openUrl: ALASKA.overviewUrl,
+  isSiteUrl: isAlaskaUrl,
+  isAccountPage: (url) => isAlaskaOverview(url) || isAlaskaWallet(url),
+  pages: [
+    { page: 'overview', label: 'Atmos Rewards Account Overview', url: ALASKA.overviewUrl, matches: isAlaskaOverview },
+    { page: 'awards', label: 'Wallet', url: ALASKA.walletUrl, matches: isAlaskaWallet, requiresOverviewMember: true },
+  ],
+  readOptions: alaskaReadOptions,
+  signedIn: alaskaSignedIn,
+  parse: parseAlaskaPage,
+  pointsNeverExpire: true,
+};
+
+const bilt = {
+  id: BILT.id,
+  name: BILT.name,
+  site: 'bilt.com',
+  origins: BILT.origins,
+  openUrl: BILT.walletUrl,
+  isSiteUrl: isBiltUrl,
+  isAccountPage: (url) => isBiltWalletPage(url) || isBiltActivityPage(url),
+  // In a background tab Bilt loads points, status and Bilt Cash, but never transactions: neither
+  // Wallet's card "Recent activity" nor Rewards Activity. So one-click reads Bilt in a foreground
+  // tab (and hands the user's tab back after); scheduled refreshes stay in the background, read
+  // Wallet only, and keep the stored activity date.
+  foregroundRead: true,
+  pages: [
+    { page: 'wallet', label: 'Wallet', url: BILT.walletUrl, matches: isBiltWalletPage },
+    { page: 'activity', label: 'Rewards Activity', url: BILT.activityUrl, matches: isBiltActivityPage, foregroundOnly: true },
+  ],
+  // Wait for both the account menu's points value and the page's own content: the activity list
+  // briefly shows an empty state while loading, and the menu values arrive separately.
+  // Nothing is expanded or clicked: Wallet also shows card payments.
+  readOptions(url) {
+    const menu = { selector: 'a[href="/rewards/activity"]', selectorText: '^your points\\s*\\d', all: true };
+    if (isBiltActivityPage(url)) return { ready: { ...menu, text: '[+\\-−]\\s?\\d[\\d,]* pts' }, expand: false };
+    // Wallet loads in steps: "$0.00" is a placeholder until the Bilt Cash balance arrives, and the
+    // Bilt card's "Recent activity" dates come about half a second after that. Wait for a non-zero
+    // amount and, when the card panel has a Recent activity list, for its first date.
+    const cash = '(?=[\\s\\S]*redeem your bilt cash\\s*\\$\\s?(?!0+(?:\\.0+)?(?![\\d.,]))\\d)';
+    const recent = '(?:(?![\\s\\S]*recent activity)|(?=[\\s\\S]*recent activity\\s+view all\\s+[a-z]+ \\d{1,2}, \\d{4}))';
+    return { ready: { ...menu, text: `^${cash}${recent}` }, expand: false };
+  },
+  signedIn: { selector: 'a[href="/rewards/activity"], a[href="/account/status-tracker"]' },
+  parse: parseBiltPage,
+  tracksAwards: false,
+  inferredNote: (lastActivity) => `最近一次账户活动 ${lastActivity} + 18 个月。只算交房租、Bilt 卡消费、兑换或转出积分、Bilt 抽奖；合作方送的积分不算。`,
+  inactivityRule: '连续 18 个月没有账户活动（交房租、Bilt 卡消费、兑换或转出积分），积分才会过期',
+  pointsNote: 'Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点「一键抓取」会按最近的消费、转点和兑换推算。',
+};
+
+export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt];
+export const ALL_ORIGINS = PROGRAMS.flatMap((p) => p.origins);
+export function selectedPrograms(settings) {
+  const ids = Array.isArray(settings?.syncPrograms) ? settings.syncPrograms : [];
+  return PROGRAMS.filter((program) => ids.includes(program.id));
+}
+export function canSyncProgram(settings, id) {
+  return Boolean(settings?.syncPrograms?.includes(id) && (id !== UNITED.id || unitedTrackers(settings).length));
+}
+export const syncablePrograms = (settings) => PROGRAMS.filter((program) => canSyncProgram(settings, program.id));
+export const programFor = (url) => PROGRAMS.find((p) => p.isSiteUrl(url)) || null;
+export const programById = (id) => PROGRAMS.find((p) => p.id === id) || null;
+export function pointsExpiryExempt(program, tier, points) {
+  if (points?.expiryExempt === true) return true;
+  const rule = program?.pointsNeverExpire;
+  return typeof rule === 'function' ? rule(tier) : rule === true;
+}
+export const lastRefreshAt = (record) =>
+  programById(record.program)?.tracksAwards === false ? record.capturedAt : record.awardsCapturedAt;

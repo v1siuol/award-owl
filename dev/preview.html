@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Popup preview</title>
+    <link rel="stylesheet" href="../src/popup/popup.css" />
+    <style>
+      html { background: #d4d4d8; }
+      body { margin: 24px auto; box-shadow: 0 8px 30px rgb(0 0 0 / 0.18); border-radius: 10px; overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      await import('./mock-chrome.js');
+      await import('../src/popup/popup.js');
+    </script>
+  </body>
+</html>

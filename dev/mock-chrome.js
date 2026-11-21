@@ -1,0 +1,219 @@
+// Fake chrome.* APIs so the popup can be opened as a normal web page for UI work.
+// It parses the synthetic fixtures with the real parser, so the preview also exercises it.
+//   /dev/preview.html                 -> one saved Hyatt capture
+//   /dev/preview.html?empty=1         -> nothing saved yet
+//   /dev/preview.html?auto=1          -> auto-capture and 7-day background refresh turned on
+//   /dev/preview.html?perm=0          -> the hyatt.com permission is not granted yet
+//   &grant=0                          -> ...and the user declines it
+//   &login=0                          -> one-click finds every site signed out
+//   &united=0                         -> one-click finds United signed out
+
+import { captureChanges, trackCapture } from '../src/lib/capture-changes.js';
+import { toCSV, toJSON } from '../src/lib/export.js';
+import { maskRecords } from '../src/lib/mask.js';
+import { todayISO } from '../src/lib/dates.js';
+import { ALASKA } from '../src/lib/alaska.js';
+import { AMERICAN } from '../src/lib/american.js';
+import { BILT } from '../src/lib/bilt.js';
+import { DELTA } from '../src/lib/delta.js';
+import { HILTON } from '../src/lib/hilton.js';
+import { HYATT } from '../src/lib/hyatt.js';
+import { IHG } from '../src/lib/ihg.js';
+import { MARRIOTT } from '../src/lib/marriott.js';
+import { ALL_ORIGINS, PROGRAMS, programFor, syncablePrograms } from '../src/lib/programs.js';
+import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
+import { UNITED } from '../src/lib/united.js';
+
+const params = new URLSearchParams(location.search);
+const unitedOverview = await (await fetch('../test/fixtures/united-overview.html')).text();
+const unitedBenefits = await (await fetch('../test/fixtures/united-benefits.html')).text();
+const fixtures = {
+  [HYATT.awardsUrl]: await (await fetch('../test/fixtures/hyatt-awards.html')).text(),
+  [HYATT.activityUrl]: await (await fetch('../test/fixtures/hyatt-activity.html')).text(),
+  [HYATT.overviewUrl]: await (await fetch('../test/fixtures/hyatt-overview.html')).text(),
+  [BILT.walletUrl]: await (await fetch('../test/fixtures/bilt-wallet.html')).text(),
+  [BILT.activityUrl]: await (await fetch('../test/fixtures/bilt-activity.html')).text(),
+  // One award dated in the past, like Marriott's panel keeps showing after they expire.
+  [MARRIOTT.overviewUrl]: (await (await fetch('../test/fixtures/marriott-overview.html')).text()).replace('Expires: Dec 2, 2026', 'Expires: Jul 4, 2026'),
+  [HILTON.overviewUrl]: await (await fetch('../test/fixtures/hilton-overview.html')).text(),
+  [IHG.overviewUrl]: await (await fetch('../test/fixtures/ihg-overview.html')).text(),
+  [IHG.freeNightsUrl]: await (await fetch('../test/fixtures/ihg-wallet-empty.html')).text(),
+  [IHG.progressUrl]: await (await fetch('../test/fixtures/ihg-earnings-summary.html')).text(),
+  [UNITED.overviewUrl]: unitedOverview.replace('</main>', `${unitedBenefits}</main>`),
+  [UNITED.travelBankUrl]: await (await fetch('../test/fixtures/united-travel-bank.html')).text(),
+  [DELTA.certificatesUrl]: await (await fetch('../test/fixtures/delta-certificates.html')).text(),
+  [DELTA.overviewUrl]: await (await fetch('../test/fixtures/delta-overview.html')).text(),
+  [AMERICAN.overviewUrl]: await (await fetch('../test/fixtures/american-overview.html')).text(),
+  [AMERICAN.travelCreditsUrl]: await (await fetch('../test/fixtures/american-travel-credits.html')).text(),
+  [ALASKA.overviewUrl]: await (await fetch('../test/fixtures/alaska-overview.html')).text(),
+  [ALASKA.walletUrl]: await (await fetch('../test/fixtures/alaska-wallet.html')).text(),
+};
+
+let state = { records: {}, history: [], settings: normalizeSettings() };
+
+function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
+  const parsed = programFor(url).parse({ html: fixtures[url] || '', url, title: 'Account', capturedAt, today: todayISO(),
+    overviewMember: overview?.account?.memberLast4, overviewTier: overview?.account?.tier, settings: state.settings });
+  if (!parsed.ok) return parsed;
+  const { records, history, saved } = applyCapture(state.records, state.history, parsed.record);
+  Object.assign(state, { records, history });
+  return { ...parsed, saved };
+}
+
+if (params.get('empty') !== '1') captureFixture(HYATT.awardsUrl, new Date(Date.now() - 3 * 86400000).toISOString());
+
+const grantedOrigins = new Set(params.get('perm') === '0' ? [] : ALL_ORIGINS);
+let auto = params.get('auto') === '1' ? { hyatt: { lastAttemptAt: new Date(Date.now() - 86400000).toISOString(), lastResult: 'ok' } } : {};
+if (params.get('auto') === '1') state.settings = normalizeSettings({ ...state.settings, autoCapture: true, autoRefreshDays: 7, syncPrograms: ['hyatt'] });
+
+const dashboard = () => ({
+  ...buildDashboard(state.records, state.settings, todayISO()),
+  auto,
+  grantedPrograms: PROGRAMS.filter((program) => program.origins.every((origin) => grantedOrigins.has(origin))).map((program) => program.id),
+});
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function step(page, parsed) {
+  const r = parsed.record;
+  return {
+    page,
+    ok: parsed.ok,
+    error: parsed.error || null,
+    warnings: r?.warnings || [],
+  };
+}
+
+// Mirrors background.js: one summary line per program.
+async function programResult(program, onPage) {
+  const base = { programId: program.id, programName: program.name };
+  if (params.get('login') === '0' || params.get(program.id) === '0') {
+    return {
+      ...base, ok: false, skipped: true, result: 'login-needed', steps: [],
+      text: `${program.name}：没登录，已跳过。登录 ${program.site} 后再点「一键抓取」。`,
+      action: { label: `登录 ${program.site}`, url: program.openUrl },
+    };
+  }
+  const updates = new Map();
+  const steps = [];
+  let overview;
+  for (const { page, url, label, tracker, shouldVisit } of program.pages) {
+    if ((tracker && !state.settings.unitedTrackers.includes(tracker)) || (shouldVisit && !shouldVisit(overview))) continue;
+    await onPage(label);
+    const result = captureFixture(url, undefined, overview);
+    if (!steps.length) overview = result.record;
+    if (result.saved) trackCapture(updates, result.saved);
+    steps.push(step(page, result));
+  }
+  const changes = [...updates.values()].flatMap((saved) => captureChanges(saved, todayISO(), state.settings));
+  const text = `${program.name}：${changes.join(' · ') || '本次无变化'}`;
+  return { ...base, ok: true, result: 'ok', steps, text, changes };
+}
+
+// chrome.storage.session with change events, enough for the popup's progress display.
+const session = {};
+const sessionListeners = [];
+async function sessionSet(items) {
+  const changes = {};
+  for (const [k, v] of Object.entries(items)) {
+    changes[k] = { oldValue: session[k], newValue: v };
+    session[k] = v;
+  }
+  for (const fn of sessionListeners) fn(changes, 'session');
+}
+
+const handlers = {
+  dashboard: () => ({ ok: true, dashboard: dashboard() }),
+  armOneClick: () => ({ ok: true }),
+  disarmOneClick: () => ({ ok: true }),
+  oneClick: async () => {
+    const programs = syncablePrograms(state.settings);
+    if (!programs.length) return { ok: false, results: [], message: '请先选择要同步的项目。' };
+    const total = programs.length;
+    const statuses = new Map(programs.map((program) => [program.id, { text: `${program.name}：准备抓取` }]));
+    const reportProgress = () => {
+      const sites = [...statuses.values()];
+      return sessionSet({ progress: {
+        running: true, total, done: sites.filter((site) => site.done).length,
+        details: sites.map((site) => site.text), warn: sites.some((site) => site.warn),
+      } });
+    };
+    const results = await Promise.all(programs.map(async (program) => {
+      const result = await programResult(program, async (label) => {
+        statuses.set(program.id, { text: `${program.name}：正在读 ${label}` });
+        await reportProgress();
+        await sleep(700);
+      });
+      statuses.set(program.id, { text: result.text, done: true, warn: !result.ok });
+      await reportProgress();
+      return result;
+    }));
+    await sessionSet({ progress: { running: false, done: total, total } });
+    const now = new Date().toISOString();
+    auto = { ...auto, ...Object.fromEntries(results.map((r) => [r.programId, { lastAttemptAt: now, lastResult: r.result }])) };
+    const finished = { ok: results.some((r) => r.ok), results, message: results.map((r) => r.text).join('\n'), finishedAt: now };
+    await sessionSet({ lastOneClick: finished });
+    return { ...finished, dashboard: dashboard() };
+  },
+  saveSettings: (msg) => {
+    state.settings = normalizeSettings({ ...state.settings, ...msg.settings });
+    return { ok: true, settings: state.settings };
+  },
+  setSyncProgram: ({ programId, enabled }) => {
+    const ids = new Set(state.settings.syncPrograms);
+    if (enabled) ids.add(programId);
+    else ids.delete(programId);
+    state.settings = normalizeSettings({ ...state.settings, syncPrograms: [...ids] });
+    return { ok: true, dashboard: dashboard() };
+  },
+  setUnitedTracker: ({ trackerId, enabled }) => {
+    const ids = new Set(state.settings.unitedTrackers);
+    if (enabled) ids.add(trackerId);
+    else ids.delete(trackerId);
+    state.settings = normalizeSettings({ ...state.settings, unitedTrackers: [...ids] });
+    delete session.lastOneClick;
+    return { ok: true, dashboard: dashboard() };
+  },
+  deleteAccount: (msg) => {
+    delete state.records[msg.accountKey];
+    return { ok: true };
+  },
+  clearAll: () => {
+    state = { records: {}, history: [], settings: normalizeSettings() };
+    return { ok: true };
+  },
+  // The text the extension would download, kept on window.__export for checking.
+  exportData: (msg) => {
+    const records = msg.masked ? maskRecords(state.records) : state.records;
+    window.__export = msg.format === 'csv' ? toCSV(records, todayISO()) : toJSON(records);
+    console.log('[mock] export', msg.format, msg.masked ? '(masked)' : '');
+    return { ok: true };
+  },
+};
+
+globalThis.chrome = {
+  runtime: { sendMessage: async (msg) => handlers[msg.type](msg) },
+  storage: {
+    session: {
+      get: async (keys) => Object.fromEntries([].concat(keys).map((k) => [k, session[k]])),
+      set: sessionSet,
+      remove: async (keys) => { for (const k of [].concat(keys)) delete session[k]; },
+    },
+    onChanged: { addListener: (fn) => sessionListeners.push(fn) },
+  },
+  permissions: {
+    request: async ({ origins }) => {
+      if (params.get('grant') === '0') return false;
+      for (const origin of origins) grantedOrigins.add(origin);
+      return true;
+    },
+    contains: async ({ origins }) => origins.every((origin) => grantedOrigins.has(origin)),
+    remove: async ({ origins }) => {
+      for (const origin of origins) grantedOrigins.delete(origin);
+      return true;
+    },
+  },
+  tabs: {
+    update: async (id, props) => console.log('[mock] tabs.update', id, props),
+    create: async (props) => { window.__opened = props.url; console.log('[mock] tabs.create', props); },
+  },
+};

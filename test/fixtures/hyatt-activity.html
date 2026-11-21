@@ -1,0 +1,102 @@
+<!--
+  SYNTHETIC fixture with made-up values. Its structure copies the live Account Activity page
+  (checked November 2026): the account header with data-locator attributes, month headings,
+  and one <div data-js="past-activity-card"> per row, each rendered twice (mobile + desktop).
+  It covers the rows that must NOT count as points activity: a free-night redemption
+  ("Night Redeemed 1") and an award stay that earned 0 points, both later than the real
+  last points activity, plus a "Member since" date right next to the balance.
+-->
+<html>
+  <body>
+    <main>
+      <div class="ProfileHeader">
+        <div data-locator="type">Discoverist</div>
+        <div data-locator="points-label">Current point balance</div>
+        <div data-locator="status">Member since May 3, 2019</div>
+        <div data-locator="points-balance">1,461</div>
+        <div data-locator="member-number">123456789A</div>
+      </div>
+      <nav><a href="/profile/en-US/account-activity" data-locator="account-activity">Account Activity</a></nav>
+      <div data-locator="notificationBar">Please allow 72 hours after you have checked out of the hotel for your activity to post.</div>
+      <div class="AccountActivity_contentSpacing__X1" data-module="pastActivity">
+        <div data-js="transactions">
+          <h3>November 2026</h3>
+          <div class="AccountActivity_transactionSpacing__X2">
+            <div class="PastActivityCard_container__a1" data-js="past-activity-card" data-module="pastActivityCard" data-id="1001">
+              <div class="PastActivityCard_infoBarMobileContent__a2">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Award Redemption</div><div data-cs-mask="true"><b>Grand Hyatt Example City</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Nov 12, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Night Redeemed</div><div class="PastActivityCard_pointsValue__a8"><b>1</b></div></div>
+              </div>
+              <div class="PastActivityCard_infoBarDesktopContent__a9">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Award Redemption</div><div data-cs-mask="true"><b>Grand Hyatt Example City</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Nov 12, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Night Redeemed</div><div class="PastActivityCard_pointsValue__a8"><b>1</b></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="AccountActivity_transactionSpacing__X2">
+            <div class="PastActivityCard_container__a1" data-js="past-activity-card" data-module="pastActivityCard" data-id="1002">
+              <div class="PastActivityCard_infoBarMobileContent__a2">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Stay</div><div data-cs-mask="true"><b>Grand Hyatt Example City</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Nov 5 - Nov 8, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Points</div><div class="PastActivityCard_pointsValue__a8"><b>0</b></div></div>
+              </div>
+              <div class="PastActivityCard_infoBarDesktopContent__a9">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Stay</div><div data-cs-mask="true"><b>Grand Hyatt Example City</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Nov 5 - Nov 8, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Points</div><div class="PastActivityCard_pointsValue__a8"><b>0</b></div></div>
+              </div>
+            </div>
+          </div>
+          <h3>October 2026</h3>
+          <div class="AccountActivity_transactionSpacing__X2">
+            <div class="PastActivityCard_container__a1" data-js="past-activity-card" data-module="pastActivityCard" data-id="1003">
+              <div class="PastActivityCard_infoBarMobileContent__a2">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Bonus</div><div data-cs-mask="true"><b>Reward Bonus</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Oct 14, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Points</div><div class="PastActivityCard_pointsValue__a8"><b>500</b></div></div>
+              </div>
+              <div class="PastActivityCard_infoBarDesktopContent__a9">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Bonus</div><div data-cs-mask="true"><b>Reward Bonus</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Oct 14, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Points</div><div class="PastActivityCard_pointsValue__a8"><b>500</b></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="AccountActivity_transactionSpacing__X2">
+            <div class="PastActivityCard_container__a1" data-js="past-activity-card" data-module="pastActivityCard" data-id="1004">
+              <div class="PastActivityCard_infoBarMobileContent__a2">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Stay</div><div data-cs-mask="true"><b>Park Hyatt Example Town</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Sep 29 - Oct 2, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Points</div><div class="PastActivityCard_pointsValue__a8"><b>1,240</b></div></div>
+              </div>
+              <div class="PastActivityCard_infoBarDesktopContent__a9">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Stay</div><div data-cs-mask="true"><b>Park Hyatt Example Town</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Sep 29 - Oct 2, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Points</div><div class="PastActivityCard_pointsValue__a8"><b>1,240</b></div></div>
+              </div>
+            </div>
+          </div>
+          <h3>August 2026</h3>
+          <div class="AccountActivity_transactionSpacing__X2">
+            <div class="PastActivityCard_container__a1" data-js="past-activity-card" data-module="pastActivityCard" data-id="1005">
+              <div class="PastActivityCard_infoBarMobileContent__a2">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Award Redemption</div><div data-cs-mask="true"><b>Hyatt Regency Example Bay</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Aug 21, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Points</div><div class="PastActivityCard_pointsValue__a8"><b>-25,000</b></div></div>
+              </div>
+              <div class="PastActivityCard_infoBarDesktopContent__a9">
+                <div class="PastActivityCard_category__a3"><div class="PastActivityCard_transactionDisplayTitle__a4">Award Redemption</div><div data-cs-mask="true"><b>Hyatt Regency Example Bay</b></div></div>
+                <div class="PastActivityCard_dates__a5" data-cs-mask="true">Aug 21, 2026</div>
+                <div class="PastActivityCard_valueContainer__a6"><div class="PastActivityCard_pointsLabel__a7">Points</div><div class="PastActivityCard_pointsValue__a8"><b>-25,000</b></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button type="button">Load More</button>
+      </div>
+      <p>Earn 3,000 Bonus Points for every 3 nights. Offer ends Dec 15, 2026.</p>
+    </main>
+  </body>
+</html>

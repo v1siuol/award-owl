@@ -1,0 +1,45 @@
+// Decides whether the opt-in background refresh should run now. Pure: no chrome.* here.
+
+import { daysBetween, localDateOf } from './dates.js';
+import { canSyncProgram, lastRefreshAt } from './programs.js';
+
+// After any attempt (success or not), wait this long before trying again,
+// so a logged-out account does not cause a tab to open every few hours.
+export const RETRY_AFTER_HOURS = 20;
+
+// For the "refresh when I open hyatt.com" switch (settings.autoCapture): at most once per
+// local calendar day, so the first signed-in visit each day refreshes. Due when neither a
+// refresh attempt nor an awards capture happened today.
+export function shouldRefreshOnVisit({ records, settings, auto, now = Date.now(), program = 'hyatt' }) {
+  if (!settings?.autoCapture) return { due: false, reason: 'off' };
+  if (!canSyncProgram(settings, program)) return { due: false, reason: 'not-selected' };
+  const days = [auto?.lastAttemptAt, ...Object.values(records || {}).filter((r) => r.program === program).map(lastRefreshAt)]
+    .filter(Boolean)
+    .map(localDateOf)
+    .filter(Boolean);
+  if (days.includes(localDateOf(now))) return { due: false, reason: 'today' };
+  return { due: true, reason: days.length ? 'stale' : 'never' };
+}
+
+export function shouldAutoRefresh({ records, settings, auto, now = Date.now(), program = 'hyatt' }) {
+  if (!settings?.autoRefreshDays) return { due: false, reason: 'off' };
+  if (!canSyncProgram(settings, program)) return { due: false, reason: 'not-selected' };
+
+  const lastAttempt = auto?.lastAttemptAt ? Date.parse(auto.lastAttemptAt) : NaN;
+  if (Number.isFinite(lastAttempt) && now - lastAttempt < RETRY_AFTER_HOURS * 3600 * 1000) {
+    return { due: false, reason: 'recent-attempt' };
+  }
+
+  const latest = Object.values(records || {})
+    .filter((r) => r.program === program)
+    .map(lastRefreshAt)
+    .filter(Boolean)
+    .sort()
+    .pop();
+  if (latest) {
+    const age = daysBetween(localDateOf(latest), localDateOf(now));
+    if (age < settings.autoRefreshDays) return { due: false, reason: 'fresh' };
+    return { due: true, reason: 'stale' };
+  }
+  return { due: true, reason: 'never' };
+}

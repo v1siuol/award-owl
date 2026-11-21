@@ -1,0 +1,35 @@
+<!--
+  SYNTHETIC fixture with made-up values. Its structure copies the live World of Hyatt
+  Account Overview (https://www.hyatt.com/profile/en-US/account-overview, checked November
+  2026): the account header, then "YOUR YEAR-TO-DATE PROGRESS" with two data-locator="pointBox"
+  boxes (qualifying nights, base points), then the Milestone Rewards timeline whose
+  "20 Nights / or 35,000 Base Points" labels must not be read as progress.
+-->
+<html>
+  <body>
+    <header>
+      <div class="member-summary">
+        <span data-locator="name">Test Member</span>
+        <div data-locator="type">Discoverist</div>
+        <div data-locator="points-label">Current point balance</div>
+        <div data-locator="points-balance">1,381</div>
+        <div data-locator="status">Member since May 3, 2019</div>
+        <div data-locator="member-number">123456789A</div>
+      </div>
+    </header>
+    <main>
+      <h2>YOUR YEAR-TO-DATE PROGRESS</h2>
+      <div data-locator="arch"><svg viewBox="0 0 10 10"><path d="M0 0"/></svg><div data-locator="progress" data-js="progress"></div></div>
+      <p data-locator="progressMessage">Welcome to Discoverist</p>
+      <div class="YearlyProgress_pointBoxes__sample">
+        <div class="Container_container__sample"><div data-locator="pointBox" class="PointBox_pointBox__sample"><div>12</div><div><span>12</span><span class="be-text-body-2">Qualifying Nights</span><span class="PointBox_tooltip__sample"><span data-js="tooltip" data-role="tooltip"><button></button></span></span></div></div></div>
+        <div class="Container_container__sample"><div data-locator="pointBox" class="PointBox_pointBox__sample"><div>3,100</div><div><span>3,100</span><span class="be-text-body-2">Base Points</span></div></div></div>
+      </div>
+      <section data-locator="milestones-current-year">
+        <h3 data-locator="heading-title">Milestone Rewards</h3>
+        <div data-locator="milestone-label"><span data-locator="nights-threshold">20 Nights</span><span data-locator="points-threshold">or 35,000 Base Points</span></div>
+        <div data-locator="milestone-label"><span data-locator="nights-threshold">30 Nights</span><span data-locator="points-threshold">or 50,000 Base Points</span></div>
+      </section>
+    </main>
+  </body>
+</html>

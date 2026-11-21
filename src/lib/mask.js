@@ -1,0 +1,51 @@
+// "Hide numbers" mode, for screenshots and sharing: member numbers, balances and money amounts
+// are masked; tiers, award names, dates and tier progress stay. Pure, for the popup and exports.
+
+export const MASK = '•••';
+
+// A money amount with its currency sign kept: "$•••", "CA$•••".
+export const maskMoney = (formatted) => String(formatted).replace(/\d[\d,]*(?:\.\d+)?/, MASK);
+
+// Lines that report a balance ("读到积分余额 87,250", "积分 +1,000（381 → 1,381）", "PlusPoints 40 → 80").
+// Tier progress (PQP, nights) and counted awards ("新增 PlusPoints 40 点") stay, as on the cards.
+const BALANCE_LINE = /余额|^(?:积分|里程|PlusPoints)\s/;
+// Numbers that are not part of a date or time ("2026-12-10", "12:00").
+const NUMBER = /(?<![\d\-:/.])[+\-−]?\d[\d,]*(?:\.\d+)?(?![\d\-:/])/g;
+
+// Masks one line of capture text: money amounts and "··1234" member numbers always, every number
+// on a balance line.
+export function maskText(text) {
+  let s = String(text)
+    .replace(/(?:[A-Z]{0,3}\$|[€£])\s?\d[\d,]*(?:\.\d+)?/g, (m) => maskMoney(m))
+    .replace(/··[A-Z0-9]{4}\b/gi, '··••••');
+  if (BALANCE_LINE.test(s)) s = s.replace(NUMBER, (m) => (/^[+\-−]/.test(m) ? `${m[0]}${MASK}` : MASK));
+  return s;
+}
+
+// A copy of the records for a masked export: no member numbers (keys become "hyatt:****",
+// numbered when a program has several), no balances, no money amounts.
+export function maskRecords(records) {
+  const seen = new Map();
+  const out = {};
+  const blankMoney = (money) => (money ? { ...money, amount: null } : money);
+  for (const record of Object.values(records || {})) {
+    const n = (seen.get(record.program) || 0) + 1;
+    seen.set(record.program, n);
+    const accountKey = `${record.program}:****${n > 1 ? `-${n}` : ''}`;
+    const credits = record.credits && Object.fromEntries(Object.entries(record.credits).map(([kind, credit]) => [kind, {
+      ...credit,
+      ...(credit.balance !== undefined && { balance: typeof credit.balance === 'number' ? null : blankMoney(credit.balance) }),
+      ...(credit.entries && { entries: credit.entries.map((e) => (e.amount != null ? { ...e, amount: null } : e)) }),
+    }]));
+    out[accountKey] = {
+      ...record,
+      accountKey,
+      account: { ...record.account, ...(record.account?.memberLast4 && { memberLast4: '****' }) },
+      ...(record.points && { points: { ...record.points, balance: null } }),
+      ...(record.tierProgress?.eligibleSpend != null && { tierProgress: { ...record.tierProgress, eligibleSpend: null } }),
+      awards: (record.awards || []).map((a) => (a.amount != null ? { ...a, amount: null } : a)),
+      ...(credits && { credits }),
+    };
+  }
+  return out;
+}

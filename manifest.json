@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "AwardOwl",
+  "version": "0.2.0",
+  "description": "Track Hyatt, Marriott, Hilton, IHG, United, Delta, American, Alaska and Bilt rewards. Data stays in this browser.",
+  "minimum_chrome_version": "123",
+  "permissions": [
+    "scripting",
+    "storage",
+    "alarms",
+    "notifications",
+    "downloads"
+  ],
+  "optional_host_permissions": [
+    "https://*.hyatt.com/*",
+    "https://*.marriott.com/*",
+    "https://*.hilton.com/*",
+    "https://*.ihg.com/*",
+    "https://www.united.com/*",
+    "https://www.delta.com/*",
+    "https://www.aa.com/*",
+    "https://www.alaskaair.com/*",
+    "https://www.bilt.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "AwardOwl",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}
