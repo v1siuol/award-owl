@@ -105,6 +105,10 @@
 
 如果抓取结果不对，「一键抓取」的结果里会在对应页面下面显示警告，可以据此调整 `src/lib/` 里对应的解析器。
 
+抓取超时时，结果里会写明卡在哪一页、哪个环节，例如「My SkyMiles：等标签页加载完成时超时（这一步用了 48 秒，标签页还在加载）」；后台刷新超时的通知和设置里的「上次刷新」也带这段说明。
+
+设置里的「诊断信息」是调试日志：每次抓取的开始和结束、每一页的加载和读取用时、超时停在哪一步、出错的位置。点「查看调试日志」先看全文，再点「复制」交给开发者。日志只记白名单里的字段（项目和页面的标识、环节代号、毫秒数、次数、是否），**不含会员号、余额、金额、券名、日期、网页内容和网址**；程序报错信息里的网址只留域名，三位以上的数字换成 `#`。日志只存在这个浏览器里，保留最近 7 天、最多 500 条，「清空」或「清空所有数据」会删掉它。规则在 `src/lib/debug-log.js`，`test/background.test.js` 会把整个抓取流程跑一遍，确认日志里找不到抓到的任何个人数据。
+
 ## 开发
 
 ```bash
@@ -122,11 +126,16 @@ python3 -m http.server 8765    # 然后打开 http://127.0.0.1:8765/dev/preview.
 | 路径 | 作用 |
 |---|---|
 | `manifest.json` | MV3 配置和各项目的可选网站权限 |
-| `src/background.js` | 抓取、保存、定时提醒、一键抓取、自动抓取、后台刷新、导出 |
+| `src/background.js` | 后台入口，只负责注册 Chrome 事件 |
+| `src/background/` | 后台各模块：标签页和时限（`tabs`）、存储（`state`）、读取页面（`capture`）、一键抓取（`one-click`）、自动刷新（`auto`）、通知（`notify`）、调试日志（`debug`）、弹窗请求（`messages`） |
 | `src/page/read-page.js` | 注入页面的读取函数：等待渲染、点开面板、展开「显示更多」、触发懒加载；以及判断是否已登录 |
+| `src/popup/` | 弹窗界面：入口 `popup.js`、共享状态 `ui.js`、`dom.js`，每块界面一个 `views/*.js` |
+| `src/lib/programs.js` | 支持的计划和各自的规则（打开哪些页面、等什么、点什么、怎么判断登录），以及各计划的特殊余额、追踪项等声明 |
+| `src/lib/read-options.js` | 各计划交给读取函数的配置项说明和校验 |
+| `src/lib/capture-policy.js`、`dialog-block.js` | 读到的页面怎么处理：保存还是跳过、结果怎么归类、超时说明、网页弹窗挡住时怎么办 |
+| `src/lib/balances.js` | 积分以外的余额（Bilt Cash、TravelBank 等）的显示、变动和导出 |
+| `src/lib/debug-log.js` | 调试日志的字段白名单和复制出来的格式 |
 | `src/lib/schedule.js` | 判断后台刷新该不该跑 |
-| `src/popup/` | 弹窗界面 |
-| `src/lib/programs.js` | 支持的计划和各自的规则（打开哪些页面、等什么、点什么、怎么判断登录） |
 | `src/lib/hyatt.js`、`marriott.js`、`hilton.js`、`ihg.js`、`united.js`、`delta.js`、`american.js`、`alaska.js`、`bilt.js` | 各计划的账户页面解析 |
 | `src/lib/awards.js` | 两边共用的券分类、去重 |
 | `src/lib/store.js` | 合并多次抓取、生成弹窗数据 |

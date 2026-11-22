@@ -3,16 +3,99 @@
 import { ALL_ORIGINS, PROGRAMS, syncablePrograms } from '../../lib/programs.js';
 import { h } from '../dom.js';
 import { autoEnabled, programsWithoutPermission, requestHostPermission, siteNames } from '../permissions.js';
-import { THEMES, applyTheme, refresh, render, savedTheme, send, ui, writePref } from '../ui.js';
+import { THEMES, applyTheme, refresh, render, savedTheme, send, showError, ui, writePref } from '../ui.js';
 
 const AUTO_RESULT_TEXT = { ok: '成功', partial: '部分成功', 'login-needed': '需要重新登录',
   'blocked-by-dialog': '网页弹窗挡住了抓取', failed: '失败', running: '进行中', timeout: '抓取超时' };
+
+// The debug log: shown in a read-only box before copying, so the user sees exactly what leaves.
+async function loadDebugLog() {
+  const res = await send({ type: 'debugLog' });
+  if (!res?.ok) throw new Error(res?.error || '读不到调试日志。');
+  return res;
+}
+
+// The Clipboard API, else the older copy command on a hidden text box. False when neither works.
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = h('textarea', { style: 'position: fixed; opacity: 0', readonly: true }, text);
+    document.body.append(area);
+    area.select();
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      area.remove();
+    }
+  }
+}
+
+function debugLogView() {
+  const toggle = async () => {
+    try {
+      ui.debugLog = ui.debugLog == null ? (await loadDebugLog()).text : null;
+    } catch (err) {
+      showError(err);
+    }
+    render();
+  };
+  const copy = async () => {
+    let selectBox = false;
+    try {
+      const { text, count } = await loadDebugLog();
+      if (ui.debugLog != null) ui.debugLog = text;
+      if (await copyText(text)) {
+        ui.status = { kind: 'ok', text: `已复制调试日志（${count} 条）。` };
+      } else {
+        // The browser refused to copy: show the log with all of it selected, ready for ⌘C.
+        ui.debugLog = text;
+        selectBox = true;
+        ui.status = { kind: 'warn', text: '浏览器没让插件直接复制。日志已在设置里展开并全选，按 ⌘C（Windows 上按 Ctrl+C）复制。' };
+      }
+    } catch (err) {
+      showError(err);
+    }
+    render();
+    if (selectBox) {
+      const box = document.querySelector('.debug-log');
+      box?.focus();
+      box?.select();
+    }
+  };
+  const clear = async () => {
+    await send({ type: 'clearDebugLog' });
+    ui.debugLog = ui.debugLog == null ? null : (await loadDebugLog()).text;
+    ui.status = { kind: 'ok', text: '已清空调试日志。' };
+    render();
+  };
+  return [
+    h('div', { class: 'setting-row' },
+      h('span', null, '诊断信息'),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.debugLog != null), onclick: toggle },
+          ui.debugLog == null ? '查看调试日志' : '收起'),
+        h('button', { type: 'button', class: 'link', onclick: copy }, '复制'),
+        h('button', { type: 'button', class: 'link', onclick: clear }, '清空'),
+      ),
+    ),
+    ui.debugLog != null
+      ? h('textarea', { class: 'debug-log', readonly: true, rows: 10, 'aria-label': '调试日志', spellcheck: 'false' }, ui.debugLog)
+      : null,
+    h('p', { class: 'muted small' }, '只记录抓取步骤、耗时和出错位置，不含会员号、余额、券和网址。只存在这个浏览器里，最多保留 7 天。'),
+  ];
+}
 
 // "Hyatt 上次刷新：…，成功", with a link to the page a site dialog blocked.
 function lastRunLines(auto) {
   return PROGRAMS.filter((p) => auto[p.id]?.lastAttemptAt).map((p) => {
     const a = auto[p.id];
-    const line = `${p.name} 上次刷新：${new Date(a.lastAttemptAt).toLocaleString('zh-CN', { hour12: false })}，${AUTO_RESULT_TEXT[a.lastResult] || a.lastResult}`;
+    const timeout = a.lastResult === 'timeout' && a.lastTimeout?.detail
+      ? `（${p.pages.find(({ page }) => page === a.lastTimeout.page)?.label || a.lastTimeout.page}：${a.lastTimeout.detail}）` : '';
+    const line = `${p.name} 上次刷新：${new Date(a.lastAttemptAt).toLocaleString('zh-CN', { hour12: false })}，${AUTO_RESULT_TEXT[a.lastResult] || a.lastResult}${timeout}`;
     const page = p.pages.find(({ page }) => page === a.lastBlockedPage);
     return h('p', { class: 'muted small' }, line, page ? h('button', { class: 'link', onclick: () => chrome.tabs.create({ url: page.url }) }, '打开账户页') : null);
   });
@@ -88,6 +171,9 @@ export function settingsView() {
       ? h('p', { class: 'muted small' }, `已授予读取 ${siteNames(authorized)} 的权限。`,
         h('button', { class: 'link', onclick: revoke }, '收回'))
       : null,
+    h('hr'),
+    ...debugLogView(),
+    h('hr'),
     h('div', { class: 'row' },
       h('button', { class: 'primary', onclick: save }, '保存'),
       h('button', { class: 'danger', onclick: clear }, '清空所有数据'),

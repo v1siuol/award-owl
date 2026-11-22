@@ -75,7 +75,8 @@ globalThis.chrome = {
   runtime: {
     id: 'award-owl',
     getURL: (path) => `chrome-extension://award-owl/${path}`,
-    getPlatformInfo: async () => ({}),
+    getPlatformInfo: async () => ({ os: 'mac' }),
+    getManifest: () => ({ version: '0.2.0' }),
     getContexts: async () => [],
     onMessage,
     onInstalled: event(),
@@ -141,6 +142,9 @@ test('one click reads every selected program and saves one account each', async 
   const united = res.results.find((r) => r.programId === 'united');
   assert.deepEqual(united.steps.map((step) => step.page), ['overview', 'travel-bank'],
     'the overview already lists the PlusPoints batches, so their page is skipped');
+  for (const step of res.results.flatMap((r) => r.steps)) {
+    assert.ok(Number.isFinite(step.timing.loadMs) && Number.isFinite(step.timing.readMs), `${step.page} keeps its timing`);
+  }
   const bilt = res.dashboard.accounts.find((acc) => acc.program === 'bilt');
   assert.ok(bilt.credits.biltCash.balance.amount > 0);
 });
@@ -163,6 +167,46 @@ test('a site dialog over the award list keeps the stored awards and reports the 
   }
 });
 
+// Everything a capture saved that could identify the user or show what they hold.
+function personalValues(records) {
+  const values = new Set();
+  const add = (v) => { if (v != null && String(v).length >= 3) values.add(String(v)); };
+  for (const r of Object.values(records)) {
+    add(r.account?.memberLast4);
+    add(r.url);
+    add(r.points?.balance);
+    if (r.points?.balance != null) add(r.points.balance.toLocaleString('en-US'));
+    add(r.points?.lastActivity);
+    add(r.points?.expiresAt);
+    for (const credit of Object.values(r.credits || {})) {
+      add(credit.balance?.amount ?? (typeof credit.balance === 'number' ? credit.balance : null));
+      for (const entry of credit.entries || []) { add(entry.label); add(entry.amount); add(entry.expiresAt); }
+    }
+    for (const award of r.awards || []) { add(award.label); add(award.expiresAt); add(award.amount); }
+  }
+  return values;
+}
+
+test('the debug log describes the runs without anything personal', async () => {
+  const res = await send({ type: 'debugLog' });
+  assert.equal(res.ok, true);
+  assert.ok(res.count > 0);
+  const { text } = res;
+  assert.match(text, /^AwardOwl 调试日志/);
+  assert.match(text, /插件 0\.2\.0 · Chrome \? · mac/);
+  assert.match(text, / run\.start program=delta source=one-click foreground=true\n/);
+  assert.match(text, / page program=marriott page=awards ok=true reason=blocked-by-dialog .*blocked=awards/);
+  assert.match(text, / run\.end program=hyatt result=ok ms=\d+ changes=\d+/);
+
+  // Log lines carry today's timestamp, so dates are only a leak when they are not today.
+  const stamps = new Set(text.match(/\d{4}-\d{2}-\d{2}(?= \d{2}:)/g));
+  const values = personalValues(local.dump().records);
+  assert.ok(values.size > 30, 'the check has member numbers, balances, awards and dates to look for');
+  const leaks = [...values].filter((value) => !stamps.has(value) && text.includes(value));
+  assert.deepEqual(leaks, []);
+  assert.doesNotMatch(text, /https?:|www\./);
+});
+
 test('switching off every United tracker stops its sync and hides it from reminders', async () => {
   const off = await send({ type: 'setTracker', programId: 'united', trackerId: 'nope', enabled: false });
   assert.equal(off.ok, false);
@@ -174,7 +218,8 @@ test('switching off every United tracker stops its sync and hides it from remind
   assert.ok(!run.results.some((r) => r.programId === 'united'));
 });
 
-test('clearing everything empties storage', async () => {
+test('clearing everything empties storage, the debug log included', async () => {
   assert.equal((await send({ type: 'clearAll' })).ok, true);
   assert.deepEqual(local.dump(), {});
+  assert.equal((await send({ type: 'debugLog' })).count, 0);
 });

@@ -17,6 +17,7 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
   const diagnostics = {
     ...parsed.diagnostics,
     ready: read.ready, opened: read.opened, expandClicks: read.expandClicks, lazyLoaded: read.lazyLoaded, waitedMs: read.waitedMs,
+    dataAfterMs: read.dataAfterMs ?? null,
   };
   const onAccountPage = program.pages.some(({ matches }) => matches(read.url));
   const blocked = blockedFields(read.blocked, parsed, onAccountPage);
@@ -63,6 +64,50 @@ export function withOpenTabBalance(steps, currentPage, backup, program) {
     return [unblockStep({ ...first, warnings }, 'points-balance'), ...rest];
   }
   return [backupStep, { ...first, error: `${first.error} ${note}` }, ...rest];
+}
+
+// --- Diagnostics ----------------------------------------------------------------------------
+// A run moves through phases per page: opening the tab, waiting for it to load, reading it
+// (readPage, which has its own stages), saving. Each step keeps how long those took, and a
+// timeout keeps where it stopped, so a slow site can be told apart from a page that never loads.
+
+const PHASES = {
+  opening: '打开页面', loading: '等标签页加载完成', reading: '读取页面', saving: '保存数据', 'open-tab': '从已打开的页面补读积分',
+};
+const READ_STAGES = {
+  ready: '等账户数据出现', settle: '等页面稳定', balance: '补读积分余额', open: '点开面板', expand: '展开列表',
+  lazy: '触发懒加载', html: '取页面内容', done: '已读完',
+};
+const seconds = (ms) => `${Math.max(0, Math.round(ms / 1000))} 秒`;
+
+// How long a finished page took: tab load, the read, and when the account data showed up in it.
+export function stepTiming({ loadMs = null, readMs = null }, diagnostics) {
+  return { loadMs, readMs, dataAfterMs: diagnostics?.dataAfterMs ?? null, waitedMs: diagnostics?.waitedMs ?? null, ready: diagnostics?.ready ?? null };
+}
+
+// Where a run stopped when its time ran out, in words:
+// "等标签页加载完成时超时（这一步用了 48 秒，标签页还在加载）".
+// diag: { phase, phaseMs, tabStatus?, read? } where read is readPage's progress ({ stage, startedAt, stageAt, dataAt, signedOut }).
+export function timeoutDetail({ phase, phaseMs, tabStatus, read }) {
+  const notes = [];
+  if (phaseMs != null) notes.push(`这一步用了 ${seconds(phaseMs)}`);
+  if (phase === 'loading' && tabStatus === 'loading') notes.push('标签页还在加载');
+  if (phase === 'reading') {
+    if (!read) notes.push('读取脚本没有开始运行');
+    else {
+      notes.push(`停在「${READ_STAGES[read.stage] || read.stage}」`);
+      if (read.signedOut) notes.push('页面出现了登录框');
+      else if (read.dataAt != null) notes.push(`账户数据在读取开始后 ${seconds(read.dataAt - read.startedAt)}出现`);
+      else if (read.stage === 'ready') notes.push('账户数据还没出现');
+      if (tabStatus === 'loading') notes.push('标签页还在加载');
+    }
+  }
+  const where = `${PHASES[phase] || '准备'}时超时`;
+  return notes.length ? `${where}（${notes.join('，')}）` : where;
+}
+
+export function timeoutStep(page, diag) {
+  return { page, ok: false, reason: 'timeout', error: CAPTURE_TIMEOUT_ERROR, detail: timeoutDetail(diag), diagnostics: diag };
 }
 
 // One word for a run, and the step a site dialog blocked, if any.

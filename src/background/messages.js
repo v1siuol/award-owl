@@ -1,12 +1,14 @@
 // Requests from the popup: { type, ... } → { ok, ... }.
 
 import { todayISO } from '../lib/dates.js';
+import { formatLog } from '../lib/debug-log.js';
 import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
 import { programById, recordHidden, visibleRecord } from '../lib/programs.js';
+import { clearLog, logEvent, readLog } from './debug.js';
 import { runChecks, runChecksUnlocked } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
-import { clearStorage, dashboardData, exclusive, loadState, updateSettings } from './state.js';
+import { clearStorage, dashboardData, exclusive, loadSettings, loadState, updateSettings } from './state.js';
 
 async function exportData(format, masked = false) {
   const { records: stored, settings } = await loadState();
@@ -25,6 +27,20 @@ async function exportData(format, masked = false) {
     saveAs: true,
   });
   return { ok: true };
+}
+
+// The setup the debug log's header describes; formatLog keeps only what passes its checks.
+async function debugEnv() {
+  const settings = await loadSettings();
+  const platform = await chrome.runtime.getPlatformInfo().catch(() => ({}));
+  return {
+    version: chrome.runtime.getManifest().version,
+    chrome: globalThis.navigator?.userAgent?.match(/Chrome\/(\d+)/)?.[1] ?? null,
+    os: platform.os ?? null,
+    programs: settings.syncPrograms,
+    autoCapture: settings.autoCapture,
+    autoRefreshDays: settings.autoRefreshDays,
+  };
 }
 
 const handlers = {
@@ -78,7 +94,16 @@ const handlers = {
       await runChecksUnlocked();
       return { ok: true };
     }),
+  async debugLog() {
+    const events = await readLog();
+    return { ok: true, count: events.length, text: formatLog(events, await debugEnv()) };
+  },
+  async clearDebugLog() {
+    await clearLog();
+    return { ok: true };
+  },
   async clearAll() {
+    await clearLog();
     await clearStorage();
     await chrome.action.setBadgeText({ text: '' });
     return { ok: true };
@@ -88,6 +113,9 @@ const handlers = {
 export function onMessage(msg, sender, sendResponse) {
   const handler = sender.id === chrome.runtime.id && handlers[msg?.type];
   if (!handler) return false;
-  handler(msg).then(sendResponse, (err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+  handler(msg).then(sendResponse, (err) => {
+    logEvent('error', { where: 'message', request: msg.type, message: err?.message || String(err) });
+    sendResponse({ ok: false, error: err?.message || String(err) });
+  });
   return true; // keep the channel open for the async response
 }

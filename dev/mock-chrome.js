@@ -9,6 +9,7 @@
 //   &united=0                         -> one-click finds United signed out
 
 import { captureChanges, trackCapture } from '../src/lib/capture-changes.js';
+import { formatLog } from '../src/lib/debug-log.js';
 import { toCSV, toJSON } from '../src/lib/export.js';
 import { maskRecords } from '../src/lib/mask.js';
 import { todayISO } from '../src/lib/dates.js';
@@ -175,6 +176,12 @@ const handlers = {
     delete session.lastOneClick;
     return { ok: true, dashboard: dashboard() };
   },
+  // The preview has no worker, so its log only shows the header and two sample lines.
+  debugLog: () => ({ ok: true, count: 2, text: formatLog([
+    { at: Date.now() - 60000, type: 'run.start', program: 'delta', source: 'one-click', foreground: true },
+    { at: Date.now() - 5000, type: 'timeout', program: 'delta', page: 'overview', phase: 'loading', phaseMs: 48210, tab: 'loading' },
+  ], { version: '0.2.0', chrome: '131', os: 'mac', programs: state.settings.syncPrograms }) }),
+  clearDebugLog: () => ({ ok: true }),
   deleteAccount: (msg) => {
     delete state.records[msg.accountKey];
     return { ok: true };

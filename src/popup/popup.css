@@ -127,6 +127,19 @@ button.ghost.on { color: var(--accent); font-weight: 600; }
 .expiry-summary-item .badge { color: var(--soon); background: var(--soon-bg); white-space: nowrap; }
 .expiry-summary-item.critical .badge { color: var(--critical); background: var(--critical-bg); }
 
+.debug-log {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--neutral-bg);
+  color: var(--text);
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre;
+  resize: vertical;
+}
 .tracking-options { border-top: 1px solid var(--border); padding-top: 7px; }
 .tracking-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tracking-list { list-style: none; padding: 0; margin: 4px 0 0; }

@@ -2,13 +2,16 @@
 // The decisions about what a read means live in lib/capture-policy.js.
 
 import { captureChanges, trackCapture } from '../lib/capture-changes.js';
-import { capturedRecord, offPageStep, runChanges, runResult, syncDisabled, withOpenTabBalance } from '../lib/capture-policy.js';
+import {
+  capturedRecord, offPageStep, runChanges, runResult, stepTiming, syncDisabled, timeoutStep, withOpenTabBalance,
+} from '../lib/capture-policy.js';
 import { todayISO } from '../lib/dates.js';
 import { stepSummary } from '../lib/dialog-block.js';
 import { PROGRAMS, canSyncProgram, pageTracked, programFor, visibleRecord } from '../lib/programs.js';
 import { applyCapture } from '../lib/store.js';
-import { readPage } from '../page/read-page.js';
+import { readPage, readProgress } from '../page/read-page.js';
 import { notifyCaptureTimeout, notifyDialogBlock, runChecksUnlocked } from './notify.js';
+import { flushLog, logEvent } from './debug.js';
 import { dashboardData, exclusive, loadSettings, loadState, updateAuto } from './state.js';
 import {
   CaptureTimeout, checkCaptureDeadline, closeInactiveTab, isRefreshTab, trackRefreshTab, waitForTabLoad, withCaptureTimeout,
@@ -18,8 +21,10 @@ import {
  * Reads a program tab and saves what it finds.
  * source: 'auto-visit' (user opened an account page),
  * 'one-click' / 'auto-refresh' (background tab opened by readAccountPages).
+ * onPhase('reading' | 'saving') reports progress for the diagnostics.
  */
-async function capture(tabId, source, deadline, { readOnly = false, expectedMember = null, overviewMember = null, overviewTier = null } = {}) {
+async function capture(tabId, source, deadline,
+  { readOnly = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {} } = {}) {
   const tab = await chrome.tabs.get(tabId);
   checkCaptureDeadline(deadline);
   const program = programFor(tab.url);
@@ -36,6 +41,7 @@ async function capture(tabId, source, deadline, { readOnly = false, expectedMemb
   const options = { readyMs: 20000, expand: true, maxClicks: 8, ...program.readOptions(tab.url, settings) };
   if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [] });
   let read;
+  onPhase('reading');
   try {
     const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func: readPage, args: [{ ...options, deadline }] });
     read = injection?.result;
@@ -51,6 +57,7 @@ async function capture(tabId, source, deadline, { readOnly = false, expectedMemb
   if (!outcome.ok) return outcome;
   const { record, blocked, diagnostics } = outcome;
 
+  onPhase('saving');
   return exclusive(async () => {
     const state = await loadState();
     checkCaptureDeadline(deadline);
@@ -95,9 +102,43 @@ async function captureOpenBalance(program, refreshTabId, source, deadline, expec
 // --- Reading a program's account pages in a tab the run opens ------------------------------
 // Used by the popup's one-click button, the scheduled refresh, and refresh-on-visit.
 
+// Asks the page where readPage stopped. The tab may still be loading, so inject right away,
+// and give up quickly: the run is already over time.
+const probeRead = (tabId) => Promise.race([
+  chrome.scripting.executeScript({ target: { tabId }, injectImmediately: true, func: readProgress }).then(([r]) => r?.result ?? null),
+  new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+]).catch(() => null);
+
+// Where a run stood when its time ran out: the phase, how long it had been in it, the tab's
+// loading state and, while reading, readPage's own stage.
+async function timeoutDiagnostics(tabId, phase, phaseMs) {
+  const diag = { phase, phaseMs };
+  if (tabId == null) return diag;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  diag.tabStatus = tab?.status ?? null;
+  if (phase === 'reading') diag.read = await probeRead(tabId);
+  return diag;
+}
+
+// One debug log line per step of a run (a timeout step gets its own kind of line).
+function logSteps(program, steps, found) {
+  for (const step of steps) {
+    if (step.reason === 'timeout') {
+      const { phase, phaseMs, tabStatus, read } = step.diagnostics || {};
+      logEvent('timeout', { program: program.id, page: step.page, phase, phaseMs, tab: tabStatus, stage: read?.stage,
+        dataSeen: read ? read.dataAt != null : undefined, signedOut: read?.signedOut });
+      continue;
+    }
+    logEvent('page', { program: program.id, page: step.page, ok: step.ok, reason: step.reason, ...step.timing,
+      blocked: step.blocked, warnings: step.warnings?.length, ...found.get(step) });
+  }
+}
+
 async function readAccountPagesOnce(program, source, onPage) {
   const startedAt = new Date().toISOString();
+  const startedMs = Date.now();
   const steps = [];
+  const found = new WeakMap(); // step -> { balance, awards }: what a captured page held, for the debug log
   const updates = new Map();
   let previous;
   let tabId = null;
@@ -107,7 +148,14 @@ async function readAccountPagesOnce(program, source, onPage) {
   // Some sites load account data only in a visible tab. For a one-click run the user just
   // asked for, such a program is read in a foreground tab, and the user's tab is brought back after.
   const foreground = Boolean(program.foregroundRead) && source === 'one-click';
+  logEvent('run.start', { program: program.id, source, foreground });
   let returnTo = null;
+  let phase = null;
+  let phaseAt = 0;
+  const enter = (name) => {
+    phase = name;
+    phaseAt = Date.now();
+  };
   try {
     // A program's pages and data updates share one deadline.
     await withCaptureTimeout(async (deadline) => {
@@ -128,6 +176,7 @@ async function readAccountPagesOnce(program, source, onPage) {
           continue;
         }
         onPage?.(label);
+        enter('opening');
         let fromUrl = null;
         if (tabId == null) {
           previous = await updateAuto(program.id, { lastAttemptAt: startedAt, lastResult: 'running' }, deadline);
@@ -152,7 +201,10 @@ async function readAccountPagesOnce(program, source, onPage) {
           checkCaptureDeadline(deadline);
           await chrome.tabs.update(tabId, { url });
         }
+        enter('loading');
+        const loadStarted = phaseAt;
         const loaded = await waitForTabLoad(tabId, deadline, fromUrl, Boolean(page.returnsToAccount));
+        const loadMs = Date.now() - loadStarted;
         if (!matches(loaded.url || '')) {
           const { step, stop } = offPageStep(page, program, loaded.url);
           steps.push(step);
@@ -160,14 +212,18 @@ async function readAccountPagesOnce(program, source, onPage) {
           continue;
         }
         const overviewTier = requiresOverviewMember ? accountRecord?.account?.tier : null;
-        const res = await capture(tabId, source, deadline, { overviewMember, overviewTier });
+        const readStarted = Date.now();
+        const res = await capture(tabId, source, deadline, { overviewMember, overviewTier, onPhase: enter });
         checkCaptureDeadline(deadline);
         if (index === 0) accountRecord = res.record;
         if (res.saved) trackCapture(updates, res.saved);
-        steps.push(stepSummary(page.page, res));
+        const step = { ...stepSummary(page.page, res), timing: stepTiming({ loadMs, readMs: Date.now() - readStarted }, res.diagnostics) };
+        if (res.record) found.set(step, { balance: res.record.points?.balance != null, awards: res.record.awards?.length });
+        steps.push(step);
         if (steps.length === 1 && !res.ok) break; // the first page carries the account header; no point going on
       }
       if (steps[0]?.reason !== 'not-selected' && accountRecord?.points?.balance == null) {
+        enter('open-tab');
         const backup = await captureOpenBalance(program, tabId, source, deadline, accountRecord?.account?.memberLast4);
         checkCaptureDeadline(deadline);
         if (backup) {
@@ -178,7 +234,15 @@ async function readAccountPagesOnce(program, source, onPage) {
     });
   } catch (err) {
     timedOut = err instanceof CaptureTimeout;
-    steps.push({ page: timedOut ? currentPage : 'error', ok: false, reason: timedOut ? 'timeout' : 'failed', error: err?.message || String(err) });
+    if (timedOut) {
+      // Taken before any await: the run's own code keeps going until it next checks the deadline.
+      const stoppedIn = phase;
+      const phaseMs = phase ? Date.now() - phaseAt : null;
+      steps.push(timeoutStep(currentPage, await timeoutDiagnostics(tabId, stoppedIn, phaseMs)));
+    } else {
+      steps.push({ page: 'error', ok: false, reason: 'failed', error: err?.message || String(err) });
+      logEvent('error', { where: 'run', program: program.id, message: err?.message || String(err) });
+    }
   } finally {
     if (tabId != null) {
       // Give the user their tab back, unless they have moved on from ours themselves.
@@ -191,20 +255,31 @@ async function readAccountPagesOnce(program, source, onPage) {
     }
   }
 
-  if (steps[0]?.reason === 'not-selected' && !previous) return { result: 'not-selected', steps, changes: [] };
+  logSteps(program, steps, found);
+  const end = (result, changes) => {
+    logEvent('run.end', { program: program.id, result, ms: Date.now() - startedMs, changes: changes.length });
+    flushLog().catch(() => {});
+  };
+  if (steps[0]?.reason === 'not-selected' && !previous) {
+    end('not-selected', []);
+    return { result: 'not-selected', steps, changes: [] };
+  }
   const { result, blocker } = runResult(steps, timedOut);
+  const timeout = steps.find(({ reason }) => reason === 'timeout');
   const updateStatus = updateAuto(program.id, {
     lastAttemptAt: startedAt,
     lastResult: result,
     lastBlockedPage: blocker?.page ?? null,
+    lastTimeout: timeout ? { page: timeout.page, detail: timeout.detail, diagnostics: timeout.diagnostics } : null,
     ...(steps[0]?.ok && { lastSuccessAt: new Date().toISOString() }),
   });
   // Report the timeout even if a storage operation from the capture is still settling.
   if (timedOut) updateStatus.catch(() => {});
   else await updateStatus;
-  if (timedOut && source !== 'one-click') notifyCaptureTimeout(program);
+  if (timedOut && source !== 'one-click') notifyCaptureTimeout(program, timeout);
   if (blocker && source !== 'one-click' && previous?.lastBlockedPage !== blocker.page) notifyDialogBlock(program, blocker);
   const changes = runChanges(updates, todayISO(), await loadSettings());
+  end(result, changes);
   return { result, steps, changes, previousResult: previous?.lastResult ?? null };
 }
 

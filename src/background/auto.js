@@ -4,6 +4,7 @@ import { canSyncProgram, programFor, syncablePrograms } from '../lib/programs.js
 import { shouldAutoRefresh, shouldRefreshOnVisit } from '../lib/schedule.js';
 import { isSignedIn } from '../page/read-page.js';
 import { captureCurrentPage, isRunning, readAccountPages } from './capture.js';
+import { logEvent } from './debug.js';
 import { notifyCaptureTimeout, notifyRelogin } from './notify.js';
 import { hasHostPermission, loadState } from './state.js';
 import { isRefreshTab } from './tabs.js';
@@ -19,6 +20,7 @@ async function onAccountPageVisit(tabId, program) {
   if (!settings.autoCapture || !canSyncProgram(settings, program.id) || !(await hasHostPermission(program.origins))) return;
   recentVisits.set(tabId, Date.now());
   const res = await captureCurrentPage(tabId, 'auto-visit');
+  logEvent('visit', { program: program.id, ok: Boolean(res.ok), reason: res.reason });
   if (res.reason === 'timeout') notifyCaptureTimeout(program);
 }
 

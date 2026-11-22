@@ -24,7 +24,9 @@ export function oneClickStatus(res) {
     if (r.action) actions.push(r.action);
     const extra = new Set();
     for (const step of r.steps || []) {
-      if (step.reason === 'blocked-by-dialog' && step.error && !r.text?.includes(step.error)) {
+      if (step.reason === 'timeout' && step.detail) {
+        extra.add(`${pageName(r.programId, step.page)}：${step.detail}`);
+      } else if (step.reason === 'blocked-by-dialog' && step.error && !r.text?.includes(step.error)) {
         extra.add(`${pageName(r.programId, step.page)}：${step.error}`);
       } else if (!step.ok && step.error && !r.skipped && !['timeout', 'blocked-by-dialog'].includes(step.reason)) {
         extra.add(`${pageName(r.programId, step.page)}：${step.error}`);

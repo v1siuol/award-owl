@@ -5,6 +5,7 @@
 import { oneClickTitle, programSummary } from '../lib/capture-policy.js';
 import { selectedPrograms, syncablePrograms } from '../lib/programs.js';
 import { readAccountPages } from './capture.js';
+import { logEvent } from './debug.js';
 import { notifyOneClick } from './notify.js';
 import { dashboardData, hasHostPermission, loadSettings, setProgress } from './state.js';
 import { closeOrphanTabs } from './tabs.js';
@@ -13,7 +14,12 @@ const ARM_KEY = 'oneClickArmedAt';
 const ARM_FOR_MS = 2 * 60 * 1000;
 
 // Tabs left by a worker that was stopped mid-run, and its progress, are cleared before a new run.
-const recovered = closeOrphanTabs().then(() => setProgress({ running: false })).catch(() => {});
+const recovered = closeOrphanTabs()
+  .then((orphanTabs) => {
+    logEvent('worker.start', { orphanTabs });
+    return setProgress({ running: false });
+  })
+  .catch(() => {});
 
 export async function armOneClick(programIds) {
   const programs = selectedPrograms({ syncPrograms: programIds });

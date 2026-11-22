@@ -13,6 +13,8 @@
 //   4. scrolls to the bottom once to trigger lazy-loaded lists, then restores the scroll position;
 //   5. returns the page HTML, then closes the panels opened for this read.
 // It never follows real links (anchors with an href) and never clicks submit buttons.
+// While it runs it keeps its current stage in globalThis.__awardOwlRead (the extension's
+// isolated world), so a worker whose time ran out can ask readProgress() where it stopped.
 
 export async function readPage(options = {}) {
   const readyMs = options.readyMs ?? 3000;
@@ -23,6 +25,13 @@ export async function readPage(options = {}) {
   const readyValue = options.ready?.selectorText ? new RegExp(options.ready.selectorText, 'i') : null;
   const started = Date.now();
   const deadline = options.deadline ?? Infinity;
+  // Stages: ready (waiting for account data), settle, balance, open, expand, lazy, html, done.
+  const progress = { stage: 'ready', startedAt: started, stageAt: started, dataAt: null, signedOut: false };
+  globalThis.__awardOwlRead = progress;
+  const stage = (name) => {
+    progress.stage = name;
+    progress.stageAt = Date.now();
+  };
 
   const limitWait = (ms) => Math.max(0, Math.min(ms, deadline - Date.now()));
   const checkDeadline = () => {
@@ -72,14 +81,20 @@ export async function readPage(options = {}) {
   const walletBalance = () => readNumber(points.selector, balanceText);
   const drawerBalance = () => readNumber(points.fallbackSelector, fallbackText);
   // Give the wallet time to populate, then verify missing or zero values in the account drawer.
-  const readyToRead = () => hasAccountData() && (!points || walletBalance() > 0 || Date.now() - started >= 5000);
-
   checkDeadline();
-  while (!options.readOnly && !readyToRead() && Date.now() - started < readyMs) {
-    if (options.signedOut && document.querySelector(options.signedOut)) break;
+  while (!options.readOnly && Date.now() - started < readyMs) {
+    const hasData = hasAccountData();
+    if (hasData) progress.dataAt ??= Date.now();
+    if (hasData && (!points || walletBalance() > 0 || Date.now() - started >= 5000)) break;
+    if (options.signedOut && document.querySelector(options.signedOut)) {
+      progress.signedOut = true;
+      break;
+    }
     await sleep(250);
   }
   let ready = hasAccountData();
+  if (ready) progress.dataAt ??= Date.now();
+  stage('settle');
   if (!options.readOnly) await settle(600, 3000);
 
   const isSafeTarget = (el) => {
@@ -140,6 +155,7 @@ export async function readPage(options = {}) {
   try {
     let confirmedBalance = null;
     if (points && walletBalance() <= 0) {
+      stage('balance');
       confirmedBalance = drawerBalance();
       const trigger = document.querySelector(points.openFallback);
       if (!options.readOnly && confirmedBalance == null && trigger && isSafeTarget(trigger) &&
@@ -162,6 +178,7 @@ export async function readPage(options = {}) {
     }
 
     let opened = 0;
+    if (options.open?.length) stage('open');
     for (const spec of options.open || []) {
       const pattern = new RegExp(spec.text || '.', 'i');
       const panelTitle = spec.panelTitle && new RegExp(spec.panelTitle, 'i');
@@ -202,6 +219,7 @@ export async function readPage(options = {}) {
     let expandClicks = 0;
     let lazyLoaded = false;
     if (expand) {
+      stage('expand');
       for (let i = 0; i < maxClicks; i += 1) {
         const expander = findExpander();
         if (!expander) break;
@@ -219,6 +237,7 @@ export async function readPage(options = {}) {
         if (document.getElementsByTagName('*').length <= before) break; // nothing new appeared
       }
 
+      stage('lazy');
       const scrollY = window.scrollY;
       const height = document.documentElement.scrollHeight;
       checkDeadline();
@@ -235,6 +254,7 @@ export async function readPage(options = {}) {
     }
 
     checkDeadline();
+    stage('html');
     const balance = points ? walletBalance() : null;
     const snapshots = options.snapshotSelector
       ? [...document.querySelectorAll(options.snapshotSelector)].filter((node) => !node.parentElement?.closest(options.snapshotSelector))
@@ -257,7 +277,7 @@ export async function readPage(options = {}) {
         }
       }
     }
-    return {
+    const result = {
       url: location.href,
       title: document.title,
       html: snapshots.length ? snapshots.map((node) => node.outerHTML).join('\n') : document.body?.outerHTML || '',
@@ -269,7 +289,11 @@ export async function readPage(options = {}) {
       expandClicks,
       lazyLoaded,
       waitedMs: Date.now() - started,
+      dataAfterMs: progress.dataAt == null ? null : progress.dataAt - started,
     };
+    // Only a finished read is done: on a timeout the stage it stopped in stays for readProgress().
+    stage('done');
+    return result;
   } finally {
     for (const { panel, spec } of openedPanels) {
       const label = new RegExp(spec.closeText || '.', 'i');
@@ -278,6 +302,11 @@ export async function readPage(options = {}) {
       button?.click();
     }
   }
+}
+
+// Where the last readPage in this page is, or null when none has run here. Self-contained.
+export function readProgress() {
+  return globalThis.__awardOwlRead ?? null;
 }
 
 // Runs inside any page of a supported site. Resolves true once `selector` shows a signed-in

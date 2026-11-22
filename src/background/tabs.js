@@ -74,13 +74,13 @@ export async function closeInactiveTab(tabId) {
   if (tab && !tab.active) await chrome.tabs.remove(tabId).catch(() => {});
 }
 
+// Returns how many tabs it found left over.
 export async function closeOrphanTabs() {
   const { refreshTabIds = [] } = await chrome.storage.session.get('refreshTabIds');
-  for (const id of refreshTabIds) {
-    if (refreshTabs.has(id)) continue;
-    await closeInactiveTab(id);
-  }
+  const orphans = refreshTabIds.filter((id) => !refreshTabs.has(id));
+  for (const id of orphans) await closeInactiveTab(id);
   await saveRefreshTabs();
+  return orphans.length;
 }
 
 // Waits until the tab has finished loading a page other than `fromUrl` (the page it was on
