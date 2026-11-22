@@ -33,7 +33,7 @@ test('American Airlines uses only the allowed HTTPS host and exact account pages
 
 test('the overview keeps award miles, posted Loyalty Points and expiry distinct', () => {
   const { record } = parse(fixture('overview'), `${AMERICAN.overviewUrl}?session=private`);
-  assert.deepEqual(record.account, { memberLast4: 'T5QP', tier: 'AAdvantage Member', status: null });
+  assert.deepEqual(record.account, { memberSuffix: '2T5QP', tier: 'AAdvantage Member', status: null });
   assert.equal(record.url, AMERICAN.overviewUrl);
   assert.equal(record.points.balance, 18740);
   assert.equal(record.points.expiresAt, '2026-12-08');
@@ -76,7 +76,7 @@ test('only a displayed mileage expiry or exemption changes the previous expiry',
 });
 
 test('account-linked Trip and Flight Credits keep their dates and amounts without ticket numbers', () => {
-  const { record } = wallet(undefined, { overviewMember: 'T5QP' });
+  const { record } = wallet(undefined, { overviewMember: '2T5QP' });
   assert.equal(record.sourcePage, 'awards');
   assert.deepEqual(record.awards.map(({ type, amount, currency, expiresAt, deadlineLabel }) => [type, amount, currency, expiresAt, deadlineLabel]), [
     ['aa-trip-credit', 145.25, 'USD', '2026-12-14', '使用截止'],
@@ -112,7 +112,7 @@ test('AAdvantage miles and credits feed reminders, progress reporting and masked
   assert.ok(notifications.some(({ message }) => /Trip Credit \$145\.25.*2026-12-14/.test(message)));
   assert.ok(notifications.some(({ message }) => /Flight Credit CA\$220\.50.*2027-01-20/.test(message)));
   assert.ok(captureChanges(initial.saved, today, settings).some((message) => /2027-02-28 截止/.test(message)));
-  assert.match(toCSV(records, today), /American Airlines,尾号 T5QP,AAdvantage Member,18740/);
+  assert.match(toCSV(records, today), /American Airlines,尾号 2T5QP,AAdvantage Member,18740/);
   assert.match(toCSV(records, today), /34280 Loyalty Points/);
-  assert.doesNotMatch(toJSON(maskRecords(records), capturedAt), /T5QP|18740|145\.25|220\.5|00104215789/);
+  assert.doesNotMatch(toJSON(maskRecords(records), capturedAt), /2T5QP|18740|145\.25|220\.5|00104215789/);
 });

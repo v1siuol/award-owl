@@ -1,3 +1,4 @@
+import { memberSuffixOf } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { decodeEntities, htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
@@ -70,10 +71,10 @@ function readAccount(source, main) {
   const lines = textIn(main, 'guest-information-container');
   const memberLabel = new RegExp(`^rewards no\\.?\\s*#?\\s*(${MEMBER_NUMBER})$`, 'i');
   const member = lines.map((line) => line.match(memberLabel)?.[1]).find(Boolean) || String(guest.loyalty_number ?? '');
-  const memberLast4 = new RegExp(`^${MEMBER_NUMBER}$`).test(member) ? member.slice(-4) : null;
+  const memberSuffix = new RegExp(`^${MEMBER_NUMBER}$`).test(member) ? memberSuffixOf(member) : null;
   const tier = lines.map(tierName).find(Boolean) || tierName(guest.loyalty_tier);
   const balance = numeric(textIn(htmlWithinClass(main, 'points-header'), 'points-value')[0]) ?? numeric(String(guest.loyalty_points ?? ''));
-  return { memberLast4, tier, balance };
+  return { memberSuffix, tier, balance };
 }
 
 function readProgress(main, today) {
@@ -165,13 +166,13 @@ export function parseAlaskaPage({ html, url, capturedAt = new Date().toISOString
   if (!onWallet && !isAlaskaOverview(url)) return { ok: false, reason: 'not-account-page', error: '请打开 Atmos Rewards 账户总览。' };
   const source = stripNonContent(html);
   const main = htmlElements(source, /^<main\b/i).next().value?.contents || source;
-  const { memberLast4, tier, balance } = readAccount(source, main);
-  if (!memberLast4) {
+  const { memberSuffix, tier, balance } = readAccount(source, main);
+  if (!memberSuffix) {
     return /<input\b[^>]*\btype=["']password["']/i.test(source)
       ? { ok: false, reason: 'login-needed', error: 'Alaska Airlines 要求重新登录。' }
       : { ok: false, reason: 'missing-account-data', error: '没读到 Atmos Rewards 会员号，请确认账户页已加载。' };
   }
-  if (overviewMember && memberLast4 !== overviewMember) {
+  if (overviewMember && memberSuffix !== overviewMember) {
     return { ok: false, reason: 'member-mismatch', error: 'Alaska Airlines 页面上的会员号与本次抓取的账户不同。' };
   }
   const tierProgress = onWallet ? null : readProgress(main, today);
@@ -186,8 +187,8 @@ export function parseAlaskaPage({ html, url, capturedAt = new Date().toISOString
   return { ok: true, record: {
     program: ALASKA.id,
     programName: ALASKA.name,
-    accountKey: `${ALASKA.id}:${memberLast4}`,
-    account: { memberLast4, tier, status: null },
+    accountKey: `${ALASKA.id}:${memberSuffix}`,
+    account: { memberSuffix, tier, status: null },
     points: { balance: onWallet ? null : balance, lastActivity: null, expiresAt: null, expiresInferred: false },
     ...(tierProgress && { tierProgress }),
     ...(walletBalance != null && { credits: { alaskaWallet: { balance: { amount: walletBalance, currency: 'USD' }, capturedAt } } }),

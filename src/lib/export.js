@@ -21,7 +21,7 @@ export function toCSV(records, today) {
   for (const r of Object.values(records || {})) {
     const account = [
       r.programName,
-      r.account?.memberLast4 ? memberText(r.account.memberLast4) : '',
+      r.account?.memberSuffix ? memberText(r.account.memberSuffix) : '',
       r.account?.tier ?? '',
       r.points?.balance ?? '',
       r.points?.expiresAt ?? '',

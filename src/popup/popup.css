@@ -1,7 +1,7 @@
 /* AwardOwl popup, in the look of the system's grouped lists: a grey grouped background, inset
    white groups with hairline separators, titles above the groups and notes under them.
    Colour means one of two things on the main page: blue is something to tap, red / orange is
-   something that expires soon (7 / 30 days). Everything that is fine is plain text, so the few
+   something that expires soon (7 / 60 days). Everything that is fine is plain text, so the few
    coloured things are the ones to look at. The brand icons and tier chips are the only other
    colour: they say which program and which tier, not how things are.
    One thing stands out on purpose: each account's balance, set large like a Wallet pass.

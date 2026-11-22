@@ -59,14 +59,16 @@ const named = (programs, verb) => (programs.length === 1 ? `${programs[0].name} 
 // answered that offer.
 export function nextStep({ dashboard, busy = false, autoPromptDone = false, notifyPromptDone = false }) {
   if (busy || !dashboard) return null;
-  const { accounts = [], settings, grantedPrograms = [] } = dashboard;
+  const { accounts = [], settings, grantedPrograms = [], revokedPrograms = [] } = dashboard;
   if (!accounts.length && !dashboard.hasSavedAccounts) return { kind: 'onboarding' };
   const selected = selectedPrograms(settings);
   if (!selected.length) return { kind: 'no-programs', text: '没有已开启的项目', detail: '在「设置 › 网站」开启项目，已保存的记录会重新显示。' };
 
   // A site never captured is the next case: its "抓取" asks for the permission itself.
   const captured = new Set(accounts.map((acc) => acc.program));
-  const ungranted = syncablePrograms(settings).filter((p) => !grantedPrograms.includes(p.id) && captured.has(p.id));
+  // A permission the user took back is their choice: not asked for here.
+  const ungranted = syncablePrograms(settings)
+    .filter((p) => !grantedPrograms.includes(p.id) && !revokedPrograms.includes(p.id) && captured.has(p.id));
   if (autoEnabled(settings) && ungranted.length) {
     return { kind: 'permission', text: '自动刷新需要读取网站的权限', action: { type: 'grant', label: '授权', programs: ungranted } };
   }

@@ -1,7 +1,7 @@
 // The result box: a run's outcome, a save that failed, a permission that was refused.
 
 import { liveWait } from '../../lib/login-wait.js';
-import { startChaseLogin, startLogin } from '../actions.js';
+import { regrant, startChaseLogin, startLogin } from '../actions.js';
 import { h } from '../dom.js';
 import { render, shownText, ui } from '../ui.js';
 
@@ -45,7 +45,7 @@ export function statusView(s) {
       ? h('div', { class: 'status-actions' }, notes.map((note) => h('p', { class: 'muted small' }, note)),
         h('div', { class: 'row' }, actions.map((a) => h('button', { class: 'secondary small',
           onclick: () => (a.type === 'chase-login' ? startChaseLogin() : a.type === 'login' ? startLogin(a.programId)
-            : chrome.tabs.create({ url: a.url })) }, a.label))))
+            : a.type === 'regrant' ? regrant(a.programIds) : chrome.tabs.create({ url: a.url })) }, a.label))))
       : null,
   );
 }

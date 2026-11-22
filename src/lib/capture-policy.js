@@ -32,7 +32,7 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
   }
   let record = withoutBlockedAwards({ ...parsed.record, captureSource: source }, [...blocked, ...partial]);
   if (readOnly) {
-    const member = record.account.memberLast4;
+    const member = record.account.memberSuffix;
     if (record.points.balance == null || !member || (expectedMember && member !== expectedMember)) {
       return { ok: false, reason: 'no-balance' };
     }
@@ -51,7 +51,7 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
 export function recordFound(record) {
   if (!record) return [];
   return [
-    record.account?.memberLast4 && 'member', record.account?.tier && 'tier', record.points?.balance != null && 'balance',
+    record.account?.memberSuffix && 'member', record.account?.tier && 'tier', record.points?.balance != null && 'balance',
     record.points?.expiresAt && 'expiry', record.points?.lastActivity && 'activity',
     (record.tierProgress || record.premierProgress) && 'progress', record.sourcePage === 'awards' && 'awards',
     Object.keys(record.credits || {}).length > 0 && 'credits',
@@ -186,7 +186,7 @@ export function runChanges(updates, today, settings) {
     added += diff.added;
     removed += diff.removed;
     const lines = diff.changes;
-    const member = saved.after.account?.memberLast4;
+    const member = saved.after.account?.memberSuffix;
     return updates.size > 1 && member ? lines.map((line) => `${memberText(member)} ${line}`) : lines;
   });
   return { changes, added, removed };

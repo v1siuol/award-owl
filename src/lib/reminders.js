@@ -31,7 +31,7 @@ export function dueReminders({ records, settings, notified, today }) {
   for (const r of Object.values(records || {})) {
     if (!canSyncProgram(settings, r.program)) continue;
     const program = programById(r.program);
-    const who = r.account?.memberLast4 ? ` ${memberText(r.account.memberLast4)}` : '';
+    const who = r.account?.memberSuffix ? ` ${memberText(r.account.memberSuffix)}` : '';
     const title = `${r.programName}${who}`;
 
     for (const a of rewardEntries(r)) {

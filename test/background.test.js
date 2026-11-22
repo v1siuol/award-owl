@@ -215,6 +215,53 @@ test("a card's own button reads only its site", async () => {
   assert.deepEqual([...tabs.values()], [USER_TAB]);
 });
 
+test('a legacy four-digit record stays readable beside a new five-digit capture', async () => {
+  const legacyKey = 'marriott:6789';
+  const currentKey = 'marriott:56789';
+  const { records } = await local.get('records');
+  await local.set({ records: {
+    ...records,
+    [legacyKey]: { ...records[currentKey], accountKey: legacyKey, account: { memberLast4: '6789' }, points: { balance: 100 } },
+  } });
+  try {
+    const { dashboard } = await send({ type: 'oneClick', programIds: ['marriott'] });
+    const accounts = new Map(dashboard.accounts.filter((record) => record.program === 'marriott').map((record) => [record.accountKey, record]));
+    assert.equal(accounts.get(legacyKey).account.memberSuffix, '6789');
+    assert.equal(accounts.get(legacyKey).points.balance, 100);
+    assert.equal(accounts.get(currentKey).account.memberSuffix, '56789');
+    assert.notEqual(accounts.get(currentKey).points.balance, 100);
+  } finally {
+    await send({ type: 'deleteAccount', accountKey: legacyKey });
+  }
+});
+
+test('a refresh upgrades its own four-digit overview when a detail page reveals five', async () => {
+  const shortKey = 'delta:5678';
+  const fullKey = 'delta:45678';
+  const overview = PAGES[DELTA.overviewUrl];
+  const certificates = PAGES[DELTA.certificatesUrl];
+  await send({ type: 'deleteAccount', accountKey: fullKey });
+  try {
+    PAGES[DELTA.certificatesUrl] = certificates.replace('<span>MILES AVAILABLE</span><span>28,640</span>', '');
+    PAGES[DELTA.overviewUrl] = overview.replace('7312345678', 'XXXX5678');
+    const first = await send({ type: 'oneClick', programIds: [DELTA.id] });
+    assert.equal(first.results[0].result, 'ok');
+    assert.equal(local.dump().records[shortKey], undefined);
+    assert.equal(local.dump().records[fullKey].points.balance, 28_640);
+    assert.ok(local.dump().records[fullKey].awards.length > 0);
+    assert.equal(local.dump().history.some((entry) => entry.accountKey === shortKey), false);
+
+    PAGES[DELTA.overviewUrl] = PAGES[DELTA.overviewUrl].replace('28,640', '28,740');
+    const repeat = await send({ type: 'oneClick', programIds: [DELTA.id] });
+    assert.match(repeat.results[0].changes.join('\n'), /里程 \+100（28,640 → 28,740）/);
+    assert.equal(local.dump().records[shortKey], undefined);
+    assert.equal(local.dump().records[fullKey].points.balance, 28_740);
+  } finally {
+    PAGES[DELTA.overviewUrl] = overview;
+    PAGES[DELTA.certificatesUrl] = certificates;
+  }
+});
+
 test('reads in front take turns across runs: a card refresh and the read after a sign-in', async () => {
   const { create, remove } = chrome.tabs;
   const front = new Set(); // read tabs opened in front, still open
@@ -249,6 +296,25 @@ test('reads in front take turns across runs: a card refresh and the read after a
     await send({ type: 'cancelLogins' });
     for (const id of [...tabs.keys()]) if (id !== USER_TAB.id) tabs.delete(id);
     activate(USER_TAB.id);
+  }
+});
+
+test('a permission the user took back is remembered until it is granted again', async () => {
+  const revoked = async () => (await send({ type: 'dashboard' })).dashboard.revokedPrograms;
+  const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise(setImmediate); };
+  hostGranted = false;
+  try {
+    chrome.permissions.onRemoved.listeners[0]({ origins: [...CHASE.origins] });
+    await settle();
+    assert.deepEqual(await revoked(), ['chase'], 'the popup will not ask for it on its own');
+    hostGranted = true;
+    assert.deepEqual(await revoked(), [], 'granted again (in Chrome, say) is no longer revoked');
+    hostGranted = false;
+    chrome.permissions.onAdded.listeners[0]({ origins: [...CHASE.origins] });
+    await settle();
+    assert.deepEqual(await revoked(), [], 'and the grant takes it off the list');
+  } finally {
+    hostGranted = true;
   }
 });
 
@@ -485,7 +551,7 @@ function personalValues(records) {
   const values = new Set();
   const add = (v) => { if (v != null && String(v).length >= 3) values.add(String(v)); };
   for (const r of Object.values(records)) {
-    add(r.account?.memberLast4);
+    add(r.account?.memberSuffix);
     add(r.url);
     add(r.points?.balance);
     if (r.points?.balance != null) add(r.points.balance.toLocaleString('en-US'));
@@ -548,7 +614,7 @@ test('award diagnostics distinguish keeping old awards from clearing them (Hilto
     assert.equal(status.details.find((detail) => detail.name === HILTON.name).items.filter((line) => line.startsWith('移除')).length, 3);
 
     await send({ type: 'popupDiagnostic', event: 'awards.view', fields: { program: 'hilton', cards: 1, stored: 0, shown: 0 } });
-    await send({ type: 'popupDiagnostic', event: 'awards.status', fields: { ...status.awards.hilton, program: 'hilton', accountKey: 'hilton:4321', expiresAt: future } });
+    await send({ type: 'popupDiagnostic', event: 'awards.status', fields: { ...status.awards.hilton, program: 'hilton', accountKey: 'hilton:54321', expiresAt: future } });
     assert.equal((await send({ type: 'popupDiagnostic', event: 'run.end', fields: {} })).ok, false);
     const { text } = await send({ type: 'debugLog' });
     assert.match(text, / awards\.apply program=hilton source=one-click action=keep reason=incomplete incoming=0 before=3 after=3\n/);
@@ -556,7 +622,7 @@ test('award diagnostics distinguish keeping old awards from clearing them (Hilto
     assert.match(text, / awards\.diff program=hilton source=one-click added=0 removed=3 changes=\d+\n/);
     assert.match(text, / awards\.view program=hilton cards=1 stored=0 shown=0\n/);
     assert.match(text, / awards\.status program=hilton result=ok layout=list changes=\d+ extra=0$/);
-    assert.doesNotMatch(text, new RegExp(`hilton:4321|${future}|Hilton Free Night Reward`));
+    assert.doesNotMatch(text, new RegExp(`hilton:54321|${future}|Hilton Free Night Reward`));
   } finally {
     PAGES[HILTON.overviewUrl] = original;
   }

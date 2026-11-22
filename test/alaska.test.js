@@ -45,7 +45,7 @@ test('Alaska is an optional sync on the official HTTPS host and verifies the wal
 
 test('the overview reads only the current Status Points and available point balance', () => {
   const { record } = parse(fixture('overview').replace('display-sm">18,740', 'display-sm">19,850'), ALASKA.overviewUrl + '?session=private');
-  assert.deepEqual(record.account, { memberLast4: '5678', tier: 'Atmos Member', status: null });
+  assert.deepEqual(record.account, { memberSuffix: '45678', tier: 'Atmos Member', status: null });
   assert.equal(record.points.balance, 19850);
   assert.equal(record.points.expiresAt, null);
   assert.equal(pointsExpiryExempt(programFor(ALASKA.overviewUrl), record.account.tier), true);
@@ -103,5 +103,5 @@ test('Alaska progress and dated wallet entries appear in reminders, change summa
   assert.ok(notifications.some(({ message }) => /Companion Fare.*2027-02-04/.test(message)));
   assert.match(toCSV(records, today), /12500 Status Points/);
   assert.match(toCSV(records, today), /Wallet 可用余额 \$230\.00/);
-  assert.doesNotMatch(toJSON(maskRecords(records), capturedAt), /5678|18740|"amount": 230|"amount": 180|PRIVATE/);
+  assert.doesNotMatch(toJSON(maskRecords(records), capturedAt), /45678|18740|"amount": 230|"amount": 180|PRIVATE/);
 });

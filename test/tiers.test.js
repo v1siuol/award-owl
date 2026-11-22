@@ -51,7 +51,7 @@ test('an overview capture adds nights without touching the stored awards', () =>
   let state = applyCapture({}, [], awards);
   const overview = parseHyattPage({ html: fixture('hyatt-overview.html'), url: HYATT.overviewUrl, capturedAt: CAPTURED_AT, today: TODAY }).record;
   state = applyCapture(state.records, state.history, overview);
-  const saved = state.records['hyatt:789A'];
+  const saved = state.records['hyatt:6789A'];
   assert.equal(saved.awards.length, awards.awards.length);
   assert.equal(saved.tierProgress.nights, 12);
   assert.deepEqual(captureChanges(state.saved, TODAY), [
@@ -122,7 +122,7 @@ test('IHG Silver requires qualifying nights and higher tiers also accept qualify
 });
 
 test('a partial qualifying snapshot keeps other same-year measures and resets them for a new year', () => {
-  const record = { program: 'ihg', accountKey: 'ihg:1234', account: { memberLast4: '1234' }, sourcePage: 'overview' };
+  const record = { program: 'ihg', accountKey: 'ihg:1234', account: { memberSuffix: '1234' }, sourcePage: 'overview' };
   const before = applyCapture({}, [], { ...record, tierProgress: { year: 2026, nights: 14, qualifyingPoints: 16330 } });
   const partial = applyCapture(before.records, before.history,
     { ...record, tierProgress: { year: 2026, nights: 15 }, capturedAt: '2026-11-22T12:00:00Z' });

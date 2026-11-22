@@ -23,7 +23,7 @@ function record(overrides = {}) {
     program: 'hyatt',
     programName: 'World of Hyatt',
     accountKey: 'hyatt:789A',
-    account: { memberLast4: '789A', tier: 'Discoverist', status: null },
+    account: { memberSuffix: '789A', tier: 'Discoverist', status: null },
     points: { balance: 381, lastActivity: null, expiresAt: null, expiresInferred: false },
     awards: [],
     sourcePage: 'awards',
@@ -169,7 +169,7 @@ test('awards page capture replaces the award list; other pages keep it', () => {
 test('capture changes compare the final account to its baseline across pages and key adoption', () => {
   const original = record({
     accountKey: 'hyatt:default',
-    account: { memberLast4: null, tier: 'Discoverist' },
+    account: { memberSuffix: null, tier: 'Discoverist' },
     awards: [award('old', '2026-12-10', 'Old award'), award('expired', '2026-11-01', 'Expired award')],
   });
   const initial = applyCapture({}, [], original);
@@ -221,27 +221,29 @@ test('an Account Activity capture replaces the stored activity date, even a late
 });
 
 test('accounts: default record is adopted, different members stay separate', () => {
-  let state = applyCapture({}, [], record({ accountKey: 'hyatt:default', account: { memberLast4: null, tier: 'Discoverist', status: null } }));
+  let state = applyCapture({}, [], record({ accountKey: 'hyatt:default', account: { memberSuffix: null, tier: 'Discoverist', status: null } }));
   assert.deepEqual(Object.keys(state.records), ['hyatt:default']);
   state = applyCapture(state.records, state.history, record());
   assert.deepEqual(Object.keys(state.records), ['hyatt:789A']);
-  state = applyCapture(state.records, state.history, record({ accountKey: 'hyatt:111B', account: { memberLast4: '111B', tier: 'Globalist', status: null } }));
+  state = applyCapture(state.records, state.history, record({ accountKey: 'hyatt:111B', account: { memberSuffix: '111B', tier: 'Globalist', status: null } }));
   assert.deepEqual(Object.keys(state.records).sort(), ['hyatt:111B', 'hyatt:789A']);
 });
 
-test('dashboard sorts awards and counts the ones due within 30 days', () => {
+test('dashboard sorts awards and counts the ones due within 60 days', () => {
   const { records } = applyCapture({}, [], record({
-    awards: [award('later', '2027-03-01'), award('none', null), award('gone', '2026-11-01'), award('soon', '2026-11-25')],
+    awards: [award('later', '2027-01-20'), award('none', null), award('gone', '2026-11-01'),
+      award('soon', '2026-11-25'), award('last-day', '2027-01-19')],
   }));
   const dash = buildDashboard(records, SETTINGS, TODAY);
   const acc = dash.accounts[0];
   assert.deepEqual(acc.awards.map((a) => [a.id, a.daysLeft, a.urgency]), [
     ['soon', 5, 'critical'],
-    ['later', 101, 'ok'],
+    ['last-day', 60, 'soon'],
+    ['later', 61, 'ok'],
     ['none', null, 'unknown'],
     ['gone', -19, 'expired'],
   ]);
-  assert.equal(dash.expiringSoon, 1);
+  assert.equal(dash.expiringSoon, 2);
   assert.equal(acc.stale, false);
 });
 
@@ -267,24 +269,24 @@ test('expiry highlights sort points, awards and tracked credits across accounts'
     points: { balance: 381, expiresAt: TODAY, expiresInferred: true },
     awards: [
       award('expired', '2026-11-19'), award('unknown', null),
-      award('soon', '2026-11-28'), award('outside', '2026-12-21'),
+      award('soon', '2026-11-28'), award('outside', '2027-01-20'),
     ],
   });
   const alaska = record({
     program: 'alaska', programName: 'Alaska Airlines', accountKey: 'alaska:1234',
-    account: { memberLast4: '1234', tier: 'Atmos Member' },
+    account: { memberSuffix: '1234', tier: 'Atmos Member' },
     points: { balance: 500, expiresAt: '2026-11-21' },
     credits: { alaskaWallet: { entries: [
-      { ...award('credit', '2026-12-20', 'Wallet Credit'), amount: 25, currency: 'USD' },
+      { ...award('credit', '2027-01-19', 'Wallet Credit'), amount: 25, currency: 'USD' },
     ] } },
   });
   const dashboard = buildDashboard({ [hyatt.accountKey]: hyatt, [alaska.accountKey]: alaska }, SETTINGS, TODAY);
   const upcoming = upcomingExpirationsFor(dashboard.accounts);
-  assert.deepEqual(upcoming.map(({ item, programName, memberLast4 }) =>
-    [item.label, item.daysLeft, programName, memberLast4]), [
+  assert.deepEqual(upcoming.map(({ item, programName, memberSuffix }) =>
+    [item.label, item.daysLeft, programName, memberSuffix]), [
     ['积分', 0, 'World of Hyatt', '789A'],
     ['Free Night Award', 8, 'World of Hyatt', '789A'],
-    ['Wallet Credit', 30, 'Alaska Airlines', '1234'],
+    ['Wallet Credit', 60, 'Alaska Airlines', '1234'],
   ]);
   assert.equal(upcoming[0].item.expiresInferred, true);
   assert.equal(upcoming[2].item.amount, 25);
@@ -293,16 +295,16 @@ test('expiry highlights sort points, awards and tracked credits across accounts'
   assert.deepEqual(upcomingExpirationsFor(empty.accounts), []);
 });
 
-test('"expiring soon" is one rule: red within 7 days, orange within 30', () => {
-  assert.deepEqual([0, 7, 8, 30, 31, 60].map(urgencyOf), ['critical', 'critical', 'soon', 'soon', 'ok', 'ok']);
+test('"expiring soon" is one rule: red within 7 days, orange within 60', () => {
+  assert.deepEqual([0, 7, 8, 60, 61].map(urgencyOf), ['critical', 'critical', 'soon', 'soon', 'ok']);
   assert.equal(urgencyOf(-1), 'expired');
   assert.equal(urgencyOf(null), 'unknown');
 });
 
-test('the summary merges identical lines of one account and names the next thing after 30 days', () => {
+test('the summary merges identical lines of one account and names the next thing after 60 days', () => {
   const twin = (id) => award(id, '2026-12-10', 'Category 1-4 Free Night Award');
-  const hyatt = record({ awards: [twin('a'), twin('b'), award('later', '2027-02-28', 'Suite Upgrade Award')] });
-  const other = record({ accountKey: 'hyatt:1111', account: { memberLast4: '1111', tier: 'Discoverist' }, awards: [twin('c')] });
+  const hyatt = record({ awards: [twin('a'), twin('b'), award('later', '2027-01-20', 'Suite Upgrade Award')] });
+  const other = record({ accountKey: 'hyatt:1111', account: { memberSuffix: '1111', tier: 'Discoverist' }, awards: [twin('c')] });
   const { accounts } = buildDashboard({ [hyatt.accountKey]: hyatt, [other.accountKey]: other }, SETTINGS, TODAY);
   const upcoming = upcomingExpirationsFor(accounts);
   assert.deepEqual(upcoming.map(({ item, count, accountKey }) => [item.label, count, accountKey]), [
@@ -317,7 +319,7 @@ test('the summary merges identical lines of one account and names the next thing
 test('accounts too old to trust are listed for the summary', () => {
   const fresh = record();
   const old = record({ accountKey: 'hyatt:1111', capturedAt: '2026-09-01T12:00:00.000Z', awardsCapturedAt: '2026-09-01T12:00:00.000Z' });
-  const { accounts } = buildDashboard(applyCapture(applyCapture({}, [], fresh).records, [], { ...old, account: { memberLast4: '1111' } }).records,
+  const { accounts } = buildDashboard(applyCapture(applyCapture({}, [], fresh).records, [], { ...old, account: { memberSuffix: '1111' } }).records,
     SETTINGS, TODAY);
   assert.deepEqual(staleAccountsFor(accounts).map((acc) => [acc.accountKey, acc.refreshAge]), [['hyatt:1111', 80]]);
 });

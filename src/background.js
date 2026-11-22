@@ -19,6 +19,7 @@ import { logEvent } from './background/debug.js';
 import { onMessage } from './background/messages.js';
 import { openFromNotification, runChecks } from './background/notify.js';
 import { onPermissionsAdded } from './background/one-click.js';
+import { noteRevoked } from './background/state.js';
 import { CHASE, isChaseAccountPage } from './lib/chase.js';
 import { PROGRAMS } from './lib/programs.js';
 
@@ -66,12 +67,15 @@ const programsOf = (origins = []) => PROGRAMS.filter((p) => p.origins.some((orig
 
 chrome.permissions.onAdded.addListener((added) => {
   if (programsOf(added.origins).length) logEvent('permission', { granted: programsOf(added.origins) });
+  noteRevoked(programsOf(added.origins), false).catch(() => {});
   onPermissionsAdded(added).catch(() => {});
   onLoginPermissionAdded(added).catch(() => {});
 });
 // Without the permission a pending sign-in can't finish: end it now instead of at its next check.
+// A site whose permission was taken back is not asked for again until the user says so.
 chrome.permissions.onRemoved.addListener((removed) => {
   if (programsOf(removed.origins).length) logEvent('permission', { revoked: programsOf(removed.origins) });
+  noteRevoked(programsOf(removed.origins), true).catch(() => {});
   if (removed.origins?.some((origin) => CHASE.origins.includes(origin))) cancelChaseLogin().catch(() => {});
   pruneLogins().catch(() => {});
 });

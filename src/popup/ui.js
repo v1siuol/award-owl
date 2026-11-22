@@ -3,8 +3,9 @@
 
 import { creditAmount } from '../lib/awards.js';
 import { spanText } from '../lib/dates.js';
-import { maskMoney, maskText } from '../lib/mask.js';
+import { MEMBER_MASK, maskMoney, maskText } from '../lib/mask.js';
 import { oneClickStatus } from '../lib/one-click-status.js';
+import { programById } from '../lib/programs.js';
 
 export const ui = {
   dashboard: null,
@@ -33,7 +34,16 @@ export const render = () => renderer();
 
 export function statusForDisplay() {
   if (!ui.status?.captureResult) return ui.status;
-  return ui.dashboard ? oneClickStatus(ui.status.captureResult, ui.dashboard.settings) : null;
+  const status = ui.dashboard ? oneClickStatus(ui.status.captureResult, ui.dashboard.settings) : null;
+  // Sites the run left out because their permission was taken back: named, with 重新授权.
+  const revoked = (ui.status.revoked || []).map(programById).filter(Boolean);
+  if (!status || !revoked.length) return status;
+  return {
+    ...status,
+    kind: status.kind === 'ok' ? 'warn' : status.kind,
+    details: [...status.details, { name: '读取权限已收回', text: revoked.map((program) => program.name).join('、') }],
+    actions: [...status.actions, { type: 'regrant', label: '重新授权并抓取', programIds: revoked.map((program) => program.id) }],
+  };
 }
 
 export const send = (msg) => chrome.runtime.sendMessage(msg);
@@ -82,7 +92,7 @@ export const fmtNumber = (n) => (n == null ? '—' : Number(n).toLocaleString('e
 // Values that identify the member or show what they hold.
 export const shownNumber = (n) => (ui.masked && n != null ? '•••••' : fmtNumber(n));
 export const shownMoney = (money) => (ui.masked ? maskMoney(creditAmount(money)) : creditAmount(money));
-export const shownMember = (last4) => (ui.masked ? '••••' : last4);
+export const shownMember = (suffix) => (ui.masked ? MEMBER_MASK : suffix);
 export const shownText = (text) => (ui.masked ? maskText(text) : text);
 
 export function badgeText(a) {

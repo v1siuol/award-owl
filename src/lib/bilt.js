@@ -174,7 +174,7 @@ export function parseBiltPage({ html, url = '', title = '', capturedAt = new Dat
       program: BILT.id,
       programName: BILT.name,
       accountKey: `${BILT.id}:default`, // the pages show no member number
-      account: { memberLast4: null, tier, status: null },
+      account: { memberSuffix: null, tier, status: null },
       points: {
         balance,
         lastActivity,

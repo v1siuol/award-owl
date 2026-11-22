@@ -10,7 +10,7 @@ const record = (overrides = {}) => ({
   program: 'marriott',
   programName: 'Marriott Bonvoy',
   accountKey: 'marriott:1234',
-  account: { memberLast4: '1234', tier: 'Gold Elite', status: null },
+  account: { memberSuffix: '1234', tier: 'Gold Elite', status: null },
   points: { balance: 52000, lastActivity: '2026-10-01', expiresAt: null, expiresInferred: false },
   awards: [],
   sourcePage: 'awards',

@@ -29,7 +29,7 @@ import {
  */
 async function capture(tabId, source, deadline,
   { readOnly = false, passive = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {},
-    expectedProgram = null, canSave = null } = {}) {
+    overview = null, expectedProgram = null, canSave = null } = {}) {
   const tab = await chrome.tabs.get(tabId);
   checkCaptureDeadline(deadline);
   const program = programFor(tab.url);
@@ -83,7 +83,7 @@ async function capture(tabId, source, deadline,
     let { records, history } = state;
     const saves = [];
     for (const { record } of results) {
-      const applied = applyCapture(records, history, record);
+      const applied = applyCapture(records, history, record, overview);
       ({ records, history } = applied);
       saves.push(applied.saved);
     }
@@ -180,6 +180,7 @@ async function readAccountPagesOnce(program, source, onPage) {
   let previous;
   let tabId = null;
   let accountRecord;
+  let memberRead;
   let currentPage = 'error';
   let timedOut = false;
   const foreground = readsInFront(program, source);
@@ -214,7 +215,8 @@ async function readAccountPagesOnce(program, source, onPage) {
           break;
         }
         if (shouldVisit && !shouldVisit(accountRecord)) continue;
-        const overviewMember = requiresOverviewMember ? accountRecord?.account?.memberLast4 : null;
+        const overview = requiresOverviewMember ? memberRead : null;
+        const overviewMember = overview?.record.account?.memberSuffix;
         if (requiresOverviewMember && !overviewMember) {
           steps.push({ page: page.page, ok: false, reason: 'missing-member', error: `未核对到 ${program.name} 会员号。` });
           continue;
@@ -272,16 +274,19 @@ async function readAccountPagesOnce(program, source, onPage) {
         }
         const overviewTier = requiresOverviewMember ? accountRecord?.account?.tier : null;
         const readStarted = Date.now();
-        const res = await capture(tabId, source, deadline, { overviewMember, overviewTier, onPhase: enter, expectedProgram: program.id });
+        const res = await capture(tabId, source, deadline, { overview, overviewMember, overviewTier, onPhase: enter, expectedProgram: program.id });
         checkCaptureDeadline(deadline);
         if (index === 0) accountRecord = res.record;
+        if (res.saves?.length === 1 && (index === 0 || (overviewMember && res.record.account.memberSuffix.length > overviewMember.length))) {
+          memberRead = { record: res.record, saved: res.saves[0] };
+        }
         recordStep(res, { loadMs, readMs: Date.now() - readStarted });
         if (steps.length === 1 && !res.ok) break; // the first page carries the account header; no point going on
       }
       if (program.openTabBalance && steps[0]?.reason !== 'not-selected' && accountRecord?.points?.balance == null) {
         enter('open-tab');
         const backup = await captureOpenAccount(program, tabId, source, deadline,
-          { readOnly: true, expectedMember: accountRecord?.account?.memberLast4 });
+          { readOnly: true, expectedMember: accountRecord?.account?.memberSuffix });
         checkCaptureDeadline(deadline);
         if (backup) {
           for (const saved of backup.saves) trackCapture(updates, saved);

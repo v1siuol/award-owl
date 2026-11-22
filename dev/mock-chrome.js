@@ -7,6 +7,7 @@
 //   /dev/preview.html?auto=1          -> auto-capture and 7-day background refresh turned on
 //   /dev/preview.html?perm=0          -> the hyatt.com permission is not granted yet
 //   &grant=0                          -> ...and the user declines it
+//   &revoked=chase                    -> the user took back that site's permission
 //   &login=0                          -> one-click finds every site signed out
 //   &united=0                         -> one-click finds United signed out
 //   /dev/preview.html?paused=1        -> scheduled refresh found Hyatt signed out twice and paused
@@ -72,7 +73,7 @@ function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
     ? { textMatches: htmlToLines(html).join('\n').match(new RegExp(options.ready.text, 'gi')) || [] }
     : { html };
   const parsed = program.parse({ ...snapshot, url, title: 'Account', capturedAt, today: todayISO(),
-    overviewMember: overview?.account?.memberLast4, overviewTier: overview?.account?.tier, settings: state.settings });
+    overviewMember: overview?.account?.memberSuffix, overviewTier: overview?.account?.tier, settings: state.settings });
   if (!parsed.ok) return parsed;
   const recordsToSave = parsed.records || [parsed.record];
   const saves = recordsToSave.map((record) => {
@@ -107,6 +108,8 @@ if (params.get('bilthint') === '1') {
 }
 
 const grantedOrigins = new Set(params.get('perm') === '0' ? [] : ALL_ORIGINS);
+const revoked = new Set(params.get('revoked') ? [params.get('revoked')] : []);
+for (const program of PROGRAMS.filter((p) => revoked.has(p.id))) for (const origin of program.origins) grantedOrigins.delete(origin);
 let auto = params.get('auto') === '1' ? { hyatt: { lastAttemptAt: new Date(Date.now() - 86400000).toISOString(), lastResult: 'ok' } } : {};
 if (params.get('auto') === '1') state.settings = normalizeSettings({ ...state.settings, autoCapture: true, autoRefreshDays: 7, syncPrograms: ['hyatt'] });
 if (params.get('paused') === '1') {
@@ -118,6 +121,7 @@ const dashboard = () => ({
   ...buildDashboard(state.records, state.settings, todayISO()),
   auto,
   grantedPrograms: PROGRAMS.filter((program) => program.origins.every((origin) => grantedOrigins.has(origin))).map((program) => program.id),
+  revokedPrograms: [...revoked].filter((id) => !PROGRAMS.find((p) => p.id === id).origins.every((origin) => grantedOrigins.has(origin))),
 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

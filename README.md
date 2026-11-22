@@ -30,9 +30,9 @@
    - 券在 Awards 面板（`id="gift-cards-modal"`）里，每张一个 `.nights-info`："Free Night Award valued up to 50K pts: …" + "Expires: Jul 12, 2027"。分类记成 "50K" 这样的上限。Nightly Upgrade Award 也会读。
    - 没点开 Awards 面板时（比如手动抓 Marriott 别的页面），只更新积分，券列表保持上次的结果。
    - Awards 面板里还会列着已经过期的券。插件照样存下来（导出里有），但弹窗只显示能用的券，另起一行写「另有 N 张已过期」，一键抓取的结果也只数能用的券。
-   插件在后台打开 **Hilton Honors** 的 **My Account**（`/en/hilton-honors/guest/my-account/`），读取 **Total Points**、当前会籍及会员号后 4 位。在奖励区点 **See all**，等 **Current rewards** 内容出现后读取免房券及到期日，再关掉弹窗。Hilton 的新版账户总览会在没有奖励时省略奖励区，插件等账户总览完整加载后才将这种情况记为空列表。兑换码不会保存或导出。
+   插件在后台打开 **Hilton Honors** 的 **My Account**（`/en/hilton-honors/guest/my-account/`），读取 **Total Points**、当前会籍及会员号尾号。在奖励区点 **See all**，等 **Current rewards** 内容出现后读取免房券及到期日，再关掉弹窗。Hilton 的新版账户总览会在没有奖励时省略奖励区，插件等账户总览完整加载后才将这种情况记为空列表。兑换码不会保存或导出。
    - 积分优先采用页面上明确显示的到期日。页面有可确认的合格活动时，按该日期加 24 个月推算。条款列出的合格活动包括符合条件的入住、赚取或购买积分，以及通过 Hilton 的捐赠计划捐赠积分。[Hilton Honors 条款](https://www.hilton.com/en/hilton-honors/terms/)
-   插件在后台打开 **IHG One Rewards** 的 **My Account** 和 **Free Nights**，读取积分、会籍、会员号后 4 位和免房券。券上同时显示预订和住宿截止日时，按较早的日期提醒，悬停可查看两个窗口。券页没读完整时保留原有列表。
+   插件在后台打开 **IHG One Rewards** 的 **My Account** 和 **Free Nights**，读取积分、会籍、会员号尾号和免房券。券上同时显示预订和住宿截止日时，按较早的日期提醒，悬停可查看两个窗口。券页没读完整时保留原有列表。
    - 精英会籍有效期间积分不过期。Club 会员优先采用网站给出的日期，或根据 **Account Activity** 最近一次已入账的赚分、兑分加 12 个月推算。信用卡免房券兑换不算积分活动。[IHG 会员条款](https://www.ihg.com/content/us/en/customer-care/member-tc)
    **酒店会籍差距**：Hyatt、Marriott、Hilton 和 IHG 的账户卡片把今年的会籍进度、离下一个等级的差距和截止日（12 月 31 日）放在同一格里。进度用进度条画：从 0 画到最高等级，每个等级门槛一个刻度，当前数值写在填充末端上方，已达到的刻度落在填充里；你当前的等级（哪怕数字还没到，比如联名卡送的 Platinum）用主题色的实心块标出；当前等级的下一档用黄色标出。鼠标在门槛数字上停一下（0.35 秒）会显示是哪个等级；弹窗里的悬停提示都是自己画的，比浏览器自带的快。有几条路能升级就画几张小卡片：并排的卡片是「或」，中间写「or」；同一张卡片里竖着叠的进度条是「且」，中间写「+」。Hyatt 是「房晚」or「基础积分」；United 2026 年是「只看 PQP（6k / 12k / 18k / 28k）」or「PQP（5k / 10k / 15k / 22k）+ PQF（15 / 30 / 45 / 60）」；2027 年起只剩 PQP 一条；Marriott 只有房晚一条，整宽显示。门槛写在 `src/lib/tiers.js`，按 2026 资格年度：Hyatt Discoverist 10 晚或 25,000 基础积分、Explorist 30 / 50,000、Globalist 60 / 100,000；Marriott Silver 10 晚、Gold 25、Platinum 50、Titanium 75、Ambassador 100 晚另加 $23,000 合格消费（页面上没有消费额，只提示）。不显示「保级当前等级还差多少」：联名卡会直接送等级（比如 Marriott Brilliant 送 Platinum Elite，Hyatt 联名卡送 Discoverist），这时房晚不够也不会掉级。已经是最高等级（Globalist、Ambassador）时，显示今年保级还差多少，或「今年已够保级」；终身最高等级（Lifetime Globalist）显示不用保级。
    - Hilton 从账户总览读取房晚、入住次数和美元合格消费。Diamond Reserve 需要 80 晚或 40 次入住，同时也要达到 $18,000 的合格消费。[Hilton 会籍门槛](https://www.hilton.com/en/hilton-honors/member-benefits/)
@@ -41,13 +41,13 @@
    - My United 的 Wallet 会同步账户里列出的 Future Flight Credit 和 Travel Certificate 的剩余金额及截止日期。需要单独查询的额度可在 [United Travel Credits](https://www.united.com/en/us/fly/travel/credit.html) 用确认号或 PIN 查询。
    - 「一键抓取」核对会员号后会打开 TravelBank 明细页，读取总余额及网站列出的到期金额。金额与期限会显示在账户卡片里，并用于到期提醒。
    - 保级进度读取 My United 当前资格年度的 PQP 和 PQF。账户有显示时，也会同步 PlusPoints 余额和分批到期日，以及 Wallet 里 United Club 单次通行证的有效期。
-   **Delta Air Lines**：在「设置 › 网站」打开 Delta Air Lines 并授权读取 `www.delta.com`。插件从账户页读取 SkyMiles 可兑换里程、当前会籍和会员号后 4 位。SkyMiles 里程不过期。[SkyMiles 条款](https://www.delta.com/us/en/skymiles/program-resources/program-rules)
+   **Delta Air Lines**：在「设置 › 网站」打开 Delta Air Lines 并授权读取 `www.delta.com`。插件从账户页读取 SkyMiles 可兑换里程、当前会籍和会员号尾号。SkyMiles 里程不过期。[SkyMiles 条款](https://www.delta.com/us/en/skymiles/program-resources/program-rules)
    - 「一键抓取」使用前台标签页读取账户和证书，完成后回到原标签页。定时刷新继续使用后台标签页。所有前台读取（一键抓取、卡片刷新、登录后读取）都排队，同一时间只有一个切走你的标签页。
    - **My SkyMiles** 的 **MQD Earning Summary** 提供本资格年度已入账的 MQD。弹窗显示 Medallion 进度条、下一档差距和 12 月 31 日的资格截止日。[Medallion 资格规则](https://www.delta.com/us/en/skymiles/medallion-program/how-to-qualify)
    - **Certificates, eCredits & Vouchers** 同步账户列出的 Companion Certificate、eCredit 和未使用电子客票，也会读取网页显示的金额与到期日。证书列表加载不完整时保留上次的结果。兑换号和票号不保存。Companion Certificate 的期限用于提醒完成旅行。[Companion Certificate 条款](https://www.delta.com/us/en/booking-information/companion-certificates)
-   **American Airlines AAdvantage**：打开 American Airlines 并授权读取 `www.aa.com`。插件从 **Account summary** 读取可兑换里程、页面显示的到期日、当前会籍和会员号后 4 位。Loyalty Points 进度条显示下一档会籍差距，资格期从 3 月 1 日到次年 2 月最后一天。[AAdvantage FAQ](https://www.aa.com/pubcontent/en_US/aadvantage-program/answers-support/aadvantage-faq.html)
+   **American Airlines AAdvantage**：打开 American Airlines 并授权读取 `www.aa.com`。插件从 **Account summary** 读取可兑换里程、页面显示的到期日、当前会籍和会员号尾号。Loyalty Points 进度条显示下一档会籍差距，资格期从 3 月 1 日到次年 2 月最后一天。[AAdvantage FAQ](https://www.aa.com/pubcontent/en_US/aadvantage-program/answers-support/aadvantage-faq.html)
    - **Travel credit** 同步账户列出的 Trip Credit 和 Flight Credit，读取金额与期限，并接入到期提醒和导出。列表加载不完整时保留原有数据。票号和旅行额度号码不保存。[American Airlines 旅行额度说明](https://www.aa.com/web/i18n/customer-service/payment-options/travel-credit.html)
-   **Alaska Airlines Atmos Rewards**：打开 Alaska Airlines 并授权读取 `www.alaskaair.com`。插件从 **Account Overview** 读取可兑换积分、当前会籍、会员号后 4 位和当年 Status Points。进度条显示下一档会籍差距和 12 月 31 日的资格截止日。[Atmos Rewards 会籍规则](https://news.alaskaair.com/loyalty/atmos-rewards-2026-expanded-status-earning-bew-partnerships-and-exclusive-perks-announced/)
+   **Alaska Airlines Atmos Rewards**：打开 Alaska Airlines 并授权读取 `www.alaskaair.com`。插件从 **Account Overview** 读取可兑换积分、当前会籍、会员号尾号和当年 Status Points。进度条显示下一档会籍差距和 12 月 31 日的资格截止日。[Atmos Rewards 会籍规则](https://news.alaskaair.com/loyalty/atmos-rewards-2026-expanded-status-earning-bew-partnerships-and-exclusive-perks-announced/)
    - **Wallet** 同步资金可用余额、账户内的旅行额度、升级券及折扣／同伴票，支持到期提醒和导出。权益列表加载不完整时保留原有数据。兑换码和支付卡信息不保存。[Alaska 折扣与同伴票说明](https://www.alaskaair.com/shared/tips/AboutDiscountCodes.aspx)
    **Bilt**：Bilt 在后台标签页里只加载积分、等级和 Bilt Cash，**从不加载交易记录**（实测：Rewards Activity 等了 22 秒什么都没有，Wallet 上 Bilt 卡的「Recent activity」也一直是空的），而前台不到 1 秒就全部出来。所以：
    - **一键抓取**时，插件在**前台**新开一个标签页，依次读 **Wallet**（`/wallet`）和 **Rewards Activity**（`/rewards/activity`），读完切回你原来的标签页，再关掉它。切到前台会关掉插件弹窗，抓取照样跑完，结束后发通知，10 分钟内重新打开弹窗也能看到结果。读的时候如果你自己切到别的标签页，插件不会把你拉回来。
@@ -66,7 +66,7 @@
    - 需要登录时，点「前往 Chase 官网」，在 Chrome 标签页完成登录。页面显示余额后会自动接着抓取，即使关掉了访问时自动刷新。续抓最多等待 10 分钟。关闭官网标签页或在弹窗点「取消等待」即可结束。等待结束后，可从已打开的账户列表或积分首页点「从当前积分页读取」。
    - 网站权限限于 `ultimaterewardspoints.chase.com`。读取脚本只返回卡尾号和可用积分所在的文字。积分在账户正常开放期间不过期。[Chase 积分规则](https://www.chase.com/personal/credit-cards/education/rewards-benefits/best-way-chase-points)
 4. 每个网站的规则写在 `src/lib/programs.js` 里：要打开哪些页面、等什么出现、要点哪个按钮、怎么判断已登录。
-5. 结果存进 `chrome.storage.local`，只存会员号后 4 位。
+5. 结果存进 `chrome.storage.local`。会员号和卡号优先保存官网提供的最后 5 位。官网只显示 4 位时保存 4 位。旧的 4 位记录继续可读。
 6. 后台每 6 小时检查一次，按「提前 180 / 60 / 7 天」发通知（可在设置里改）。错过的提醒会补发，每个档位只发一次。券列表超过 30 天没刷新也会提醒；点通知会打开对应网站的账户页面。
 7. 第一次抓取成功后，弹窗问一次要不要通知。选「需要」会发一条测试通知，问你看到没有：插件只能知道 Chrome 有没有拦截它，系统有没有显示出来没有接口能查。没看到就按 macOS / Windows 列出打开通知的步骤，改完可以再发一条测试。选「不用了」或在「设置 › 提醒」关掉「系统通知」后不再弹任何通知，工具栏角标照常；关闭期间到点的提醒算作已发，重新打开不会一下补发一堆。这个开关只保存设置，不会自动发通知；想测试时点下面的「发一条测试通知」。
 
@@ -74,9 +74,9 @@
 
 每张卡片右上角是「3 天前更新」和一个小刷新图标，点它只抓这一家。某个网站上次没登录、被网页弹窗挡住或超时，不占顶部那一行，卡片上照样写上次更新的时间，悬停时多一句说明（「上次抓取时没登录」，定时刷新暂停了也写上；超时会写卡在哪一页）；已保存的数据照常显示。点刷新图标时，已知没登录就直接打开网站等你登录，抓的时候才发现没登录也一样转去登录；登录后只读这一家（Chase 用自己的流程）。设置是单独的一页，改动立即保存，导出和清空数据也在那里。
 
-下面汇总 30 天内要到期的券、额度和积分，标题直接写结论（「3 项快到期」）。同一账户里一模一样的项目合并成一行（「×2」），点一行会滚到对应的账户卡片并闪一下。「快到期」只有一个标准：7 天内标红，30 天内标橙，卡片上的颜色和工具栏图标上的数字都按这个算。30 天内没有到期项目时，只写下一项是什么、多久后到期；但只要有账户的数据超过设置里的天数没更新，就不说「没有」，由上面那一行提示哪个账户该刷新了。
+下面汇总 60 天内要到期的券、额度和积分，标题直接写结论（「3 项快到期」）。同一账户里一模一样的项目合并成一行（「×2」），点一行会滚到对应的账户卡片并闪一下。7 天内标红，剩 8–60 天标橙，工具栏角标也统计 60 天内到期的项目。60 天内没有到期项目时，显示下一项和它的到期时间。有账户数据超过设置的更新期限时，空状态会隐藏，页面顶部会提示刷新。
 
-「一键抓取」会请求读取所选网站的权限，可在「设置」里收回。授权弹窗关闭插件弹窗时，获准的抓取会在后台继续，结束后会发通知。
+「一键抓取」会请求读取所选网站的权限，可在「设置 › 数据」里收回（会先确认）。收回的网站（在 Chrome 的扩展菜单里撤销也算）不会被再次悄悄申请：Chrome 对扩展自己收回过的权限，再申请时往往不弹窗就直接给回。之后点刷新或去登录，这个网站会被跳过，结果里写「读取权限已收回」并给一个「重新授权并抓取」按钮；顶部也不再提示它缺权限。重新授权后恢复正常。授权弹窗关闭插件弹窗时，获准的抓取会在后台继续，结束后会发通知。
 
 ## 自动更新（可选，默认关闭）
 
@@ -107,7 +107,7 @@
 
 剩余时间按年月日写：「剩 19 天」「剩 3 个月 18 天」「剩 1 年 2 个月」（一年以上不写天）。券的标签、积分有效期下面的「还有 …」、会籍截止日和到期通知都用这个写法。
 
-截图或分享前，点右上角齿轮左边的眼睛图标（点了变成闭眼，旁边写着「已隐藏」）：会员号变成「尾号 ••••」，积分 / 里程 / PlusPoints 余额变成「•••••」，Bilt Cash、TravelBank、Hilton 合格消费和各种额度的金额变成「$•••」，抓取结果里的这些数字也一样。会籍、券名、到期日、剩余时间和保级进度（房晚、PQP / PQF）保留。打开时导出的 CSV / JSON 也打码（文件名带 `-masked`，账户写成 `hyatt:****`），按钮上会注明。再点一下恢复；开关会记住。规则在 `src/lib/mask.js`。
+截图或分享前，点右上角齿轮左边的眼睛图标（点了变成闭眼，旁边写着「已隐藏」）：会员号变成「尾号 •••••」，积分 / 里程 / PlusPoints 余额变成「•••••」，Bilt Cash、TravelBank、Hilton 合格消费和各种额度的金额变成「$•••」，抓取结果里的这些数字也一样。会籍、券名、到期日、剩余时间和保级进度（房晚、PQP / PQF）保留。打开时导出的 CSV / JSON 也打码（文件名带 `-masked`，账户写成 `hyatt:*****`），按钮上会注明。再点一下恢复；开关会记住。规则在 `src/lib/mask.js`。
 
 每个网站显示自己的图标：插件用 `favicon` 权限读取 Chrome 本地缓存的网站图标（不联网），读不到时显示带品牌色的缩写。删除某个账户的本地数据在卡片右上角的「…」里。
 

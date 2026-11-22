@@ -24,7 +24,7 @@ function itemName(item) {
 // One line: whose it is (the program's icon), the name, and how long is left. The date is in the
 // hover hint; a second line only for a deadline that isn't the expiry ("预订截止"). The member
 // number only shows when the program has more than one account.
-function itemRow({ item, count, accountKey, programName, memberLast4, program }, showMember) {
+function itemRow({ item, count, accountKey, programName, memberSuffix, program }, showMember) {
   const { name, value } = itemName(item);
   const date = `${item.deadlineLabel || '到期'} ${item.expiresAt}${item.expiresInferred ? '（推算）' : ''}`;
   return h('li', null,
@@ -40,7 +40,7 @@ function itemRow({ item, count, accountKey, programName, memberLast4, program },
       h('span', { class: 'award-label' }, name,
         value ? h('b', { class: 'award-value' }, ` ${value}`) : null,
         count > 1 ? h('span', { class: 'count' }, ` ×${count}`) : null,
-        showMember && memberLast4 ? h('span', { class: 'muted' }, ` ${memberText(shownMember(memberLast4))}`) : null),
+        showMember && memberSuffix ? h('span', { class: 'muted' }, ` ${memberText(shownMember(memberSuffix))}`) : null),
       item.deadlineLabel ? h('span', { class: 'expiry-summary-meta' }, item.deadlineLabel) : null,
     ),
     h('span', { class: 'badge' }, badgeText(item))));

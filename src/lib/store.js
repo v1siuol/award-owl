@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 export const MAX_AUTO_REFRESH_DAYS = 90;
 export const HISTORY_LIMIT = 25;
-export const UPCOMING_EXPIRY_DAYS = 30;
+export const UPCOMING_EXPIRY_DAYS = 60;
 
 export function normalizeSettings(input) {
   const s = input || {};
@@ -96,7 +96,7 @@ export function mergeRecord(prev, next) {
     // A partial Chase refresh updates the balance while keeping the last known card group.
     ...(previousChaseGroup && { chaseGroupAt: next.chaseGroupAt ?? previousChaseGroup }),
     account: {
-      memberLast4: next.account?.memberLast4 ?? prev.account?.memberLast4 ?? null,
+      memberSuffix: next.account?.memberSuffix ?? prev.account?.memberSuffix ?? null,
       tier,
       status: next.account?.status ?? prev.account?.status ?? null,
     },
@@ -118,7 +118,7 @@ export function mergeRecord(prev, next) {
 function targetKey(records, record) {
   const sameProgram = Object.keys(records).filter((k) => records[k].program === record.program);
   const defaultKey = `${record.program}:default`;
-  if (record.account?.memberLast4) {
+  if (record.account?.memberSuffix) {
     // First time we see the member number: adopt the record saved before we knew it.
     if (!records[record.accountKey] && records[defaultKey] && sameProgram.length === 1) return { key: record.accountKey, from: defaultKey };
     return { key: record.accountKey, from: record.accountKey };
@@ -128,11 +128,28 @@ function targetKey(records, record) {
   return { key: defaultKey, from: defaultKey };
 }
 
-export function applyCapture(records, history, record) {
+export function applyCapture(records, history, record, overview) {
   const all = { ...(records || {}) };
   const { key, from } = targetKey(all, record);
   const before = all[from] || null;
-  const merged = mergeRecord(before, { ...record, accountKey: key });
+  const shortRead = overview?.saved?.after;
+  const shortKey = shortRead?.accountKey;
+  const shortSuffix = shortRead?.account?.memberSuffix;
+  const suffix = record.account?.memberSuffix;
+  const promote = shortSuffix?.length === 4 && suffix?.length === 5 && suffix.endsWith(shortSuffix) &&
+    shortRead.program === record.program && all[shortKey]?.capturedAt === shortRead.capturedAt;
+  let previous = before;
+  if (promote) {
+    // The two pages belong to this refresh tab. Transfer only what it actually read,
+    // since a record from an earlier run with the short ending could belong to another account.
+    previous = mergeRecord(before, { ...overview.record, accountKey: key, account: { ...overview.record.account, memberSuffix: suffix } });
+    delete all[shortKey];
+    const oldShort = overview.saved.before;
+    if (oldShort) all[oldShort.accountKey] = oldShort;
+    history = history?.map((entry) => entry.accountKey === shortKey && entry.capturedAt === shortRead.capturedAt
+      ? { ...entry, accountKey: key } : entry);
+  }
+  const merged = mergeRecord(previous, { ...record, accountKey: key });
   if (from !== key) delete all[from];
   all[key] = merged;
   const entry = {
@@ -144,7 +161,10 @@ export function applyCapture(records, history, record) {
     awardCount: rewardEntries(record).length,
     balance: record.points?.balance ?? null,
   };
-  return { records: all, history: [entry, ...(history || [])].slice(0, HISTORY_LIMIT), saved: { before, after: merged } };
+  return {
+    records: all, history: [entry, ...(history || [])].slice(0, HISTORY_LIMIT),
+    saved: { before, after: merged, ...(promote && { replacedKey: shortKey }) },
+  };
 }
 
 // One rule for "expiring soon" everywhere: the summary at the top, the badge colours on the
@@ -181,7 +201,7 @@ function datedItems(accounts) {
       });
     }
     for (const item of items) {
-      all.push({ item, accountKey: acc.accountKey, program: acc.program, programName: acc.programName, memberLast4: acc.account?.memberLast4 });
+      all.push({ item, accountKey: acc.accountKey, program: acc.program, programName: acc.programName, memberSuffix: acc.account?.memberSuffix });
     }
   }
   return all.sort((a, b) => a.item.daysLeft - b.item.daysLeft);
@@ -192,7 +212,7 @@ const sameEntry = ({ item }) => [item.type, item.label, item.amount, item.curren
   item.expiresAt, item.deadlineLabel, item.expiresInferred].join('|');
 
 // What expires within UPCOMING_EXPIRY_DAYS, soonest first, identical entries of one account as one
-// line with a count: [{ item, count, accountKey, programName, memberLast4 }].
+// line with a count: [{ item, count, accountKey, programName, memberSuffix }].
 export function upcomingExpirationsFor(accounts) {
   const lines = new Map();
   for (const entry of datedItems(accounts).filter(({ item }) => item.daysLeft <= UPCOMING_EXPIRY_DAYS)) {

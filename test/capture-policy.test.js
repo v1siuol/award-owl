@@ -20,7 +20,7 @@ const usd = (amount) => ({ amount, currency: 'USD' });
 const read = (overrides = {}) => ({ html: '<main></main>', url: MARRIOTT_URL, ready: true, opened: [], expandClicks: 0,
   lazyLoaded: false, waitedMs: 5, dataAfterMs: 2, ...overrides });
 const parsedRecord = (overrides = {}) => ({
-  program: 'marriott', accountKey: 'marriott:1234', account: { memberLast4: '1234', tier: 'Gold Elite' },
+  program: 'marriott', accountKey: 'marriott:1234', account: { memberSuffix: '1234', tier: 'Gold Elite' },
   points: { balance: 50000 }, awards: [{ id: 'a' }], sourcePage: 'awards', capturedAt: '2026-11-21T00:00:00.000Z', warnings: [],
   ...overrides,
 });
@@ -221,10 +221,10 @@ test('which pages decide the stored award list, and what the debug log says a re
 
 test('what a parsed record holds, as codes for the debug log', () => {
   assert.deepEqual(recordFound(null), []);
-  assert.deepEqual(recordFound({ account: { memberLast4: '1234', tier: null }, points: { balance: 0, expiresAt: null }, sourcePage: 'overview' }),
+  assert.deepEqual(recordFound({ account: { memberSuffix: '1234', tier: null }, points: { balance: 0, expiresAt: null }, sourcePage: 'overview' }),
     ['member', 'balance']);
   assert.deepEqual(recordFound({
-    account: { memberLast4: '1', tier: 'Gold' }, points: { balance: 5, expiresAt: '2027-01-01', lastActivity: '2025-01-01' },
+    account: { memberSuffix: '1', tier: 'Gold' }, points: { balance: 5, expiresAt: '2027-01-01', lastActivity: '2025-01-01' },
     tierProgress: { nights: 3 }, sourcePage: 'awards', credits: { travelBank: {} },
   }), ['member', 'tier', 'balance', 'expiry', 'activity', 'progress', 'awards', 'credits']);
 });

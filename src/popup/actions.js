@@ -4,23 +4,32 @@
 
 import { CHASE } from '../lib/chase.js';
 import { PROGRAMS, programById, syncablePrograms } from '../lib/programs.js';
-import { programsWithoutPermission, requestHostPermission, siteNames } from './permissions.js';
+import { askablePrograms, programsWithoutPermission, requestHostPermission, revokedPrograms, revokedStatus, siteNames } from './permissions.js';
 import { refresh, render, report, send, showError, ui } from './ui.js';
 
 // programIds: only these sites (a card's own "重新抓取"); none for every synced site. Returns the
-// run's result, or nothing when it did not run.
+// run's result, or nothing when it did not run. A site whose permission the user took back is
+// left out and named in the result, with 重新授权.
 export async function oneClick(programIds = null) {
-  const programs = syncablePrograms(ui.dashboard?.settings).filter((program) => !programIds || programIds.includes(program.id));
-  if (!programs.length || ui.busy || ui.savingPrograms) return;
+  const wanted = syncablePrograms(ui.dashboard?.settings).filter((program) => !programIds || programIds.includes(program.id));
+  if (!wanted.length || ui.busy || ui.savingPrograms) return;
+  const revoked = revokedPrograms(wanted);
+  const programs = wanted.filter((program) => !revoked.includes(program));
+  if (!programs.length) {
+    ui.status = revokedStatus(revoked);
+    render();
+    return;
+  }
+  const ids = programs.map((program) => program.id);
   ui.busy = true;
   ui.ownRun = true;
-  ui.runPrograms = programs.map((program) => program.id);
+  ui.runPrograms = ids;
   render();
   try {
-    const missing = programsWithoutPermission(programs);
+    const missing = askablePrograms(programs);
     if (missing.length) {
       // Arm the run before the prompt, which can close the popup.
-      send({ type: 'armOneClick', programIds: programs.map((program) => program.id) }).catch(() => {});
+      send({ type: 'armOneClick', programIds: ids }).catch(() => {});
       if (!(await requestHostPermission(missing))) {
         await send({ type: 'disarm' });
         ui.status = { kind: 'error', text: `请授予读取 ${siteNames(missing)} 的权限再抓取。` };
@@ -29,9 +38,9 @@ export async function oneClick(programIds = null) {
     }
     ui.status = { kind: 'ok', text: '抓取中…', details: ['正在打开后台标签页'], progress: 0 };
     render();
-    const res = await send({ type: 'oneClick', ...(programIds && { programIds }) });
+    const res = await send({ type: 'oneClick', ...((programIds || revoked.length) && { programIds: ids }) });
     if (res?.dashboard) ui.dashboard = res.dashboard;
-    ui.status = { captureResult: res || {} };
+    ui.status = { captureResult: res || {}, ...(revoked.length && { revoked: revoked.map((program) => program.id) }) };
     ui.statusOpen = {};
     return res;
   } catch (err) {
@@ -51,6 +60,11 @@ export async function oneClick(programIds = null) {
 export async function startLogin(programId, currentPage = false) {
   const program = programById(programId);
   if (!program) return;
+  if (revokedPrograms([program]).length) {
+    ui.status = revokedStatus([program]);
+    render();
+    return;
+  }
   const missing = programsWithoutPermission([program]);
   try {
     if (missing.length) {
@@ -141,7 +155,7 @@ export async function saveSettings(patch, scope = null) {
   const settled = switchSettled();
   const current = ui.dashboard?.settings || {};
   const saving = send({ type: 'saveSettings', settings: patch }).catch((err) => ({ ok: false, error: err?.message || String(err) }));
-  const missing = programsWithoutPermission(syncablePrograms(current));
+  const missing = askablePrograms(syncablePrograms(current));
   let granted = true;
   // Only switching an automatic refresh on asks for the permission, not every other change.
   if (turnsAutoOn(current, patch) && missing.length) {
@@ -154,6 +168,16 @@ export async function saveSettings(patch, scope = null) {
   await settled;
   await refresh();
   return Boolean(res?.ok);
+}
+
+// 重新授权并抓取: the one way a taken-back permission is asked for again, then those sites are read.
+export async function regrant(programIds) {
+  const programs = programIds.map(programById).filter(Boolean);
+  send({ type: 'disarm' }).catch(() => {});
+  const granted = await requestHostPermission(programs).catch(() => false);
+  ui.status = granted ? null : { kind: 'error', text: '没有授权。' };
+  await refresh();
+  if (granted) await oneClick(programIds);
 }
 
 export async function grantPermission(programs) {
@@ -174,10 +198,13 @@ async function attempt(scope, task) {
   await refresh().catch(() => render());
 }
 
-export const revokePermissions = (origins, names, scope = null) => attempt(scope, async () => {
-  if (!(await chrome.permissions.remove({ origins }))) throw new Error('没能收回权限。');
-  report('ok', `已收回 ${names} 的权限。`, scope);
-});
+export async function revokePermissions(origins, names, scope = null) {
+  if (!confirm(`收回 ${names}的读取权限？\n之后抓取和自动刷新都要重新授权。`)) return;
+  await attempt(scope, async () => {
+    if (!(await chrome.permissions.remove({ origins }))) throw new Error('没能收回权限。');
+    report('ok', `已收回 ${names}的权限。`, scope);
+  });
+}
 
 export const exportAs = (format, scope = null) => attempt(scope, async () => {
   const res = await send({ type: 'exportData', format, masked: ui.masked });

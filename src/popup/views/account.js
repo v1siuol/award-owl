@@ -156,7 +156,7 @@ document.addEventListener('scroll', () => closeMenu(), true);
 
 function accountActions(acc, label = acc.programName) {
   const remove = async () => {
-    const who = acc.account?.memberLast4 ? ` ${memberText(acc.account.memberLast4)}` : '';
+    const who = acc.account?.memberSuffix ? ` ${memberText(shownMember(acc.account.memberSuffix))}` : '';
     if (!confirm(`删除 ${acc.programName}${who} 的本地数据？`)) return;
     await deleteAccount(acc.accountKey);
   };
@@ -182,7 +182,7 @@ export function chaseGroupView(accounts, handle) {
       refreshView(first.program, accounts.map((account) => account.capturedAt).filter(Boolean).sort().at(-1))),
     statsGrid([balanceStat({ points: { balance }, capturedAt }, programById(first.program), '积分合计')]),
     h('ul', { class: 'chase-cards', 'aria-label': 'Chase 卡片明细' }, accounts.map((account) => {
-      const suffix = memberText(shownMember(account.account.memberLast4));
+      const suffix = memberText(shownMember(account.account.memberSuffix));
       const actions = accountActions(account, `Chase ${suffix}`);
       return h('li', null,
         h('div', { class: 'chase-card-line' }, h('span', { class: 'chase-card-number' }, suffix,
@@ -242,8 +242,8 @@ export function accountView(acc, handle = null) {
       // long name ("American Airlines") and a long tier ("Executive Platinum") both fit.
       h('div', { class: 'acc-title' },
         h('span', { class: 'acc-name' }, acc.programName),
-        acc.account?.memberLast4 || acc.account?.tier ? h('span', { class: 'acc-sub' },
-          acc.account?.memberLast4 ? h('span', { class: 'acc-member' }, memberText(shownMember(acc.account.memberLast4))) : null,
+        acc.account?.memberSuffix || acc.account?.tier ? h('span', { class: 'acc-sub' },
+          acc.account?.memberSuffix ? h('span', { class: 'acc-member' }, memberText(shownMember(acc.account.memberSuffix))) : null,
           acc.account?.tier ? h('span', { class: `chip${tierTone(acc.account.tier) ? ` tier-${tierTone(acc.account.tier)}` : ''}` }, acc.account.tier) : null)
           : null),
       refreshView(acc.program, acc.capturedAt),

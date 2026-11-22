@@ -25,8 +25,8 @@ test('overview with the Awards panel open', () => {
   assert.equal(res.ok, true);
   const r = res.record;
   assert.equal(r.program, 'marriott');
-  assert.equal(r.accountKey, 'marriott:6789');
-  assert.deepEqual(r.account, { memberLast4: '6789', tier: 'Gold Elite', status: null }, 'the benefits list of all tiers is ignored');
+  assert.equal(r.accountKey, 'marriott:56789');
+  assert.deepEqual(r.account, { memberSuffix: '56789', tier: 'Gold Elite', status: null }, 'the benefits list of all tiers is ignored');
   assert.deepEqual(r.points, { balance: 87250, lastActivity: '2026-03-03', expiresAt: '2028-03-03', expiresInferred: false });
   assert.equal(r.sourcePage, 'awards');
   assert.equal(r.url, OVERVIEW);
@@ -52,7 +52,7 @@ test('overview without the Awards panel keeps the stored awards', () => {
 
   let state = applyCapture({}, [], parseMarriottPage({ html: fixture('marriott-overview.html'), url: OVERVIEW, capturedAt: CAPTURED_AT, today: TODAY }).record);
   state = applyCapture(state.records, state.history, res.record);
-  assert.equal(state.records['marriott:6789'].awards.length, 3);
+  assert.equal(state.records['marriott:56789'].awards.length, 3);
 });
 
 test('balance stays within its node and uses the live snapshot when present', () => {
@@ -90,7 +90,7 @@ test('a newer Marriott capture replaces the shown expiry even without a last-act
     capturedAt: '2026-12-01T12:00:00.000Z',
     points: { balance: 90000, lastActivity: null, expiresAt: '2028-11-30', expiresInferred: false },
   });
-  assert.equal(state.records['marriott:6789'].points.expiresAt, '2028-11-30');
+  assert.equal(state.records['marriott:56789'].points.expiresAt, '2028-11-30');
 });
 
 test('programs registry', () => {

@@ -30,12 +30,12 @@ test('Hilton is an opt-in sync program and only its account URL is parsed', () =
   assert.equal(program.readOptions('https://www.hilton.com/en/').open, undefined);
 });
 
-test('reads all current rewards, retains equal-date certificates, and stores only the last four member digits', () => {
+test('reads all current rewards, retains equal-date certificates, and stores only the last five member digits', () => {
   const result = read();
   assert.equal(result.ok, true);
   const { record } = result;
-  assert.equal(record.accountKey, 'hilton:4321');
-  assert.deepEqual(record.account, { memberLast4: '4321', tier: 'Diamond Reserve', status: null });
+  assert.equal(record.accountKey, 'hilton:54321');
+  assert.deepEqual(record.account, { memberSuffix: '54321', tier: 'Diamond Reserve', status: null });
   assert.deepEqual(record.points, { balance: 61025, lastActivity: '2026-10-24', expiresAt: '2028-10-24', expiresInferred: true });
   assert.equal(record.url, HILTON.overviewUrl);
   assert.deepEqual(record.warnings, []);
@@ -150,8 +150,8 @@ test('Hilton awards are shown, exported and reminded through the existing accoun
   const settings = normalizeSettings({ syncPrograms: ['hilton'] });
   assert.equal(buildDashboard(records, settings, date).expiringSoon, 2);
   assert.equal(dueReminders({ records, settings, today: date }).notifications.length, 2);
-  assert.match(toCSV(records, date), /Hilton Honors,尾号 4321,Diamond Reserve,61025/);
+  assert.match(toCSV(records, date), /Hilton Honors,尾号 54321,Diamond Reserve,61025/);
   const exported = toJSON(maskRecords(records));
   assert.match(exported, /Hilton Free Night Reward/);
-  assert.doesNotMatch(exported, /4321|61025|9123456789/);
+  assert.doesNotMatch(exported, /54321|61025|9123456789/);
 });

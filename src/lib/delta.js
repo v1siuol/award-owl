@@ -1,3 +1,4 @@
+import { compatibleMemberSuffix, numericMemberSuffix, preferMemberSuffix } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
@@ -26,7 +27,6 @@ const NUMBER = '(?:\\d{1,3}(?:,\\d{3})+|\\d+)';
 const MQD_VALUE = `(?:-\\$?|\\$-?)?\\s*${NUMBER}(?:\\.\\d{1,2})?`;
 const MILES = '(?:miles available|available (?:skymiles|miles)|redeemable miles|(?:sky)?miles balance)';
 const MEMBER = /\bskymiles(?:®)?\s*(?:#|(?:member(?:ship)?\s+)?(?:number|no\.?))\s*:?\s*/i;
-const MEMBER_VALUE = /^(\d{6,14}|[•*·xX\s-]{2,}\d{4})(?=\s|$)/;
 const TIERS = ['SkyMiles Member', 'Silver Medallion', 'Gold Medallion', 'Platinum Medallion', 'Diamond Medallion', 'Delta 360'];
 const TIER_VALUE = /^(skymiles\s*(?:®\s*)?member|(?:silver|gold|platinum|diamond)\s+medallion|delta\s+360)(?:\s*[®™°])?\b/i;
 const NO_ACTIVE_CERTIFICATES = /you currently have no recent or active certificates or ecredits to display here/i;
@@ -71,14 +71,14 @@ const count = (text) => text == null ? null : Number(text.replace(/,/g, ''));
 const mqdCount = (text) => count(text?.replace(/[$\s]/g, ''));
 
 function accountFrom(lines) {
-  const member = valueAfter(lines, MEMBER).match(MEMBER_VALUE)?.[1];
+  const memberSuffix = numericMemberSuffix(valueAfter(lines, MEMBER));
   const namedTier = valueAfter(lines, /^(?:current (?:medallion )?status|your current status)\s*:?\s*/i).match(TIER_VALUE)?.[1];
   const tier = namedTier && TIERS.find((name) => name.toLowerCase() === namedTier.replace(/®/g, '').replace(/\s+/g, ' ').toLowerCase());
   const after = valueAfter(lines, new RegExp(`^${MILES}\\s*:?\\s*`, 'i'));
   const valueBefore = new RegExp(`^(${NUMBER})\\s+(?:${MILES}|redeemable miles)$`, 'i');
   const balance = count(after.match(new RegExp(`^(${NUMBER})(?=\\s|$)`))?.[1] ||
     lines.map((line) => line.match(valueBefore)?.[1]).find(Boolean));
-  return { memberLast4: member?.slice(-4) ?? null, tier: tier ?? null, balance };
+  return { memberSuffix, tier: tier ?? null, balance };
 }
 
 function totalFromSummary(source) {
@@ -175,12 +175,11 @@ export function parseDeltaPage({ html, url, capturedAt = new Date().toISOString(
   const fromBanner = banner ? accountFrom(htmlToLines(banner)) : null;
   const account = fromBanner ? { ...fromBanner, tier: fromBanner.tier ?? accountFrom(lines).tier } : accountFrom(lines);
   const tierProgress = onCertificates ? null : progressFrom(source, lines, today);
-  if (overviewMember && account.memberLast4 && overviewMember !== account.memberLast4) {
+  if (overviewMember && account.memberSuffix && !compatibleMemberSuffix(overviewMember, account.memberSuffix)) {
     return { ok: false, reason: 'member-mismatch', error: 'Delta 页面上的会员号与本次抓取的账户不同，已跳过。' };
   }
-  // Prefer the page's own member number, otherwise use the one verified earlier in the same tab.
-  const memberLast4 = account.memberLast4 || overviewMember || null;
-  if (!memberLast4 || (!account.memberLast4 && account.balance == null && !tierProgress)) {
+  const memberSuffix = preferMemberSuffix(account.memberSuffix, overviewMember);
+  if (!memberSuffix || (!account.memberSuffix && account.balance == null && !tierProgress)) {
     return /<input\b[^>]*\btype=["']password["']/i.test(source)
       ? { ok: false, reason: 'login-needed', error: 'Delta 要求重新登录。' }
       : { ok: false, reason: 'missing-account-data', error: '没读到 Delta 账户数据，请确认页面已加载。' };
@@ -194,8 +193,8 @@ export function parseDeltaPage({ html, url, capturedAt = new Date().toISOString(
   return { ok: true, record: {
     program: DELTA.id,
     programName: DELTA.name,
-    accountKey: `${DELTA.id}:${memberLast4}`,
-    account: { memberLast4, tier: account.tier, status: null },
+    accountKey: `${DELTA.id}:${memberSuffix}`,
+    account: { memberSuffix, tier: account.tier, status: null },
     points: { balance: account.balance, lastActivity: null, expiresAt: null, expiresInferred: false },
     ...(tierProgress && { tierProgress }),
     awards: finalizeAwards(awards || []),

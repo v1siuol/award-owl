@@ -12,7 +12,7 @@ const read = (name) => readFileSync(new URL(`./fixtures/ihg-${name}.html`, impor
 const today = '2026-11-21';
 const capturedAt = `${today}T20:00:00Z`;
 const parse = (html, url = IHG.overviewUrl, context = {}) => parseIhgPage({ html, url, today, capturedAt, ...context });
-const member = { overviewMember: '3456', overviewTier: 'Silver Elite' };
+const member = { overviewMember: '93456', overviewTier: 'Silver Elite' };
 
 test('IHG matches only HTTPS IHG account routes and registers optional sync', () => {
   const program = programById('ihg');
@@ -30,7 +30,7 @@ test('IHG matches only HTTPS IHG account routes and registers optional sync', ()
 
 test('the overview reads the actual member, tier and points, including zero', () => {
   const r = parse(read('overview'), `${IHG.overviewUrl}?session=private`).record;
-  assert.deepEqual(r.account, { memberLast4: '3456', tier: 'Silver Elite', status: null });
+  assert.deepEqual(r.account, { memberSuffix: '93456', tier: 'Silver Elite', status: null });
   assert.equal(r.points.balance, 24760);
   assert.equal(r.points.expiresAt, null);
   assert.equal(r.url, IHG.overviewUrl);
@@ -52,7 +52,7 @@ test('legacy Free Nights keeps booking and stay deadlines scoped to the same cer
 test('the wallet confirms the real empty state and keeps awards when only a shell has rendered', () => {
   const before = applyCapture({}, [], parse(read('free-nights'), IHG.freeNightsUrl, member).record);
   const empty = parse(read('wallet-empty'), IHG.walletUrl, member).record;
-  assert.equal(empty.accountKey, 'ihg:3456');
+  assert.equal(empty.accountKey, 'ihg:93456');
   assert.equal(empty.noAwards, true);
   assert.deepEqual(applyCapture(before.records, before.history, empty).saved.after.awards, []);
   const partial = read('wallet-empty').replace("If you earn Free Nights, you'll find them here.", 'Loading…');
@@ -102,5 +102,5 @@ test('IHG certificates participate in reminders and exports', () => {
   const { notifications } = dueReminders({ records, settings, today });
   assert.equal(notifications.length, 1);
   assert.match(notifications[0].message, /2026-12-02/);
-  assert.match(toCSV(records, today), /IHG One Rewards,尾号 3456,Platinum Elite,18232/);
+  assert.match(toCSV(records, today), /IHG One Rewards,尾号 93456,Platinum Elite,18232/);
 });

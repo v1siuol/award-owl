@@ -79,6 +79,26 @@ test('Chase reads the account list in its November 2026 layout ("Available Point
   assert.equal(parseChasePage({ url, textMatches: ['...0075), Available Points: 1,250 pts pending'] }).ok, false, 'pending points are not available points');
 });
 
+test('five-digit card endings stay distinct even when their last four digits match', () => {
+  const rows = ['...00330) 50 pts', '...10330) 100 pts', '...0075) 150 pts'];
+  const parsed = parseChasePage({ url: CHASE.selectorUrl, textMatches: rows });
+  const home = parseChasePage({
+    url: CHASE.overviewUrl,
+    textMatches: ['...0330) 500 Available points'],
+    sectionMatches: { 'chase-accounts': rows },
+  });
+  const cardBalances = (result) => result.records.map((r) => [r.accountKey, r.account.memberSuffix, r.points.balance]);
+  const expected = [['chase:00330', '00330', 50], ['chase:10330', '10330', 100], ['chase:0075', '0075', 150]];
+  assert.deepEqual(cardBalances(parsed), expected);
+  assert.deepEqual(cardBalances(home), expected);
+  const homeWithLongEnding = parseChasePage({
+    url: CHASE.overviewUrl,
+    textMatches: ['...00330) 50 Available points'],
+    sectionMatches: { 'chase-accounts': ['...0330) 60 pts', '...0075) 150 pts'] },
+  });
+  assert.deepEqual(cardBalances(homeWithLongEnding), [expected[0], expected[2]]);
+});
+
 test('Chase reads the card list inside its web components, which body.innerText leaves out', async (t) => {
   const row = { innerText: 'Freedom Flex (...0075)\nAvailable Points: 1,250 pts' };
   const inner = { children: [row], querySelectorAll: () => [] };

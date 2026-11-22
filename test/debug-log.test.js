@@ -11,7 +11,7 @@ test('an event keeps only the fields its schema checks', () => {
     program: 'delta', page: 'overview', ok: true, reason: 'blocked-by-dialog', loadMs: 4210.6, ready: false,
     blocked: ['awards', 'coupons'], awards: 3,
     // None of these may get in.
-    memberLast4: '1234', url: 'https://www.delta.com/myskymiles/overview?id=1', balance: 87250, html: '<main>',
+    memberSuffix: '1234', url: 'https://www.delta.com/myskymiles/overview?id=1', balance: 87250, html: '<main>',
   }, AT);
   assert.deepEqual(event, {
     at: AT, type: 'page', program: 'delta', page: 'overview', ok: true, reason: 'blocked-by-dialog', loadMs: 4211, ready: false,
@@ -53,7 +53,7 @@ test('the copied text: a header about the setup, then one line per event', () =>
     { at: AT, type: 'run.start', program: 'delta', source: 'one-click', foreground: true },
     { at: AT + 1000, type: 'page', program: 'delta', page: 'overview', blocked: ['awards', 'tier-progress'] },
     // Stored data is checked again on the way out.
-    { at: AT + 2000, type: 'page', program: 'delta', memberLast4: '1234' },
+    { at: AT + 2000, type: 'page', program: 'delta', memberSuffix: '1234' },
     { at: AT + 3000, type: 'unknown', secret: 'x' },
   ], { version: '0.2.0', chrome: '131', os: 'mac', programs: ['delta', 'evil'], autoCapture: true, autoRefreshDays: 7, notifications: false });
   const lines = text.split('\n');

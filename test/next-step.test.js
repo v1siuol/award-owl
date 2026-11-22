@@ -10,8 +10,8 @@ const hoursAgo = (h) => new Date(NOW - h * 3600_000).toISOString();
 const account = (program, overrides = {}) => ({
   program, programName: programById(program).name, accountKey: `${program}:1234`, capturedAt: hoursAgo(2), stale: false, refreshAge: 0, ...overrides,
 });
-const dashboard = ({ settings = {}, accounts = [account('hyatt')], auto = {}, granted = ['hyatt', 'marriott', 'delta'] } = {}) => ({
-  accounts, auto, grantedPrograms: granted, settings: normalizeSettings({ syncPrograms: ['hyatt'], ...settings }),
+const dashboard = ({ settings = {}, accounts = [account('hyatt')], auto = {}, granted = ['hyatt', 'marriott', 'delta'], revoked = [] } = {}) => ({
+  accounts, auto, grantedPrograms: granted, revokedPrograms: revoked, settings: normalizeSettings({ syncPrograms: ['hyatt'], ...settings }),
 });
 const step = (options, extra = {}) => nextStep({ dashboard: dashboard(options), now: NOW, ...extra });
 
@@ -66,6 +66,7 @@ test('then a missing permission for automatic refresh, a site never captured, an
   assert.equal(step({ settings: { autoCapture: false }, granted: [] }, { notifyPromptDone: true }).kind, 'auto-prompt',
     'without automatic refresh, one-click asks for the permission itself');
   assert.equal(step({ granted: [] }).kind, 'permission', 'refresh on visit (on by default) needs it for a captured site');
+  assert.notEqual(step({ granted: [], revoked: ['hyatt'] }).kind, 'permission', 'not for a permission the user took back');
   assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta'] }, granted: ['hyatt'] }).kind, 'new-program',
     'a site never captured asks for its permission when it is first captured');
 

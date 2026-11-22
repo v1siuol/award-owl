@@ -15,7 +15,7 @@ import { applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showEr
 import { placeAccountMenu } from './views/account.js';
 import { accountsView } from './views/accounts.js';
 import { expirySummaryView } from './views/expiry-summary.js';
-import { nextStepView } from './views/next-step.js';
+import { nextStepViews } from './views/next-step.js';
 import { settingsView } from './views/settings.js';
 import { statusView } from './views/status.js';
 
@@ -66,14 +66,22 @@ function headerView() {
   );
 }
 
+let showingOnboardingLogin = false;
 setRenderer(() => {
   hideTip();
   const status = statusForDisplay();
+  const result = ui.page === 'main' && status ? statusView(status) : null;
+  const hasSignInAction = status?.actions?.some(({ type }) => type === 'login' || type === 'chase-login');
+  const lead = ui.page === 'main' ? nextStepViews(result, hasSignInAction) : [];
+  const onboardingLogin = Boolean(result && lead[0] === result);
   // Settings report under the group that was used (ui.notice); the status box is the main page's.
   const page = ui.page === 'settings'
     ? [headerView(), settingsView()]
-    : [headerView(), nextStepView(), status ? statusView(status) : null, expirySummaryView(), accountsView()];
+    : [headerView(), ...lead, expirySummaryView(), accountsView()];
   app.replaceChildren(...page.filter(Boolean));
+  // The "开始抓取" button sits below the site list, so its click may have left the popup scrolled down.
+  if (onboardingLogin && !showingOnboardingLogin) window.scrollTo(0, 0);
+  showingOnboardingLogin = onboardingLogin;
   placeAccountMenu();
   if (ui.page === 'main') reportAwardsRender(app, ui.dashboard, status);
 });

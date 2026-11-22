@@ -49,7 +49,7 @@ function startView() {
     step('2', '在 Chrome 里登录这些网站', '之后你访问这些网站、并且已登录时，插件会顺手刷新数据（不点也不滚动你正在看的页面）。可在「设置 › 自动刷新」关闭。'),
     h('div', { class: 'list-row step' },
       h('span', { class: 'step-no', 'aria-hidden': 'true' }, '3'),
-      h('button', { class: 'primary', disabled: !chosen || ui.busy || ui.savingPrograms, onclick: oneClick }, '开始抓取')));
+      h('button', { class: 'primary', disabled: !chosen || ui.busy || ui.savingPrograms, onclick: () => oneClick() }, '开始抓取')));
 }
 
 // After the first capture, once: keep the data fresh on its own?
@@ -114,34 +114,36 @@ function loginWaitLine() {
     dismiss: '取消等待', cancel: 'cancelLogins' });
 }
 
-export function nextStepView() {
+export function nextStepViews(result, hasSignInAction) {
+  const withResult = (view) => [view, result];
   const status = canSyncProgram(ui.dashboard?.settings, CHASE.id) ? ui.chaseLogin?.status : null;
   if (!ui.busy && status === 'waiting' && ui.chaseLogin.expiresAt > Date.now()) {
     // On the waiting tab itself "回到 Chase" would do nothing: offer the read of this page instead.
     // Elsewhere: back to that tab, or (signed in in another tab) read the Chase page in front.
     if (ui.activeTabId != null && ui.activeTabId === ui.chaseLogin.tabId) {
-      return statusLine({ kind: 'permission', text: '等待 Chase 显示积分',
+      return withResult(statusLine({ kind: 'permission', text: '等待 Chase 显示积分',
         detail: '就是这个标签页。登录后显示出可用积分会自动读取；已经显示了就点「读取当前页」。',
-        action: { type: 'chase-current-page', label: '读取当前页' }, dismiss: '取消等待' });
+        action: { type: 'chase-current-page', label: '读取当前页' }, dismiss: '取消等待' }));
     }
-    return statusLine({ kind: 'permission', text: '等待 Chase 显示积分',
+    return withResult(statusLine({ kind: 'permission', text: '等待 Chase 显示积分',
       detail: '在官网登录。Chase 显示可用积分后会自动更新。已经在别的标签页登录了？切到那一页再点开插件，点「读取当前页」。',
-      action: { type: 'chase-login', label: '回到 Chase' }, extra: { type: 'chase-current-page', label: '读取当前页' }, dismiss: '取消等待' });
+      action: { type: 'chase-login', label: '回到 Chase' }, extra: { type: 'chase-current-page', label: '读取当前页' }, dismiss: '取消等待' }));
   }
   if (!ui.busy && status && (status === 'expired' || ui.chaseLogin.expiresAt <= Date.now())) {
-    return statusLine({ kind: 'attention', text: 'Chase 登录等待已结束',
+    return withResult(statusLine({ kind: 'attention', text: 'Chase 登录等待已结束',
       detail: '如果你已打开 Chase 账户列表或积分首页，可以直接读取这页。',
-      action: { type: 'chase-current-page', label: '从当前积分页读取', prominent: true }, dismiss: '关闭' });
+      action: { type: 'chase-current-page', label: '从当前积分页读取', prominent: true }, dismiss: '关闭' }));
   }
   const waiting = ui.busy ? null : loginWaitLine();
-  if (waiting) return waiting;
+  if (waiting) return withResult(waiting);
   // A notification check the user started stays until they answer it.
-  if (ui.notifyCheck?.scope === 'main') return notifyPromptView(null);
+  if (ui.notifyCheck?.scope === 'main') return withResult(notifyPromptView(null));
   const step = nextStep({ dashboard: ui.dashboard, busy: ui.busy, autoPromptDone: readPref('autoPromptDone') === '1',
     notifyPromptDone: readPref(NOTIFY_PROMPT_DONE) === '1' });
-  if (!step) return null;
-  if (step.kind === 'onboarding') return startView();
-  if (step.kind === 'notify-prompt') return notifyPromptView(step);
-  if (step.kind === 'auto-prompt') return autoPromptView(step);
-  return statusLine(step);
+  if (!step) return withResult(null);
+  // A first run blocked by sign-in offers the login buttons above the setup list.
+  if (step.kind === 'onboarding') return hasSignInAction ? [result, startView()] : withResult(startView());
+  if (step.kind === 'notify-prompt') return withResult(notifyPromptView(step));
+  if (step.kind === 'auto-prompt') return withResult(autoPromptView(step));
+  return withResult(statusLine(step));
 }

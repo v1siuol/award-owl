@@ -2,6 +2,7 @@
 // rewards dialog. In November 2026, the tested account showed Total Points and omitted
 // the rewards section when it had no rewards.
 
+import { numericMemberSuffix } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { addMonths, findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, stripNonContent } from './text.js';
@@ -78,8 +79,8 @@ function memberFrom(lines) {
   for (const [i, line] of lines.entries()) {
     if (!MEMBER_LABEL.test(line)) continue;
     const value = line.replace(MEMBER_LABEL, '') || lines[i + 1] || '';
-    const member = value.match(/^(?:\d{6,14}|[•*·xX\s-]{2,}\d{4})(?=\s|$)/)?.[0];
-    if (member) return { last4: member.slice(-4), index: i };
+    const suffix = numericMemberSuffix(value);
+    if (suffix) return { suffix, index: i };
   }
   return null;
 }
@@ -200,17 +201,17 @@ export function parseHiltonPage({ html, url, ready = true, capturedAt = new Date
   const lines = htmlToLines(source);
   const member = memberFrom(lines);
   const memberIndex = member?.index ?? -1;
-  const memberLast4 = member?.last4 ?? null;
+  const memberSuffix = member?.suffix ?? null;
   const memberInfo = elementWithTestId(source, MEMBER_INFO)?.contents || '';
   const points = elementWithTestId(memberInfo, POINTS_VALUE);
   const dashboardBalance = points ? balanceValue(htmlToLines(points.contents).join(' ')) : null;
   const balance = dashboardBalance ?? balanceFrom(lines, memberIndex);
   const tier = accountTier(lines, memberIndex);
   const tierProgress = progressFrom(source, today);
-  const completeOverview = ready && memberLast4 && dashboardBalance != null &&
+  const completeOverview = ready && memberSuffix && dashboardBalance != null &&
     OVERVIEW_SECTIONS.every((id) => elementWithTestId(source, id));
   const awards = currentRewards(source, completeOverview);
-  if (balance == null && !memberLast4 && !awards?.length && !(tier && awards)) {
+  if (balance == null && !memberSuffix && !awards?.length && !(tier && awards)) {
     return SIGN_IN_FORM.test(source)
       ? { ok: false, reason: 'login-needed', error: 'Hilton 要求重新登录。' }
       : { ok: false, reason: 'missing-account-data', error: '没读到 Hilton 账户数据。请确认 My Account 已加载。' };
@@ -230,8 +231,8 @@ export function parseHiltonPage({ html, url, ready = true, capturedAt = new Date
     record: {
       program: HILTON.id,
       programName: HILTON.name,
-      accountKey: `${HILTON.id}:${memberLast4 || 'default'}`,
-      account: { memberLast4, tier, status: null },
+      accountKey: `${HILTON.id}:${memberSuffix || 'default'}`,
+      account: { memberSuffix, tier, status: null },
       points: { balance, lastActivity, expiresAt: shownExpiry || inferred, expiresInferred: Boolean(inferred) },
       ...(tierProgress && { tierProgress }),
       awards: awards || [],

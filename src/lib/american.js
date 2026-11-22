@@ -1,3 +1,4 @@
+import { memberSuffixOf } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
@@ -56,7 +57,7 @@ function readAccount(html) {
   const expiry = componentText(html, 'miles-expiring');
   const expiryExempt = /\b(?:miles (?:never expire|will not expire|do not expire|don['’]t expire)|no (?:mileage )?expiration date)\b/i.test(expiry);
   return {
-    account: { memberLast4: member?.slice(-4).toUpperCase() ?? null, tier: tier ?? null, status: null },
+    account: { memberSuffix: memberSuffixOf(member), tier: tier ?? null, status: null },
     points: {
       balance: countFrom(html, 'miles-number'),
       lastActivity: null,
@@ -119,12 +120,12 @@ export function parseAmericanPage({ html, url, capturedAt = new Date().toISOStri
   const source = stripNonContent(html);
   const main = htmlElements(source, /^<main\b/i).next().value?.contents || source;
   const { account, points } = readAccount(main);
-  if (!account.memberLast4) {
+  if (!account.memberSuffix) {
     return /<input\b[^>]*\btype=["']password["']/i.test(source)
       ? { ok: false, reason: 'login-needed', error: 'American Airlines 要求重新登录。' }
       : { ok: false, reason: 'missing-account-data', error: '没读到 AAdvantage 会员号，请确认账户页已加载。' };
   }
-  if (overviewMember && account.memberLast4 !== overviewMember) {
+  if (overviewMember && account.memberSuffix !== overviewMember) {
     return { ok: false, reason: 'member-mismatch', error: 'American Airlines 页面上的会员号与本次抓取的账户不同。' };
   }
   const tierProgress = onCredits ? null : readProgress(main, today);
@@ -137,7 +138,7 @@ export function parseAmericanPage({ html, url, capturedAt = new Date().toISOStri
   return { ok: true, record: {
     program: AMERICAN.id,
     programName: AMERICAN.name,
-    accountKey: `${AMERICAN.id}:${account.memberLast4}`,
+    accountKey: `${AMERICAN.id}:${account.memberSuffix}`,
     account,
     points,
     ...(tierProgress && { tierProgress }),

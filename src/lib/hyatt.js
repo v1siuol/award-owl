@@ -13,6 +13,7 @@
 //   - an account with no awards shows "There are no awards currently available on your account."
 // Award cards themselves could not be checked (that account had none).
 
+import { memberSuffixOf } from './member-suffix.js';
 import { classifyAward, awardCategory, finalizeAwards, firstInteger } from './awards.js';
 import { addMonths, findDate, lastDateIn } from './dates.js';
 import { htmlToLines, stripNonContent } from './text.js';
@@ -192,12 +193,13 @@ function accountFrom(locators, lines) {
     null;
   const balanceLoc = first('points-balance');
   const memberLoc = first('member-number');
-  const memberId = memberLoc ? (memberLoc.text.match(/\b(?=[a-z0-9]*\d)[a-z0-9]{6,}\b/i) || [null])[0] : null;
+  const memberId = memberLoc?.text.match(/^(?:[•*·x-]{2,}|…)\s*([a-z0-9]{4,5})$/i)?.[1] ??
+    memberLoc?.text.match(/\b(?=[a-z0-9]*\d)[a-z0-9]{6,}\b/i)?.[0];
   const statusLoc = first('status');
   return {
     tier,
     balance: balanceLoc ? firstInteger(balanceLoc.lines[0]) : balanceFromText(lines),
-    memberLast4: memberId ? memberId.slice(-4).toUpperCase() : null, // never store the full number
+    memberSuffix: memberSuffixOf(memberId), // never store the full number
     status: statusLoc ? statusLoc.lines[0] : null,
   };
 }
@@ -340,7 +342,7 @@ export function parseHyattPage({ html, url = '', title = '', capturedAt = new Da
   if (onOverviewPage && !tierProgress) warnings.push('Account Overview 页面上没读到今年的房晚。');
   if (!onAwardsPage && !onActivityPage && !onOverviewPage) warnings.push('这个页面不是 My Awards、Account Activity 或 Account Overview，只更新了会籍和积分。');
   if (points.balance == null) warnings.push('没读到积分余额。');
-  if (!account.memberLast4) warnings.push('没读到会员号；如果你管理多个 Hyatt 账号，它们会被记到同一条记录里。');
+  if (!account.memberSuffix) warnings.push('没读到会员号；如果你管理多个 Hyatt 账号，它们会被记到同一条记录里。');
 
   return {
     ok: true,
@@ -348,8 +350,8 @@ export function parseHyattPage({ html, url = '', title = '', capturedAt = new Da
     record: {
       program: HYATT.id,
       programName: HYATT.name,
-      accountKey: `${HYATT.id}:${account.memberLast4 || 'default'}`,
-      account: { memberLast4: account.memberLast4, tier: account.tier, status: account.status },
+      accountKey: `${HYATT.id}:${account.memberSuffix || 'default'}`,
+      account: { memberSuffix: account.memberSuffix, tier: account.tier, status: account.status },
       points,
       awards,
       sourcePage: onAwardsPage ? 'awards' : onActivityPage ? 'activity' : onOverviewPage ? 'overview' : 'other',

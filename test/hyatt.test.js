@@ -26,8 +26,8 @@ test('awards page with data-locator markup', () => {
   assert.equal(res.ok, true);
   const r = res.record;
   assert.equal(res.diagnostics.strategy, 'locator');
-  assert.deepEqual(r.account, { memberLast4: '789A', tier: 'Discoverist', status: 'Member since May 3, 2019' });
-  assert.equal(r.accountKey, 'hyatt:789A');
+  assert.deepEqual(r.account, { memberSuffix: '6789A', tier: 'Discoverist', status: 'Member since May 3, 2019' });
+  assert.equal(r.accountKey, 'hyatt:6789A');
   assert.equal(r.points.balance, 1381);
   assert.equal(r.points.lastActivity, null, '"Member since" next to the balance is not points activity');
   assert.equal(r.points.expiresAt, null, 'awards page has no activity rows, so no inferred expiry');

@@ -1,3 +1,4 @@
+import { compatibleMemberSuffix, memberSuffixOf, preferMemberSuffix } from './member-suffix.js';
 import { htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
 import { readUnitedTravelBank, readUnitedWalletCredits, UNITED_TRAVEL_BANK_BALANCE_CLASS, UNITED_TRAVEL_BANK_TABLE_CLASS, UNITED_WALLET_CLASS } from './united-credits.js';
 import {
@@ -26,7 +27,7 @@ const milesBalance = new RegExp(`^${BALANCE}\\s*:?\\s*${MILES}(?: miles)?$|^${MI
 const balanceLabel = new RegExp(`^${BALANCE}:?$`, 'i');
 const milesAmount = new RegExp(`^${MILES}\\s*miles$`, 'i');
 const MEMBER = /^(?:mileageplus®?\s*(?:number|#)|member(?:ship)?\s*(?:number|#))\s*:?\s*(.*)$/i;
-const memberNumber = /^(?:[a-z]{2}\d{6}|\d{9,11}|[•*x]{2,}\s*\w{4})$/i;
+const memberNumber = /^(?:([a-z]{2}\d{6}|\d{9,11})|[•*x]{2,}\s*([a-z0-9]{4,5}))$/i;
 const STATUS = /^(?:mileageplus®? member|general member|premier®? (?:silver|gold|platinum|1k)|global services)$/i;
 
 const classSelector = (fragments) => fragments.map((fragment) => `[class*="${fragment}"]`).join(', ');
@@ -125,8 +126,12 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
   const member = header.map((line, i) => {
     const labelled = line.match(MEMBER);
     const number = labelled ? labelled[1] || header[i + 1] : line;
-    return memberNumber.test(number || '') ? number.slice(-4).toUpperCase() : null;
-  }).find(Boolean) || null;
+    const match = number?.match(memberNumber);
+    return memberSuffixOf(match?.[1] ?? match?.[2]);
+  }).reduce((current, suffix) => {
+    if (!current) return suffix;
+    return suffix && compatibleMemberSuffix(current, suffix) ? preferMemberSuffix(current, suffix) : current;
+  }, null);
   const badge = source.match(/<[^>]*\bclass=["'][^"']*AccountSummaryDetails-Badge-badge__badge--[^"']*["'][^>]*>/i)?.[0];
   const badgeLabel = badge?.match(/\saria-label=["']([^"']*)["']/i)?.[1]?.trim().replace(/\s+Badge$/i, '');
   const tier = [classText(source, STATUS_CLASS), badgeLabel, ...header].find((line) => STATUS.test(line)) || null;
@@ -148,7 +153,7 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
     diagnostics: { strategy: 'account-summary' },
     record: {
       ...accountCapture(url, title, capturedAt, member),
-      account: { memberLast4: member, tier, status: null },
+      account: { memberSuffix: member, tier, status: null },
       points: { balance, lastActivity: null, expiresAt: null, expiresInferred: false },
       ...(Object.keys(credits).length && { credits }),
       ...(premierProgress && { premierProgress }),
@@ -170,7 +175,7 @@ function parsePlusPointsPage(source, section, url, title, capturedAt, member) {
     diagnostics: { strategy: 'plus-points' },
     record: {
       ...accountCapture(url, title, capturedAt, member),
-      account: { memberLast4: member },
+      account: { memberSuffix: member },
       credits: { plusPoints },
       warnings: [],
     },
@@ -203,7 +208,7 @@ function parseTravelBankPage(source, url, title, capturedAt, member) {
     diagnostics: { strategy: 'travel-bank' },
     record: {
       ...accountCapture(url, title, capturedAt, member),
-      account: { memberLast4: member },
+      account: { memberSuffix: member },
       points: { balance: null },
       credits: { travelBank },
       warnings: travelBank.entries ? [] : ['没读到 TravelBank 到期明细。'],

@@ -171,11 +171,7 @@ export function settingsView() {
   return h('div', { class: 'settings' },
     group({
       title: '网站',
-      // Which sites have the permission is in the hover text.
-      note: [noticeView('sites'), authorized.length
-        ? h('p', { class: 'group-note' }, h('button', { class: 'link', 'data-tip': `已授予：${siteNames(authorized)}`,
-          onclick: () => revokePermissions(ALL_ORIGINS, siteNames(authorized), 'sites') }, '收回网站读取权限'))
-        : null],
+      note: noticeView('sites'),
     }, programSwitches({ scope: 'sites' })),
     group({
       title: '自动刷新',
@@ -200,6 +196,9 @@ export function settingsView() {
     group({ title: '数据', note: [noticeView('data'), '全部数据（包括调试日志）只存在这个浏览器里。'] },
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('csv', 'data') }, `导出 CSV${masked}`),
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('json', 'data') }, `导出 JSON${masked}`),
+      // Rarely wanted, so it sits with the data, asks first, and names the sites on hover.
+      authorized.length ? h('button', { type: 'button', class: 'list-row row-button', 'data-tip': `已授予：${siteNames(authorized)}`,
+        onclick: () => revokePermissions(ALL_ORIGINS, `${authorized.length} 个网站`, 'data') }, '收回网站读取权限') : null,
       h('button', { type: 'button', class: 'list-row row-button destructive', onclick: () => clearAll('data') }, '清空所有数据')),
   );
 }

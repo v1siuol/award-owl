@@ -13,6 +13,7 @@
 //     "Free Night Award valued up to 50K pts: Boundless Anniversary" / "Expires: Jul 12, 2027".
 // Unlike Hyatt, Marriott shows the points expiry, so nothing is inferred.
 
+import { memberSuffixOf } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate } from './dates.js';
 import { tierNights } from './tiers.js';
@@ -128,7 +129,7 @@ export function parseMarriottPage({ html, url = '', title = '', capturedAt = new
     .find(Boolean);
   const tier = ribbon.slice(0, 10).map(tierIn).find(Boolean) || (ownSection ? tierIn(ownSection[1]) : null);
   const memberLines = linesAfter(source, CLASS('member-id-copy'), 600) || [];
-  const memberId = (memberLines.join(' ').match(/\b\d{6,}\b/) || [null])[0];
+  const memberSuffix = memberSuffixOf(memberLines.join(' ').match(/\b\d{6,}\b/)?.[0]);
 
   // Nights this year. The header number ("38" / "Nights This Year") counts up from 0 over a few
   // seconds, and barely moves in a background tab, so it is never read. The Nights Detail panel
@@ -167,7 +168,7 @@ export function parseMarriottPage({ html, url = '', title = '', capturedAt = new
   // Only the first header line, digits masked: the second one is the full member number.
   if (!tier) warnings.push(`没读到会籍（页头${ribbon.length ? `第一行是「${ribbon[0].replace(/\d/g, '#').slice(0, 40)}」` : '没找到'}）。`);
   if (onOverview && !tierProgress) warnings.push('没读到今年的房晚（页面上没有「Stay N more nights」这句）。');
-  if (!memberId) warnings.push('没读到会员号；如果你管理多个 Marriott 账号，它们会被记到同一条记录里。');
+  if (!memberSuffix) warnings.push('没读到会员号；如果你管理多个 Marriott 账号，它们会被记到同一条记录里。');
 
   return {
     ok: true,
@@ -175,8 +176,8 @@ export function parseMarriottPage({ html, url = '', title = '', capturedAt = new
     record: {
       program: MARRIOTT.id,
       programName: MARRIOTT.name,
-      accountKey: `${MARRIOTT.id}:${memberId ? memberId.slice(-4) : 'default'}`,
-      account: { memberLast4: memberId ? memberId.slice(-4) : null, tier, status: null },
+      accountKey: `${MARRIOTT.id}:${memberSuffix || 'default'}`,
+      account: { memberSuffix, tier, status: null },
       points: { balance, lastActivity, expiresAt, expiresInferred: false },
       awards,
       sourcePage: rawAwards ? 'awards' : 'other',

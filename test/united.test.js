@@ -19,7 +19,7 @@ const travelBank = readFileSync(new URL('./fixtures/united-travel-bank.html', im
 const benefitHtml = readFileSync(new URL('./fixtures/united-benefits.html', import.meta.url), 'utf8');
 const withBenefits = (source = html) => source.replace('</main>', `${benefitHtml}</main>`);
 const parse = (source = html) => parseUnitedPage({ html: source, url: UNITED.overviewUrl, capturedAt: '2026-11-20T14:00:00Z' });
-const parseBank = (source = travelBank, overviewMember = '3456') =>
+const parseBank = (source = travelBank, overviewMember = '23456') =>
   parseUnitedPage({ html: source, url: UNITED.travelBankUrl, capturedAt: '2026-11-20T14:01:00Z', overviewMember });
 
 const walletCards = `
@@ -58,7 +58,7 @@ test('PlusPoints details link is needed only for an eligible or incomplete overv
   assert.equal(needsPlusPointsPage(parse(withBenefits()).record), false);
   const details = parseUnitedPage({
     html: '<main><h3>PlusPoints</h3><p>Available for exchange 40</p><p>Available 80</p><p>80 PlusPoints expiring January 31, 2027</p></main>',
-    url: UNITED.plusPointsUrl, overviewMember: '3456',
+    url: UNITED.plusPointsUrl, overviewMember: '23456',
   });
   assert.equal(details.record.credits.plusPoints.balance, 80);
   assert.equal(details.record.credits.plusPoints.entries[0].expiresAt, '2027-01-31');
@@ -67,12 +67,15 @@ test('PlusPoints details link is needed only for an eligible or incomplete overv
 test('the United account parser stores redeemable miles and masks the account number', () => {
   const result = parse();
   assert.equal(result.ok, true);
-  assert.equal(result.record.accountKey, 'united:3456');
-  assert.deepEqual(result.record.account, { memberLast4: '3456', tier: 'Premier Gold', status: null });
+  assert.equal(result.record.accountKey, 'united:23456');
+  assert.deepEqual(result.record.account, { memberSuffix: '23456', tier: 'Premier Gold', status: null });
   assert.equal(result.record.points.balance, 42750);
   assert.equal(result.record.points.expiresAt, null);
   assert.equal(parse(html.replace('42,750', '0')).record.points.balance, 0);
   assert.equal(parse('<main><p>MileagePlus Number: AB123456</p><p>Premier Gold</p><p>42,750 miles</p></main>').record.points.balance, 42750);
+  const masked = html.replace('AB123456', 'XXXX3456');
+  assert.equal(parse(masked).record.account.memberSuffix, '3456');
+  assert.equal(parse(masked.replace('<h3>Cardmember</h3>', '<p>MileagePlus Number: AB123456</p>')).record.account.memberSuffix, '23456');
   assert.ok(!JSON.stringify(result).includes('AB123456'));
 });
 
@@ -101,7 +104,7 @@ test('United reminders and refreshes use the mileage capture date', () => {
 test('TravelBank stores the total and each expiry amount, excluding transaction history', () => {
   const result = parseBank();
   assert.equal(result.ok, true);
-  assert.equal(result.record.accountKey, 'united:3456');
+  assert.equal(result.record.accountKey, 'united:23456');
   assert.equal(result.record.points.balance, null);
   const { balance, entries } = result.record.credits.travelBank;
   assert.deepEqual(balance, { amount: 1022.45, currency: 'USD' });
@@ -165,7 +168,7 @@ test('next Premier tier gap', () => {
 
 test('a single TravelBank row equal to the balance is one change line', () => {
   const credit = (amount, expiresAt) => ({ balance: { amount, currency: 'USD' }, entries: [{ id: `travel-bank|USD|${expiresAt}|1`, type: 'travel-bank', label: 'TravelBank', amount, currency: 'USD', expiresAt }] });
-  const base = { program: 'united', programName: 'United MileagePlus', accountKey: 'united:3456', account: {}, awards: [] };
+  const base = { program: 'united', programName: 'United MileagePlus', accountKey: 'united:23456', account: {}, awards: [] };
   assert.deepEqual(captureChanges({ before: null, after: { ...base, credits: { travelBank: credit(22.45, '2027-03-11') } } }, '2026-11-21'),
     ['新增 TravelBank $22.45（2027-03-11 到期）']);
   assert.equal(entriesCoverBalance(credit(22.45, '2027-03-11')), true);

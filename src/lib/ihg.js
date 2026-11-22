@@ -1,5 +1,6 @@
 // IHG One Rewards account management. The signed-in pages share the member header.
 // Free Nights also has a legacy layout with indexed certificate fields.
+import { compatibleMemberSuffix, numericMemberSuffix, preferMemberSuffix } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { addMonths, findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
@@ -68,7 +69,6 @@ export function ihgReadOptions(url) {
 
 export const isIhgElite = (tier) => /^(?:silver|gold|platinum|diamond) elite$/i.test(tier || '');
 
-const memberEnding = (value) => (value || '').match(/^(?:\d{6,14}|[•*·xX\s-]{2,}\d{4})(?=\s|$)/)?.[0].slice(-4) ?? null;
 const namedTier = (value) => /^club$/i.test(value) ? 'Club Member' : value.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 const wholeNumber = (value) => new RegExp(`^${NUMBER}$`).test(value || '') ? Number(value.replace(/[, ]/g, '')) : null;
 const textOf = (html) => htmlToLines(html).join(' ');
@@ -76,13 +76,13 @@ const textOf = (html) => htmlToLines(html).join(' ');
 function memberHeader(source) {
   const header = htmlElements(source, /\saria-label=["']page header["']/i).next().value?.contents;
   const lines = htmlToLines(header || source);
-  let memberLast4 = null;
+  let memberSuffix = null;
   let tier = null;
   let balance = null;
   for (const [i, line] of lines.entries()) {
-    if (!memberLast4 && MEMBER.test(line)) {
-      memberLast4 = memberEnding(line.replace(MEMBER, '') || lines[i + 1]);
-      if (memberLast4) {
+    if (!memberSuffix && MEMBER.test(line)) {
+      memberSuffix = numericMemberSuffix(line.replace(MEMBER, '') || lines[i + 1]);
+      if (memberSuffix) {
         const badge = lines.slice(Math.max(i - 3, 0), i).findLast((text) => TIER_TEXT.test(text))?.match(TIER_TEXT);
         if (badge) tier = namedTier(badge[1]);
       }
@@ -91,15 +91,15 @@ function memberHeader(source) {
     if (balance == null && points) balance = wholeNumber(points[1] || lines[i + 1]);
   }
   // The older Free Nights page combines the tier and number in a single badge.
-  if (!memberLast4) {
+  if (!memberSuffix) {
     const legacy = new RegExp(`^${TIER}(?: member)?\\s+(\\d{6,14})$`, 'i');
     const badge = textOf(htmlWithinClass(source, 't1-t5-body')).match(legacy) || lines.map((line) => line.match(legacy)).find(Boolean);
     if (badge) {
       tier = namedTier(badge[1]);
-      memberLast4 = memberEnding(badge[2]);
+      memberSuffix = numericMemberSuffix(badge[2]);
     }
   }
-  return { memberLast4, tier, balance: balance ?? wholeNumber(textOf(htmlWithinClass(source, 'user-points')).replace(/\s+points$/i, '')) };
+  return { memberSuffix, tier, balance: balance ?? wholeNumber(textOf(htmlWithinClass(source, 'user-points')).replace(/\s+points$/i, '')) };
 }
 
 function shownDate(lines, label) {
@@ -190,16 +190,17 @@ export function parseIhgPage({ html, url, today = todayISO(), capturedAt = new D
   // The modern wallet does not repeat the member number. The background visits it in the
   // same tab right after My Account and supplies the member from that signed-in page.
   const signedIn = [...htmlElements(source, /^<(?:a|button)\b/i)].some((element) => /^sign out$/i.test(textOf(element.contents)));
-  const memberLast4 = header.memberLast4 || (page !== 'home' && signedIn ? overviewMember : null);
-  const tier = header.tier || (memberLast4 && memberLast4 === overviewMember ? overviewTier ?? null : null);
-  if (!memberLast4) {
+  const observedMember = header.memberSuffix || (page !== 'home' && signedIn ? overviewMember : null);
+  if (!observedMember) {
     return /<input\b[^>]*\btype=["']password["']/i.test(source)
       ? { ok: false, reason: 'login-needed', error: 'IHG 要求重新登录。' }
       : { ok: false, reason: 'missing-account-data', error: '没读到 IHG 会员号，请确认账户页已加载。' };
   }
-  if (overviewMember && memberLast4 !== overviewMember) {
+  if (overviewMember && !compatibleMemberSuffix(overviewMember, observedMember)) {
     return { ok: false, reason: 'member-mismatch', error: 'IHG 页面上的会员号与总览不同，已跳过。' };
   }
+  const memberSuffix = preferMemberSuffix(observedMember, overviewMember);
+  const tier = header.tier || (overviewMember ? overviewTier ?? null : null);
 
   const onAwards = isIhgAwardsPage(url);
   const awards = onAwards ? freeNightRewards(source) : null;
@@ -219,8 +220,8 @@ export function parseIhgPage({ html, url, today = todayISO(), capturedAt = new D
   return { ok: true, record: {
     program: IHG.id,
     programName: IHG.name,
-    accountKey: `${IHG.id}:${memberLast4}`,
-    account: { memberLast4, tier, status: null },
+    accountKey: `${IHG.id}:${memberSuffix}`,
+    account: { memberSuffix, tier, status: null },
     points: { balance: header.balance, expiresAt: shownExpiry || inferredExpiry, expiresInferred: Boolean(inferredExpiry), lastActivity },
     ...(tierProgress && { tierProgress }),
     awards: finalizeAwards(awards || []),

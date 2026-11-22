@@ -29,7 +29,7 @@ test('Delta is available for optional sync on its two account pages', () => {
 
 test('the certificates page syncs miles and scoped active rewards without storing identifiers', () => {
   const { record } = parse(read('certificates'), `${DELTA.certificatesUrl}?session=private`);
-  assert.deepEqual(record.account, { memberLast4: '5678', tier: 'SkyMiles Member', status: null });
+  assert.deepEqual(record.account, { memberSuffix: '45678', tier: 'SkyMiles Member', status: null });
   assert.equal(record.points.balance, 28640);
   assert.equal(record.points.expiresAt, null);
   assert.equal(record.url, DELTA.certificatesUrl);
@@ -58,7 +58,7 @@ test('only a complete wallet replaces the saved awards', () => {
 test('only posted MQDs count towards the Medallion bar and its year-end deadline', () => {
   const html = read('overview');
   const initial = applyCapture({}, [], parse(read('certificates')).record);
-  const record = parse(html, DELTA.overviewUrl, { overviewMember: '5678' }).record;
+  const record = parse(html, DELTA.overviewUrl, { overviewMember: '45678' }).record;
   const { saved } = applyCapture(initial.records, initial.history, record);
   assert.deepEqual(record.tierProgress, { year: 2026, mqd: 4299.5 });
   assert.equal(saved.after.awards.length, 2);
@@ -79,6 +79,17 @@ test('Delta rejects a login page and a different member during the same refresh'
   assert.equal(parse(read('overview'), DELTA.overviewUrl, { overviewMember: '9999' }).reason, 'member-mismatch');
 });
 
+test('Delta preserves visible digits and associates a four-digit detail page with its five-digit overview', () => {
+  const html = read('certificates');
+  const withEnding = (ending) => html.replace('7312345678', `XXXX${ending}`);
+  assert.equal(parse(withEnding('5678')).record.account.memberSuffix, '5678');
+  assert.equal(parse(html.replace('7312345678', '5678')).record.account.memberSuffix, '5678');
+  assert.equal(parse(withEnding('05678')).record.account.memberSuffix, '05678');
+  assert.equal(parse(withEnding('5678'), DELTA.certificatesUrl, { overviewMember: '05678' }).record.accountKey, 'delta:05678');
+  assert.equal(parse(withEnding('05678'), DELTA.certificatesUrl, { overviewMember: '5678' }).record.accountKey, 'delta:05678');
+  assert.equal(parse(withEnding('15678'), DELTA.certificatesUrl, { overviewMember: '05678' }).reason, 'member-mismatch');
+});
+
 test('Delta travel rewards participate in reminders and exports', () => {
   const initial = applyCapture({}, [], parse(read('certificates')).record);
   const { records } = applyCapture(initial.records, initial.history, parse(read('overview'), DELTA.overviewUrl).record);
@@ -86,10 +97,10 @@ test('Delta travel rewards participate in reminders and exports', () => {
   assert.ok(notifications.some(({ message }) => /CA\$175\.50.*2027-01-25/.test(message)));
   assert.ok(notifications.some(({ message }) => /Companion Certificate 完成旅行截止 2026-12-08/.test(message)));
   const csv = toCSV(records, today);
-  assert.match(csv, /Delta Air Lines,尾号 5678,SkyMiles Member,28640/);
+  assert.match(csv, /Delta Air Lines,尾号 45678,SkyMiles Member,28640/);
   assert.match(csv, /4299\.5 MQD/);
   assert.match(csv, /Delta eCredit CA\$175\.50/);
-  assert.doesNotMatch(toCSV(maskRecords(records), today), /175\.50|5678|28640/);
+  assert.doesNotMatch(toCSV(maskRecords(records), today), /175\.50|45678|28640/);
 });
 
 test('with no status in the banner (November 2026), the tier comes from the header account panel', () => {
@@ -105,6 +116,6 @@ test('with no status in the banner (November 2026), the tier comes from the head
   assert.doesNotMatch(overview, /CURRENT STATUS/, 'the banner has no status line');
   assert.equal(parse(overview, DELTA.overviewUrl).record.account.tier, null, 'nothing else on the page says it');
   const { record } = parse(header + overview, DELTA.overviewUrl);
-  assert.deepEqual(record.account, { memberLast4: '5678', tier: 'SkyMiles Member', status: null });
+  assert.deepEqual(record.account, { memberSuffix: '45678', tier: 'SkyMiles Member', status: null });
   assert.equal(record.points.balance, 28640, 'member number and miles still come from the banner');
 });

@@ -10,7 +10,8 @@ const expiryText = (points) =>
   points?.expiryExempt ? '不过期' : points?.expiresAt ? `${points.expiresAt}${points.expiresInferred ? '（推算）' : ''}` : null;
 
 // Keep the original baseline when a program updates the same account across multiple pages.
-export function trackCapture(updates, { before, after }) {
+export function trackCapture(updates, { before, after, replacedKey }) {
+  if (replacedKey) updates.delete(replacedKey);
   const priorKey = before?.accountKey || after.accountKey;
   const prior = updates.get(priorKey);
   if (priorKey !== after.accountKey) updates.delete(priorKey);

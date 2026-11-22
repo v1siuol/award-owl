@@ -4,6 +4,7 @@
 import { todayISO } from '../lib/dates.js';
 import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { LOGIN_WAIT_ALARM, LOGIN_WAIT_KEY } from '../lib/login-wait.js';
+import { normalizeMemberAccount } from '../lib/member-suffix.js';
 import { PROGRAMS } from '../lib/programs.js';
 import { buildDashboard, normalizeSettings } from '../lib/store.js';
 import { checkCaptureDeadline } from './tabs.js';
@@ -17,8 +18,10 @@ export function exclusive(task) {
 
 export async function loadState() {
   const s = await chrome.storage.local.get(['records', 'history', 'settings', 'notified', 'autoRefresh']);
+  const records = s.records || {};
+  for (const record of Object.values(records)) record.account = normalizeMemberAccount(record.account);
   return {
-    records: s.records || {},
+    records,
     history: s.history || [],
     settings: normalizeSettings(s.settings),
     notified: s.notified || {},
@@ -56,15 +59,29 @@ export const clearStorage = () => exclusive(() => chrome.storage.local.clear());
 
 export const hasHostPermission = (origins) => chrome.permissions.contains({ origins });
 
+// Sites whose permission the user took back (in settings or in Chrome's own menu): the popup
+// does not ask for them again on its own, only when the user says to (重新授权). Granting the
+// permission again, in any way, takes a site off the list.
+const REVOKED_KEY = 'revokedPrograms';
+export async function noteRevoked(programIds, revoked) {
+  if (!programIds.length) return;
+  const { [REVOKED_KEY]: list = [] } = await chrome.storage.local.get(REVOKED_KEY);
+  const next = revoked ? [...new Set([...list, ...programIds])] : list.filter((id) => !programIds.includes(id));
+  await chrome.storage.local.set({ [REVOKED_KEY]: next });
+}
+
 export async function dashboardData() {
-  const [s, granted] = await Promise.all([
+  const [s, granted, { [REVOKED_KEY]: revoked = [] }] = await Promise.all([
     loadState(),
     Promise.all(PROGRAMS.map(async (program) => (await hasHostPermission(program.origins)) ? program.id : null)),
+    chrome.storage.local.get(REVOKED_KEY),
   ]);
+  const grantedPrograms = granted.filter(Boolean);
   return {
     ...buildDashboard(s.records, s.settings, todayISO()),
     auto: s.auto,
-    grantedPrograms: granted.filter(Boolean),
+    grantedPrograms,
+    revokedPrograms: revoked.filter((id) => !grantedPrograms.includes(id)),
   };
 }
 
