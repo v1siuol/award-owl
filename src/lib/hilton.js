@@ -168,20 +168,21 @@ function lastEligibleActivity(source, lines, today) {
 }
 
 function currentRewards(source, completeOverview) {
+  // Used reward cards can remain on the overview after the current rewards section disappears.
+  for (const used of htmlElements(source, /\s(?:data-testid=["']rewards-used["']|id=["']tab-panel-usedRewards["'])/i)) {
+    source = source.replace(used.html, '');
+  }
   const available = elementWithTestId(source, 'rewards-available');
   const dialog = [...htmlElements(source, /^(?:<dialog\b|.*\srole=["']dialog["'])/i)].find((element) =>
     htmlToLines(element.contents).some((line) => REWARDS_TITLE.test(line)));
   if (!dialog && !available) {
-    const rewardsMarkup = /\s(?:data-testid=["'](?:rewards-used["']|award-card-)|id=["']tab-panel-(?:current|used)Rewards["'])/i;
-    return completeOverview && !rewardsMarkup.test(source) ? [] : null;
+    const currentMarkup = /\s(?:data-testid=["']award-card-|id=["']tab-panel-currentRewards["'])/i;
+    return completeOverview && !currentMarkup.test(source) ? [] : null;
   }
   if (!dialog && (htmlToLines(available.contents).some((line) => SEE_ALL.test(line)) ||
       /\saria-label=["']see all\b/i.test(available.html))) return null;
 
-  let list = (dialog || available).contents;
-  for (const used of htmlElements(list, /\s(?:data-testid=["']rewards-used["']|id=["']tab-panel-usedRewards["'])/i)) {
-    list = list.replace(used.html, '');
-  }
+  const list = (dialog || available).contents;
   const awards = [];
   const cards = [...htmlElements(list, /\sdata-testid=["']award-card-[^"']+["']/i)];
   for (const card of cards) {

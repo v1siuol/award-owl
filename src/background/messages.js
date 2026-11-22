@@ -89,6 +89,11 @@ const handlers = {
     const events = await readLog();
     return { ok: true, count: events.length, text: formatLog(events, await debugEnv()) };
   },
+  async popupDiagnostic({ event, fields }) {
+    if (event !== 'awards.view' && event !== 'awards.status') return { ok: false };
+    logEvent(event, { ...fields, program: 'hilton' });
+    return { ok: true };
+  },
   async clearDebugLog() {
     await clearLog();
     return { ok: true };

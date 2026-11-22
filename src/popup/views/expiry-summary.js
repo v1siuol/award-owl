@@ -29,6 +29,7 @@ function itemRow({ item, count, accountKey, programName, memberLast4, program },
   return h('li', null,
     h('button', {
       type: 'button', class: `list-row expiry-summary-item ${item.urgency}`,
+      'data-award-program': item.type !== 'points' ? program : null,
       'aria-label': `${name}${value ? ` ${value}` : ''}${count > 1 ? `，${count} 项` : ''}，${programName}，${date}，${badgeText(item)}。查看账户`,
       'data-tip': `${programName}，${date}`,
       onclick: () => revealAccount(accountKey, item.id),
@@ -49,7 +50,8 @@ function nextNote(next) {
   if (!next) return null;
   const { name } = itemName(next.item);
   const left = spanText(ui.dashboard?.today, next.item.expiresAt);
-  return h('p', { class: 'group-note', 'data-tip': `${next.programName}，${next.item.deadlineLabel || '到期'} ${next.item.expiresAt}` },
+  return h('p', { class: 'group-note', 'data-award-program': next.item.type !== 'points' ? next.program : null,
+    'data-tip': `${next.programName}，${next.item.deadlineLabel || '到期'} ${next.item.expiresAt}` },
     `下一项：${name}${left ? `，${left}后${next.item.deadlineLabel || '到期'}` : ''}`);
 }
 

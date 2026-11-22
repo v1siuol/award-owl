@@ -1,7 +1,7 @@
 // What a capture and a refresh run mean: the decisions the service worker acts on.
 // Pure: no chrome.* here, so every branch can be tested with plain objects.
 
-import { captureChanges } from './capture-changes.js';
+import { captureChangeDetails } from './capture-changes.js';
 import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
 import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from './dialog-block.js';
 
@@ -124,11 +124,17 @@ export function runResult(steps, timedOut) {
 
 // Change lines for every account a run updated; with several accounts each line names its member.
 export function runChanges(updates, today, settings) {
-  return [...updates.values()].flatMap((saved) => {
-    const lines = captureChanges(saved, today, settings);
+  let added = 0;
+  let removed = 0;
+  const changes = [...updates.values()].flatMap((saved) => {
+    const diff = captureChangeDetails(saved, today, settings);
+    added += diff.added;
+    removed += diff.removed;
+    const lines = diff.changes;
     const member = saved.after.account?.memberLast4;
     return updates.size > 1 && member ? lines.map((line) => `··${member} ${line}`) : lines;
   });
+  return { changes, added, removed };
 }
 
 // One line per program for the popup and the notification. A signed-out site is skipped,

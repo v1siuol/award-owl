@@ -75,7 +75,7 @@ function debugLogView() {
     report('ok', '已清空调试日志。', 'debug');
     render();
   };
-  return group({ title: '诊断信息', note: [noticeView('debug'), '只记录抓取步骤、耗时和出错位置，不含会员号、余额、券和网址。只存在这个浏览器里，最多保留 7 天。'] },
+  return group({ title: '诊断信息', note: [noticeView('debug'), '记录抓取步骤和 Hilton 券的处理、展示数量。日志只存在这个浏览器里，最多保留 7 天。'] },
     h('div', { class: 'list-row' },
       h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.debugLog != null), onclick: toggle },
         ui.debugLog == null ? '查看调试日志' : '收起'),

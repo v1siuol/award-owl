@@ -122,7 +122,7 @@ async function programResult(program, onPage) {
     for (const saved of result.saves || []) trackCapture(updates, saved);
     steps.push(step(page, result));
   }
-  const changes = runChanges(updates, todayISO(), state.settings);
+  const { changes } = runChanges(updates, todayISO(), state.settings);
   const text = `${program.name}：${changes.join(' · ') || '本次无变化'}`;
   return { ...base, ok: true, result: 'ok', steps, text, changes };
 }

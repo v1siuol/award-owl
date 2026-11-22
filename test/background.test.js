@@ -10,11 +10,13 @@ import { ALASKA } from '../src/lib/alaska.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
 import { CHASE, CHASE_LOGIN_KEY } from '../src/lib/chase.js';
+import { addMonths, todayISO } from '../src/lib/dates.js';
 import { DELTA } from '../src/lib/delta.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
+import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS } from '../src/lib/programs.js';
 import { htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
@@ -373,6 +375,43 @@ test('the debug log describes the runs without anything personal', async () => {
   const leaks = [...values].filter((value) => !stamps.has(value) && text.includes(value));
   assert.deepEqual(leaks, []);
   assert.doesNotMatch(text, /https?:|www\./);
+});
+
+test('Hilton diagnostics distinguish keeping old awards from clearing them', async () => {
+  await send({ type: 'setSyncProgram', programId: 'hilton', enabled: true });
+  const original = PAGES[HILTON.overviewUrl];
+  const future = addMonths(todayISO(), 2);
+  const active = original.replaceAll('Dec 3, 2026', future).replace('Jul 18, 2027', future);
+  try {
+    PAGES[HILTON.overviewUrl] = active;
+    await send({ type: 'oneClick' });
+    PAGES[HILTON.overviewUrl] = active.slice(0, active.indexOf('<div role="dialog">'));
+    const incomplete = await send({ type: 'oneClick' });
+    const pending = oneClickStatus(incomplete);
+    assert.deepEqual(pending.hilton, { result: 'ok', layout: 'inline', changes: 0, extra: 1 });
+    assert.equal(incomplete.dashboard.accounts.find((r) => r.program === 'hilton').awards.length, 3);
+
+    const used = `<section data-testid="rewards-used"><div data-testid="award-card-used">Free Night Reward</div></section>`;
+    PAGES[HILTON.overviewUrl] = fixture('hilton-overview-no-rewards').replace('</main>', `${used}</main>`);
+    const cleared = await send({ type: 'oneClick' });
+    const status = oneClickStatus(cleared);
+    assert.equal(cleared.dashboard.accounts.find((r) => r.program === 'hilton').awards.length, 0);
+    assert.equal(status.hilton.layout, 'list');
+    assert.equal(status.details.find((detail) => detail.text === HILTON.name).items.filter((line) => line.startsWith('移除')).length, 3);
+
+    await send({ type: 'popupDiagnostic', event: 'awards.view', fields: { cards: 1, stored: 0, shown: 0 } });
+    await send({ type: 'popupDiagnostic', event: 'awards.status', fields: { ...status.hilton, accountKey: 'hilton:4321', expiresAt: future } });
+    assert.equal((await send({ type: 'popupDiagnostic', event: 'run.end', fields: {} })).ok, false);
+    const { text } = await send({ type: 'debugLog' });
+    assert.match(text, / awards\.apply program=hilton source=one-click action=keep reason=incomplete incoming=0 before=3 after=3\n/);
+    assert.match(text, / awards\.apply program=hilton source=one-click action=replace reason=confirmed-empty incoming=0 before=3 after=0\n/);
+    assert.match(text, / awards\.diff program=hilton source=one-click added=0 removed=3 changes=\d+\n/);
+    assert.match(text, / awards\.view program=hilton cards=1 stored=0 shown=0\n/);
+    assert.match(text, / awards\.status program=hilton result=ok layout=list changes=\d+ extra=0$/);
+    assert.doesNotMatch(text, new RegExp(`hilton:4321|${future}|Hilton Free Night Reward`));
+  } finally {
+    PAGES[HILTON.overviewUrl] = original;
+  }
 });
 
 test('clearing everything empties storage, the debug log included', async () => {

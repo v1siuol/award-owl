@@ -23,6 +23,7 @@ const ms = (v) => (Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined);
 const count = (v) => (Number.isInteger(v) && v >= 0 ? Math.min(v, 1_000_000) : undefined);
 const bool = (v) => (typeof v === 'boolean' ? v : undefined);
 const fields = (v) => (Array.isArray(v) ? v.filter((field) => FIELDS.includes(field)) : undefined);
+const oneOf = (...values) => (v) => (values.includes(v) ? v : undefined);
 
 // An exception's message, without what could identify the user: URLs keep only their origin,
 // e-mail addresses go, runs of three or more digits become "#".
@@ -55,6 +56,17 @@ const EVENTS = {
   // Where a run stood when its time ran out (see capture-policy.js timeoutDetail).
   timeout: { program, page, phase: code, phaseMs: ms, tab: code, stage: code, dataSeen: bool, signedOut: bool },
   'run.end': { program, result: code, ms, changes: count },
+  'awards.apply': {
+    program, source: code, action: oneOf('replace', 'keep'),
+    reason: oneOf('current-list', 'confirmed-empty', 'incomplete', 'blocked-by-dialog'),
+    incoming: count, before: count, after: count,
+  },
+  'awards.diff': { program, source: code, added: count, removed: count, changes: count },
+  'awards.view': { program, cards: count, stored: count, shown: count, expired: count, unread: count, upcomingRows: count, next: bool },
+  'awards.status': {
+    program, result: oneOf('ok', 'partial', 'failed', 'timeout', 'blocked-by-dialog', 'login-needed', 'not-selected'),
+    layout: oneOf('inline', 'list'), changes: count, extra: count,
+  },
   // An account page read in place when the user opened it.
   visit: { program, ok: bool, reason: code },
   error: { where: code, program, request: code, message: sanitizeMessage },

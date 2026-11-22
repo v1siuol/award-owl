@@ -79,6 +79,17 @@ async function capture(tabId, source, deadline,
     }
     checkCaptureDeadline(deadline);
     await chrome.storage.local.set({ records, history });
+    if (program.id === 'hilton') {
+      const { record, blocked } = outcome;
+      const [saved] = saves;
+      const replaced = record.sourcePage === 'awards';
+      const replaceReason = record.noAwards ? 'confirmed-empty' : 'current-list';
+      const keepReason = blocked.includes('awards') ? 'blocked-by-dialog' : 'incomplete';
+      logEvent('awards.apply', {
+        program: program.id, source, action: replaced ? 'replace' : 'keep', reason: replaced ? replaceReason : keepReason,
+        incoming: parsed.record.awards.length, before: saved.before?.awards?.length ?? 0, after: saved.after.awards.length,
+      });
+    }
     await runChecksUnlocked();
     return { ...outcome, saves, dashboard: await dashboardData() };
   });
@@ -90,7 +101,7 @@ export async function captureCurrentPage(tabId, source, options) {
     if (!saves) return result;
     const updates = new Map();
     for (const saved of saves) trackCapture(updates, saved);
-    return { ...result, changes: runChanges(updates, todayISO(), result.dashboard.settings) };
+    return { ...result, changes: runChanges(updates, todayISO(), result.dashboard.settings).changes };
   } catch (err) {
     if (!(err instanceof CaptureTimeout)) throw err;
     return { ok: false, reason: 'timeout', error: err.message };
@@ -310,7 +321,10 @@ async function readAccountPagesOnce(program, source, onPage) {
     if (timedOut) notifyCaptureTimeout(program, timeout);
     if (blocker && previous?.lastBlockedPage !== blocker.page) notifyDialogBlock(program, blocker);
   }
-  const changes = runChanges(updates, todayISO(), settings);
+  const { changes, added, removed } = runChanges(updates, todayISO(), settings);
+  if (program.id === 'hilton' && updates.size) {
+    logEvent('awards.diff', { program: program.id, source, added, removed, changes: changes.length });
+  }
   end(result, changes);
   return { result, steps, changes, previousResult: previous?.lastResult ?? null };
 }

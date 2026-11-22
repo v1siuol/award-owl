@@ -80,6 +80,32 @@ test('the live dashboard layout shows Total Points and omits the rewards section
   assert.equal(withPoints.noAwards, true);
 });
 
+test('a new current list replaces used rewards, and a complete overview with only used rewards clears the list', () => {
+  const first = applyCapture({}, [], read().record);
+  const used = '<div data-testid="award-card-used"><h4>Free Night Reward</h4><p>Valid until Dec 3, 2026</p></div>';
+  const current = '<div data-testid="award-card-new"><h4>Free Night Reward</h4><p>Expires: Sep 8, 2027</p></div>';
+  const refreshed = read(inline + `<div role="dialog"><h2>Current rewards</h2>
+    <div id="tab-panel-currentRewards">${current}</div>
+    <div id="tab-panel-usedRewards" hidden>${used}</div></div>`, '2026-11-22T18:00:00.000Z').record;
+  const second = applyCapture(first.records, first.history, refreshed);
+  assert.deepEqual(second.saved.after.awards.map(({ expiresAt }) => expiresAt), ['2027-09-08']);
+
+  const usedToday = used.replace('Dec 3, 2026', 'Sep 8, 2027');
+  for (const attribute of ['data-testid="rewards-used"', 'id="tab-panel-usedRewards"']) {
+    const history = `<section ${attribute}><h2>Used rewards</h2>${usedToday}</section>`;
+    const overview = noRewardsHtml.replace('</main>', `${history}</main>`);
+    const parsed = read(overview, '2026-11-23T18:00:00.000Z').record;
+    const cleared = applyCapture(second.records, second.history, parsed).saved.after;
+    assert.equal(cleared.noAwards, true);
+    assert.deepEqual(cleared.awards, []);
+    assert.equal(cleared.awardsCapturedAt, parsed.capturedAt);
+
+    const pending = read(overview.replace('data-testid="usePointsWrapper"', '')).record;
+    assert.equal(pending.sourcePage, 'overview');
+    assert.deepEqual(applyCapture(second.records, second.history, pending).saved.after.awards, second.saved.after.awards);
+  }
+});
+
 test('Hilton progress uses actual totals from the tracker, excluding goals and other sections', () => {
   const changed = noRewardsHtml.replaceAll('"progress-text">0</p>', '"progress-text">17</p>')
     .replace('"progress-text">$0</p>', '"progress-text">$1,210.72</p>')

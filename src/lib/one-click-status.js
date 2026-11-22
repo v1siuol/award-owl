@@ -16,14 +16,17 @@ export function oneClickStatus(res, settings) {
   const ok = filtered ? results.some((item) => item.ok) : res?.ok;
   const details = [];
   const actions = [];
+  let hilton;
   const changed = results.some((r) => r.changes?.length);
   let clean = true;
   for (const r of results) {
     const blocked = r.steps?.some((step) => step.reason === 'blocked-by-dialog');
-    if (!blocked && r.result !== 'timeout' && r.changes?.length > 1) {
+    const changeCount = r.changes?.length ?? 0;
+    const listed = !blocked && r.result !== 'timeout' && changeCount > 1;
+    if (listed) {
       details.push({ text: r.programName, items: r.changes });
     } else {
-      details.push(r.changes?.length ? { text: r.text } : r.text);
+      details.push(changeCount ? { text: r.text } : r.text);
     }
     if (!r.ok || r.result === 'timeout' || blocked) clean = false;
     if (r.action) actions.push(r.action);
@@ -40,6 +43,9 @@ export function oneClickStatus(res, settings) {
     }
     if (extra.size) clean = false;
     for (const e of extra) details.push(`　${e}`);
+    if (r.programId === 'hilton') {
+      hilton = { result: r.result, layout: listed ? 'list' : 'inline', changes: changeCount, extra: extra.size };
+    }
   }
   const allSkipped = results.length > 0 && results.every((r) => r.skipped);
   const chaseNeedsAction = results.length === 1 && results[0].action?.type === 'chase-login';
@@ -57,6 +63,7 @@ export function oneClickStatus(res, settings) {
     text,
     details,
     actions,
+    ...(hilton && { hilton, finishedAt: res.finishedAt }),
   };
 }
 

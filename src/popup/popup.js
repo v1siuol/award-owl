@@ -6,6 +6,7 @@
 
 import { CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { progressStatus } from '../lib/one-click-status.js';
+import { reportHiltonRender } from './diagnostics.js';
 import { h, hideTip, icon } from './dom.js';
 import { applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showError, statusForDisplay, ui } from './ui.js';
 import { accountsView } from './views/accounts.js';
@@ -55,6 +56,7 @@ setRenderer(() => {
     ? [headerView(), settingsView()]
     : [headerView(), nextStepView(status), status ? statusView(status) : null, expirySummaryView(), accountsView()];
   app.replaceChildren(...page.filter(Boolean));
+  if (ui.page === 'main') reportHiltonRender(app, ui.dashboard, status);
 });
 
 // Progress comes from the background through session storage, so it also shows in a popup

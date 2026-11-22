@@ -17,7 +17,9 @@ export function trackCapture(updates, { before, after }) {
   updates.set(after.accountKey, { before: prior ? prior.before : before, after });
 }
 
-export function captureChanges(saved, today, settings) {
+export const captureChanges = (saved, today, settings) => captureChangeDetails(saved, today, settings).changes;
+
+export function captureChangeDetails(saved, today, settings) {
   const { before, after } = saved;
   const changes = [];
   const balanceLabel = programById(after.program)?.balanceLabel || '积分';
@@ -87,9 +89,11 @@ export function captureChanges(saved, today, settings) {
     .map((award) => [award.id, award]));
   const oldAwards = activeAwards(before);
   const newAwards = activeAwards(after);
-  for (const [label, from, to] of [['新增', oldAwards, newAwards], ['移除', newAwards, oldAwards]]) {
+  const awardChanges = { added: 0, removed: 0 };
+  for (const [kind, label, from, to] of [['added', '新增', oldAwards, newAwards], ['removed', '移除', newAwards, oldAwards]]) {
     for (const [id, award] of to) {
       if (!from.has(id)) {
+        awardChanges[kind] += 1;
         changes.push(`${label} ${rewardLabel(award)}${award.expiresAt ? `（${award.expiresAt} ${award.deadlineLabel || '到期'}）` : ''}`);
       }
     }
@@ -102,5 +106,5 @@ export function captureChanges(saved, today, settings) {
       changes.push(`${rewardLabel(previous)} → ${rewardLabel(award)}（${award.expiresAt} 到期）`);
     }
   }
-  return changes;
+  return { changes, ...awardChanges };
 }
