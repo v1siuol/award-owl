@@ -5,7 +5,7 @@ import { CHASE } from '../lib/chase.js';
 import { formatLog } from '../lib/debug-log.js';
 import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
-import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
+import { armChaseLogin, cancelChaseLogin, disarmChaseLogin, startChaseLogin } from './chase-login.js';
 import { clearLog, logEvent, readLog } from './debug.js';
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
@@ -48,9 +48,19 @@ const handlers = {
     return { ok: true, dashboard: await dashboardData() };
   },
   exportData: (msg) => exportData(msg.format, msg.masked === true),
-  armOneClick: (msg) => armOneClick(msg.programIds),
-  async disarmOneClick() {
+  // Before a permission prompt the popup arms what it is about to start (only one thing at a time),
+  // and disarms when the prompt is refused or asks for something else.
+  async armOneClick(msg) {
+    await disarmChaseLogin();
+    return armOneClick(msg.programIds);
+  },
+  async armChaseLogin(msg) {
     await disarmOneClick();
+    await armChaseLogin(msg.currentPage === true);
+    return { ok: true };
+  },
+  async disarm() {
+    await Promise.all([disarmOneClick(), disarmChaseLogin()]);
     return { ok: true };
   },
   oneClick: () => oneClick(),

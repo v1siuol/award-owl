@@ -2,7 +2,7 @@
 import { CHASE, CHASE_LOGIN_KEY, isChaseAccountPage } from '../lib/chase.js';
 import { canSyncProgram } from '../lib/programs.js';
 import { captureCurrentPage } from './capture.js';
-import { notifyChaseCaptured } from './notify.js';
+import { notifyChaseCaptured, notifyChaseLoginFailed } from './notify.js';
 import { exclusive, hasHostPermission, loadSettings, updateAuto } from './state.js';
 
 export const CHASE_LOGIN_ALARM = 'chase-login';
@@ -10,11 +10,36 @@ const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const loginState = async () => (await chrome.storage.session.get(CHASE_LOGIN_KEY))[CHASE_LOGIN_KEY];
 const valid = (pending) => pending?.status === 'waiting' && pending.expiresAt > Date.now();
 const sameAttempt = (pending, current) => current?.tabId === pending.tabId && current.expiresAt === pending.expiresAt;
-const eligible = async () => canSyncProgram(await loadSettings(), CHASE.id) && await hasHostPermission(CHASE.origins);
+// Why Chase can't be read now, in the user's words, or null when it can.
+async function blocker() {
+  if (!canSyncProgram(await loadSettings(), CHASE.id)) return `请先在「设置 › 网站」开启 ${CHASE.name}。`;
+  if (!(await hasHostPermission(CHASE.origins))) return '请授予读取 ultimaterewardspoints.chase.com 的权限。';
+  return null;
+}
+const eligible = async () => (await blocker()) == null;
+
+// A permission prompt can close the popup before it hears the answer. So the popup "arms" the
+// Chase login it was starting, and granting the permission starts it here (as with one-click).
+const ARM_KEY = 'chaseLoginArmedAt';
+const ARM_FOR_MS = 2 * 60 * 1000;
+export const armChaseLogin = (currentPage) =>
+  chrome.storage.session.set({ [ARM_KEY]: { at: Date.now(), currentPage: currentPage === true } });
+export const disarmChaseLogin = () => chrome.storage.session.remove(ARM_KEY);
+
+export async function onChasePermissionAdded(added) {
+  if (!added.origins?.some((origin) => CHASE.origins.includes(origin))) return;
+  const { [ARM_KEY]: armed } = await chrome.storage.session.get(ARM_KEY);
+  if (!armed?.at || Date.now() - armed.at >= ARM_FOR_MS) return;
+  // A popup that stayed open sends the same request; whichever comes second finds the login going.
+  const result = await startChaseLogin(armed.currentPage);
+  if (!result.ok) notifyChaseLoginFailed(result.error);
+}
 
 export async function startChaseLogin(currentPage = false) {
+  await disarmChaseLogin();
   const result = await exclusive(async () => {
-    if (!(await eligible())) return { ok: false, error: '请启用 Chase 同步并授予积分网站读取权限。' };
+    const reason = await blocker();
+    if (reason) return { ok: false, error: reason };
     if (!currentPage) {
       const pending = await loginState();
       if (valid(pending) && await chrome.tabs.update(pending.tabId, { active: true }).catch(() => null)) return { ok: true };

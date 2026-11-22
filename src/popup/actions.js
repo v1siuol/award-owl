@@ -2,7 +2,8 @@
 // Each one updates `ui` and re-renders. Feedback goes through report (ui.js): under the settings
 // group when a scope is given, else in the main page's status box.
 
-import { syncablePrograms } from '../lib/programs.js';
+import { CHASE } from '../lib/chase.js';
+import { programById, syncablePrograms } from '../lib/programs.js';
 import { autoEnabled, programsWithoutPermission, requestHostPermission, siteNames } from './permissions.js';
 import { refresh, render, report, send, showError, ui } from './ui.js';
 
@@ -18,7 +19,7 @@ export async function oneClick() {
       // Arm the run before the prompt, which can close the popup.
       send({ type: 'armOneClick', programIds: programs.map((program) => program.id) }).catch(() => {});
       if (!(await requestHostPermission(missing))) {
-        await send({ type: 'disarmOneClick' });
+        await send({ type: 'disarm' });
         ui.status = { kind: 'error', text: `请授予读取 ${siteNames(missing)} 的权限再抓取。` };
         return;
       }
@@ -37,14 +38,26 @@ export async function oneClick() {
   }
 }
 
+// A permission taken back in settings is asked for again in this click; the request must be the
+// first thing awaited, while the click still counts as the user's.
+// If the prompt closes the popup, the worker starts the login itself once the permission is granted.
 export async function startChaseLogin(currentPage = false) {
+  const missing = programsWithoutPermission([programById(CHASE.id)]);
   try {
+    if (missing.length) {
+      send({ type: 'armChaseLogin', currentPage }).catch(() => {});
+      if (!(await requestHostPermission(missing).catch(() => false))) {
+        send({ type: 'disarm' }).catch(() => {});
+        throw new Error(`需要读取 ${siteNames(missing)} 的权限才能继续读取 Chase 积分。`);
+      }
+    }
     const res = await send({ type: 'startChaseLogin', currentPage });
     if (!res?.ok) throw new Error(res?.error || '无法继续 Chase 抓取。');
   } catch (err) {
     showError(err);
-    render();
   }
+  if (missing.length) await refresh().catch(() => {});
+  render();
 }
 
 // scope: the settings group to report in (see report in ui.js); none on the main page.
@@ -73,7 +86,7 @@ export async function saveSettings(patch, scope = null) {
   const missing = programsWithoutPermission(syncablePrograms(current));
   let granted = true;
   if (autoEnabled({ ...current, ...patch }) && missing.length) {
-    send({ type: 'disarmOneClick' }).catch(() => {});
+    send({ type: 'disarm' }).catch(() => {});
     granted = await requestHostPermission(missing).catch(() => false);
   }
   const res = await saving;
@@ -84,7 +97,7 @@ export async function saveSettings(patch, scope = null) {
 }
 
 export async function grantPermission(programs) {
-  send({ type: 'disarmOneClick' }).catch(() => {});
+  send({ type: 'disarm' }).catch(() => {});
   const granted = await requestHostPermission(programs).catch(() => false);
   if (!granted) ui.status = { kind: 'error', text: '没有授权。' };
   await refresh();

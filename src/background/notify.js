@@ -50,6 +50,9 @@ export const notifyRelogin = (program) => notify(`relogin|${program.id}`, `${pro
 
 export const notifyChaseCaptured = () => notify('chase-captured', 'AwardOwl：Chase 积分已更新', '打开 AwardOwl 查看可用积分。');
 
+// A Chase login started from a permission grant, after the popup had closed, could not start.
+export const notifyChaseLoginFailed = (error) => notify('chase-login-failed', 'AwardOwl：没能继续读取 Chase', error);
+
 export const notifyOneClick = (title, message) => notify('one-click', title, message);
 
 // The popup's check: whether Chrome lets AwardOwl notify at all and, if so, a test notification

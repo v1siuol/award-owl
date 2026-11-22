@@ -82,6 +82,8 @@ const onMessage = event();
 const alarmSettings = new Map();
 const injections = [];
 let windowOpen = true;
+let hostGranted = true;
+let signedIn = async () => true; // what the sign-in probe finds in a tab
 
 globalThis.chrome = {
   runtime: {
@@ -120,6 +122,7 @@ globalThis.chrome = {
   scripting: {
     executeScript: async ({ target, func, args }) => {
       const { url } = tabs.get(target.tabId);
+      if (func.name === 'isSignedIn') return [{ result: await signedIn(target.tabId) }];
       if (func.name !== 'readPage') return [{ result: true }];
       injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage });
       const blocked = blockedOn.get(url);
@@ -137,7 +140,7 @@ globalThis.chrome = {
     },
   },
   windows: { getLastFocused: async () => (windowOpen ? { id: 1, type: 'normal' } : Promise.reject(new Error('No last-focused window'))) },
-  permissions: { contains: async () => true, onAdded: event() },
+  permissions: { contains: async () => hostGranted, onAdded: event(), onRemoved: event() },
   notifications: {
     create: async (id, options) => { notifications.push({ id, ...options }); cleared.delete(id); return id; },
     clear: async (id) => { cleared.add(id); return true; },
@@ -329,6 +332,73 @@ test('Chase rejects an unrelated tab and stops the pending read when its tab clo
   REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
 });
 
+test('Chase says which of its two conditions is missing, and taking the permission back ends a pending login', async () => {
+  REDIRECTS[CHASE.selectorUrl] = 'https://secure01ea.chase.com/web/auth/';
+  try {
+    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+    await new Promise(setImmediate);
+    assert.equal(session.dump()[CHASE_LOGIN_KEY].status, 'waiting');
+    hostGranted = false;
+    await chrome.permissions.onRemoved.listeners[0]({ origins: [...CHASE.origins] });
+    await new Promise(setImmediate);
+    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'the pending login ended at once');
+    assert.equal(alarmSettings.has('chase-login'), false);
+    assert.deepEqual(await send({ type: 'startChaseLogin' }), { ok: false, error: '请授予读取 ultimaterewardspoints.chase.com 的权限。' });
+
+    hostGranted = true;
+    await send({ type: 'setSyncProgram', programId: CHASE.id, enabled: false });
+    assert.deepEqual(await send({ type: 'startChaseLogin' }), { ok: false, error: `请先在「设置 › 网站」开启 ${CHASE.name}。` });
+  } finally {
+    hostGranted = true;
+    await send({ type: 'setSyncProgram', programId: CHASE.id, enabled: true });
+    for (const tab of [...tabs.values()]) if (tab.id !== USER_TAB.id) tabs.delete(tab.id);
+    activate(USER_TAB.id);
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+  }
+});
+
+test('granting the permission starts the Chase login the popup armed, even after the popup closed', async () => {
+  const onAdded = chrome.permissions.onAdded.listeners[0];
+  const granted = async () => {
+    onAdded({ origins: [...CHASE.origins] });
+    for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
+  };
+  REDIRECTS[CHASE.selectorUrl] = 'https://secure01ea.chase.com/web/auth/';
+  try {
+    await granted();
+    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'nothing armed, nothing starts');
+
+    assert.equal((await send({ type: 'armChaseLogin' })).ok, true);
+    await granted();
+    assert.equal(session.dump()[CHASE_LOGIN_KEY].status, 'waiting');
+    assert.equal(session.dump().chaseLoginArmedAt, undefined, 'the arm is used once');
+    await send({ type: 'cancelChaseLogin' });
+
+    // "从当前积分页读取" with no Chase page in front: the user hears why through a notification.
+    activate(USER_TAB.id);
+    assert.equal((await send({ type: 'armChaseLogin', currentPage: true })).ok, true);
+    const before = notifications.length;
+    await granted();
+    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined);
+    assert.deepEqual(notifications.slice(before).map(({ id, message }) => [id, message]),
+      [['chase-login-failed', '请先切到 Chase Ultimate Rewards 的账户列表或积分首页。']]);
+
+    await send({ type: 'armChaseLogin' });
+    assert.equal((await send({ type: 'disarm' })).ok, true);
+    await granted();
+    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'a refused prompt disarms it');
+
+    await session.set({ chaseLoginArmedAt: { at: Date.now() - 3 * 60 * 1000, currentPage: false } });
+    await granted();
+    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'an arm older than two minutes has run out');
+  } finally {
+    await send({ type: 'cancelChaseLogin' });
+    for (const tab of [...tabs.values()]) if (tab.id !== USER_TAB.id) tabs.delete(tab.id);
+    activate(USER_TAB.id);
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+  }
+});
+
 test('a site dialog over the award list keeps the stored awards and reports the page', async () => {
   const before = Object.values(local.dump().records).find((r) => r.program === 'marriott').awards.map((a) => a.id);
   assert.ok(before.length);
@@ -483,6 +553,46 @@ test('a test notification gets a new id each time and replaces the last; none wh
     assert.equal(notifications.filter(isTest).length, 2);
   } finally {
     notificationLevel = 'granted';
+  }
+});
+
+test('a visit refresh waits for the sign-in, and runs as soon as the user has signed in', async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done = () => false) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const marriottReads = () => injections.filter(({ url }) => url === MARRIOTT.overviewUrl).length;
+  const long = '2019-06-01T00:00:00.000Z';
+  const { records, autoRefresh } = local.dump();
+  for (const record of Object.values(records)) if (record.program === 'marriott') Object.assign(record, { capturedAt: long, awardsCapturedAt: long });
+  await local.set({ records, autoRefresh: { ...autoRefresh, marriott: { lastAttemptAt: long, lastResult: 'ok' } } });
+  await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  const home = { id: nextTab++, url: 'https://www.marriott.com/default.mi', status: 'complete', active: false };
+  tabs.set(home.id, home);
+  const before = marriottReads();
+  try {
+    signedIn = async () => false;
+    await onUpdated(home.id, { status: 'complete' }, { ...home });
+    await settle();
+    assert.equal(marriottReads(), before, 'signed out: nothing is read');
+    assert.equal(local.dump().autoRefresh.marriott.lastAttemptAt, long, 'and nothing counts as an attempt');
+
+    // The user signs in while the next check waits for the page; the page then reloads.
+    let signIn;
+    signedIn = () => new Promise((resolve) => { signIn = () => resolve(false); });
+    await onUpdated(home.id, { status: 'complete' }, { ...home });
+    await settle(() => signIn);
+    await onUpdated(home.id, { status: 'complete' }, { ...home });
+    signedIn = async () => true;
+    signIn();
+    await settle(() => marriottReads() > before);
+    assert.equal(marriottReads(), before + 1, 'the page that loaded signed in is read right away');
+    assert.notEqual(local.dump().autoRefresh.marriott.lastAttemptAt, long);
+  } finally {
+    signedIn = async () => true;
+    tabs.delete(home.id);
+    await chrome.tabs.onRemoved.listeners[0](home.id);
+    await send({ type: 'saveSettings', settings: { autoCapture: false } });
   }
 });
 

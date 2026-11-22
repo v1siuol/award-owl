@@ -10,7 +10,9 @@
 // Listeners are registered at the top level so Chrome can wake the worker for them.
 
 import { backgroundRefresh, onTabRemoved, onTabUpdated } from './background/auto.js';
-import { cancelChaseLogin, CHASE_LOGIN_ALARM, resumeChaseLogin, startChaseLogin } from './background/chase-login.js';
+import {
+  cancelChaseLogin, CHASE_LOGIN_ALARM, onChasePermissionAdded, resumeChaseLogin, startChaseLogin,
+} from './background/chase-login.js';
 import { onMessage } from './background/messages.js';
 import { openFromNotification, runChecks } from './background/notify.js';
 import { onPermissionsAdded } from './background/one-click.js';
@@ -51,7 +53,14 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   onTabRemoved(tabId);
   return cancelChaseLogin(tabId).catch(() => {});
 });
-chrome.permissions.onAdded.addListener((added) => { onPermissionsAdded(added).catch(() => {}); });
+chrome.permissions.onAdded.addListener((added) => {
+  onPermissionsAdded(added).catch(() => {});
+  onChasePermissionAdded(added).catch(() => {});
+});
+// Without the permission a pending Chase login can't finish: end it now instead of at its next check.
+chrome.permissions.onRemoved.addListener((removed) => {
+  if (removed.origins?.some((origin) => CHASE.origins.includes(origin))) cancelChaseLogin().catch(() => {});
+});
 chrome.runtime.onMessage.addListener(onMessage);
 chrome.notifications.onClicked.addListener((id) => {
   if (id !== `relogin|${CHASE.id}`) return openFromNotification(id);

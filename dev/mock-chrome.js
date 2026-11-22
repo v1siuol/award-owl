@@ -144,7 +144,8 @@ async function sessionSet(items) {
 const handlers = {
   dashboard: () => ({ ok: true, dashboard: dashboard() }),
   armOneClick: () => ({ ok: true }),
-  disarmOneClick: () => ({ ok: true }),
+  armChaseLogin: () => ({ ok: true }),
+  disarm: () => ({ ok: true }),
   oneClick: async () => {
     const programs = syncablePrograms(state.settings);
     if (!programs.length) return { ok: false, results: [], message: '请先选择要同步的项目。' };
@@ -195,6 +196,14 @@ const handlers = {
     delete state.records[msg.accountKey];
     return { ok: true };
   },
+  // The preview has no Chase tab to wait on: it only checks what the worker checks first.
+  startChaseLogin: () => {
+    if (!state.settings.syncPrograms.includes(CHASE.id)) return { ok: false, error: `请先在「设置 › 网站」开启 ${CHASE.name}。` };
+    if (!CHASE.origins.every((origin) => grantedOrigins.has(origin))) return { ok: false, error: '请授予读取 ultimaterewardspoints.chase.com 的权限。' };
+    console.log('[mock] Chase login started');
+    return { ok: true };
+  },
+  cancelChaseLogin: () => ({ ok: true }),
   testNotification: () => {
     console.log('[mock] test notification');
     return { ok: true, level: params.get('notify') === 'denied' ? 'denied' : 'granted', os: params.get('os') || 'mac' };
