@@ -211,6 +211,11 @@ button.row-button:hover { background: var(--fill); }
 .next-step.prompt { flex-direction: row; align-items: center; justify-content: space-between; }
 .prompt-title { font-weight: 600; }
 .next-step.prompt .row { flex: none; gap: 12px; flex-wrap: nowrap; }
+/* The notification check: a question or the steps to turn notifications on, then its buttons. */
+.notify-check { gap: 8px; }
+.notify-check > div:not(.row) { display: grid; gap: 8px; }
+.notify-steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.notify-check .row { gap: 12px; }
 
 /* The start card: numbered steps, the site switches under the first. */
 .step { justify-content: flex-start; gap: 10px; }

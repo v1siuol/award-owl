@@ -74,6 +74,8 @@ const activate = (id) => { for (const tab of tabs.values()) tab.active = tab.id 
 const blockedOn = new Map(); // url -> fields readPage reports as covered by a site dialog
 const panelsOn = new Map(); // url -> the text of the account selector's individual card labels
 const notifications = [];
+const cleared = new Set();
+let notificationLevel = 'granted';
 const local = area();
 const session = area();
 const onMessage = event();
@@ -136,7 +138,13 @@ globalThis.chrome = {
   },
   windows: { getLastFocused: async () => (windowOpen ? { id: 1, type: 'normal' } : Promise.reject(new Error('No last-focused window'))) },
   permissions: { contains: async () => true, onAdded: event() },
-  notifications: { create: (id, options) => notifications.push({ id, ...options }), clear: () => {}, onClicked: event() },
+  notifications: {
+    create: async (id, options) => { notifications.push({ id, ...options }); cleared.delete(id); return id; },
+    clear: async (id) => { cleared.add(id); return true; },
+    getAll: async () => Object.fromEntries(notifications.filter(({ id }) => !cleared.has(id)).map(({ id }) => [id, true])),
+    getPermissionLevel: async () => notificationLevel,
+    onClicked: event(),
+  },
   action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {} },
   alarms: {
     get: async (name) => alarmSettings.get(name),
@@ -444,6 +452,37 @@ test("a run's new tab is not read again as a visit, even when its first event co
     assert.deepEqual(hyattReads.map(({ url }) => url), [HYATT.awardsUrl, HYATT.activityUrl, HYATT.overviewUrl]);
   } finally {
     chrome.tabs.create = create;
+  }
+});
+
+test('with notifications off nothing pops up, and turning them back on brings no burst of old reminders', async () => {
+  const long = '2019-06-01T00:00:00.000Z';
+  const { records } = local.dump();
+  for (const record of Object.values(records)) Object.assign(record, { capturedAt: long, awardsCapturedAt: long });
+  await local.set({ records });
+  const before = notifications.length;
+  assert.equal((await send({ type: 'saveSettings', settings: { notifications: false } })).settings.notifications, false);
+  assert.equal(notifications.length, before, 'the stale reminders were not shown');
+  assert.ok(Object.keys(local.dump().notified).some((key) => key.startsWith('stale|') && key.endsWith(long)), 'but they count as sent');
+  assert.equal((await send({ type: 'saveSettings', settings: { notifications: true } })).settings.notifications, true);
+  assert.equal(notifications.length, before);
+});
+
+test('a test notification gets a new id each time and replaces the last; none when Chrome blocks AwardOwl', async () => {
+  const isTest = ({ id }) => id.startsWith('notify-test|');
+  const first = await send({ type: 'testNotification' });
+  assert.deepEqual([first.ok, first.level, first.os], [true, 'granted', 'mac']);
+  await send({ type: 'testNotification' });
+  const tests = notifications.filter(isTest);
+  assert.equal(tests.length, 2);
+  assert.notEqual(tests[0].id, tests[1].id, 'a repeated id would only update the old one silently');
+  assert.ok(cleared.has(tests[0].id) && !cleared.has(tests[1].id));
+  notificationLevel = 'denied';
+  try {
+    assert.equal((await send({ type: 'testNotification' })).level, 'denied');
+    assert.equal(notifications.filter(isTest).length, 2);
+  } finally {
+    notificationLevel = 'granted';
   }
 });
 

@@ -8,18 +8,25 @@ import { todayISO } from '../lib/dates.js';
 import { PROGRAMS } from '../lib/programs.js';
 import { dueReminders } from '../lib/reminders.js';
 import { buildDashboard } from '../lib/store.js';
-import { exclusive, loadState } from './state.js';
+import { exclusive, loadSettings, loadState } from './state.js';
 
 const ICON_URL = () => chrome.runtime.getURL('icons/icon-128.png');
-const notify = (id, title, message, priority = 0) =>
+const show = (id, title, message, priority = 0) =>
   chrome.notifications.create(id, { type: 'basic', iconUrl: ICON_URL(), title, message, priority });
+// Every notification except the test respects settings.notifications.
+const notify = (id, title, message, priority = 0) =>
+  loadSettings().then((settings) => settings.notifications && show(id, title, message, priority)).catch(() => {});
 
 // Reminders due today and the badge count. Call inside `exclusive`, or use runChecks.
+// With notifications off, due reminders still count as sent: turning them back on does not
+// bring a burst of old ones.
 export async function runChecksUnlocked() {
   const state = await loadState();
   const today = todayISO();
   const { notifications, notified } = dueReminders({ ...state, today });
-  for (const n of notifications) notify(n.id, n.title, n.message, 1);
+  if (state.settings.notifications) {
+    for (const n of notifications) show(n.id, n.title, n.message, 1).catch(() => {});
+  }
   await chrome.storage.local.set({ notified });
   const { expiringSoon } = buildDashboard(state.records, state.settings, today);
   await chrome.action.setBadgeBackgroundColor({ color: '#b91c1c' });
@@ -44,6 +51,23 @@ export const notifyRelogin = (program) => notify(`relogin|${program.id}`, `${pro
 export const notifyChaseCaptured = () => notify('chase-captured', 'AwardOwl：Chase 积分已更新', '打开 AwardOwl 查看可用积分。');
 
 export const notifyOneClick = (title, message) => notify('one-click', title, message);
+
+// The popup's check: whether Chrome lets AwardOwl notify at all and, if so, a test notification
+// the user can look for (whether the system shows it, no API can tell). Chrome only updates a
+// notification whose id is still showing, without popping it up again, so each test gets a new id.
+const TEST_ID = 'notify-test|';
+export async function sendTestNotification() {
+  const [level, platform] = await Promise.all([
+    chrome.notifications.getPermissionLevel(),
+    chrome.runtime.getPlatformInfo().catch(() => ({})),
+  ]);
+  const os = platform.os ?? null;
+  if (level !== 'granted') return { ok: true, level, os };
+  const shown = await chrome.notifications.getAll().catch(() => ({}));
+  await Promise.all(Object.keys(shown).filter((id) => id.startsWith(TEST_ID)).map((id) => chrome.notifications.clear(id)));
+  await show(`${TEST_ID}${crypto.randomUUID()}`, 'AwardOwl 测试通知', '看到这条，说明到期提醒能正常弹出。', 1);
+  return { ok: true, level, os };
+}
 
 export function openFromNotification(id) {
   const program = PROGRAMS.find((p) => id.includes(`|${p.id}:`) || id.endsWith(`|${p.id}`));

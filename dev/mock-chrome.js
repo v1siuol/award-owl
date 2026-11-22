@@ -7,6 +7,8 @@
 //   &grant=0                          -> ...and the user declines it
 //   &login=0                          -> one-click finds every site signed out
 //   &united=0                         -> one-click finds United signed out
+//   &notify=denied                    -> Chrome blocks AwardOwl's notifications
+//   &os=win                           -> the system the notification steps are for (default mac)
 
 import { trackCapture } from '../src/lib/capture-changes.js';
 import { runChanges } from '../src/lib/capture-policy.js';
@@ -192,6 +194,10 @@ const handlers = {
   deleteAccount: (msg) => {
     delete state.records[msg.accountKey];
     return { ok: true };
+  },
+  testNotification: () => {
+    console.log('[mock] test notification');
+    return { ok: true, level: params.get('notify') === 'denied' ? 'denied' : 'granted', os: params.get('os') || 'mac' };
   },
   clearAll: () => {
     state = { records: {}, history: [], settings: normalizeSettings() };

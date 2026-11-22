@@ -7,6 +7,7 @@ import { canSyncProgram, selectedPrograms } from '../../lib/programs.js';
 import { grantPermission, oneClick, saveSettings, startChaseLogin } from '../actions.js';
 import { group, h } from '../dom.js';
 import { readPref, render, send, showError, ui, writePref } from '../ui.js';
+import { NOTIFY_PROMPT_DONE, notifyPromptView } from './notifications.js';
 import { programSwitches } from './programs.js';
 
 const act = (action) => {
@@ -79,10 +80,14 @@ export function nextStepView(captureStatus) {
       detail: '如果你已打开 Chase 账户列表或积分首页，可以直接读取这页。',
       action: { type: 'chase-current-page', label: '从当前积分页读取', prominent: true }, dismiss: '关闭' });
   }
-  const step = nextStep({ dashboard: ui.dashboard, busy: ui.busy, autoPromptDone: readPref('autoPromptDone') === '1' });
+  // A notification check the user started stays until they answer it.
+  if (ui.notifyCheck?.scope === 'main') return notifyPromptView(null);
+  const step = nextStep({ dashboard: ui.dashboard, busy: ui.busy, autoPromptDone: readPref('autoPromptDone') === '1',
+    notifyPromptDone: readPref(NOTIFY_PROMPT_DONE) === '1' });
   if (!step) return null;
   if (step.action?.type === 'chase-login' && captureStatus?.actions?.some((action) => action.type === 'chase-login')) return null;
   if (step.kind === 'onboarding') return startView();
+  if (step.kind === 'notify-prompt') return notifyPromptView(step);
   if (step.kind === 'auto-prompt') return autoPromptView(step);
   return statusLine(step);
 }

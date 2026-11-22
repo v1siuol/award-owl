@@ -6,6 +6,7 @@ import { clearAll, exportAs, revokePermissions, saveSettings } from '../actions.
 import { group, h } from '../dom.js';
 import { siteNames } from '../permissions.js';
 import { THEMES, applyTheme, render, report, savedTheme, send, showError, ui, writePref } from '../ui.js';
+import { notifySettingsRows } from './notifications.js';
 import { programSwitches } from './programs.js';
 
 const AUTO_RESULT_TEXT = { ok: '成功', partial: '部分成功', 'login-needed': '需要重新登录',
@@ -121,7 +122,7 @@ function field(text, input, toPatch, scope) {
 }
 
 export function settingsView() {
-  const s = ui.dashboard?.settings || { reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0 };
+  const s = ui.dashboard?.settings || { reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, notifications: true };
   const authorized = PROGRAMS.filter((program) => ui.dashboard?.grantedPrograms?.includes(program.id));
   const theme = savedTheme();
   const setTheme = (id) => {
@@ -151,7 +152,8 @@ export function settingsView() {
       field('提前几天提醒（逗号分隔）', h('input', { type: 'text', value: s.reminderDays.join(', '), inputmode: 'numeric' }),
         (input) => ({ reminderDays: input.value }), 'reminders'),
       field('数据几天没更新就提醒', h('input', { type: 'number', min: 1, value: s.staleDays }),
-        (input) => ({ staleDays: input.value }), 'reminders')),
+        (input) => ({ staleDays: input.value }), 'reminders'),
+      notifySettingsRows(s)),
     group({},
       h('div', { class: 'list-row' },
         h('span', null, '外观'),

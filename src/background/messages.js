@@ -7,11 +7,11 @@ import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
 import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
 import { clearLog, logEvent, readLog } from './debug.js';
-import { runChecks, runChecksUnlocked } from './notify.js';
+import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
 import { clearStorage, dashboardData, exclusive, loadSettings, loadState, updateSettings } from './state.js';
 
-const SETTING_KEYS = ['reminderDays', 'staleDays', 'autoCapture', 'autoRefreshDays'];
+const SETTING_KEYS = ['reminderDays', 'staleDays', 'autoCapture', 'autoRefreshDays', 'notifications'];
 
 async function exportData(format, masked = false) {
   const { records: stored } = await loadState();
@@ -90,6 +90,7 @@ const handlers = {
       await runChecksUnlocked();
       return { ok: true };
     }),
+  testNotification: () => sendTestNotification(),
   async debugLog() {
     const events = await readLog();
     return { ok: true, count: events.length, text: formatLog(events, await debugEnv()) };

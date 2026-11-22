@@ -22,6 +22,7 @@ function go(page) {
   ui.page = page;
   ui.debugLog = null;
   ui.notice = null;
+  ui.notifyCheck = null;
   render();
   window.scrollTo(0, 0);
   document.querySelector(page === 'settings' ? '.nav-back' : '.nav-settings')?.focus();

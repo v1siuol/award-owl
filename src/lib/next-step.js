@@ -5,6 +5,7 @@
 //   permission    automatic refresh is on but a site's permission is missing
 //   new-program   a site is switched on but was never captured
 //   stale         some account's data is older than the stale period
+//   notify-prompt after the first capture, once: does the user want reminder notifications?
 //   auto-prompt   after the first capture, once: offer automatic refresh
 //   fresh         all is well: when the data was last read, and a small refresh button
 // While a run is going the result box shows its progress, so there is no state (null).
@@ -40,8 +41,9 @@ const ATTENTION = [
 
 const named = (programs, verb) => (programs.length === 1 ? `${programs[0].name} ${verb}` : `${programs.length} 个网站${verb}`);
 
-// dashboard: what the popup gets from the worker; autoPromptDone: the user answered the offer.
-export function nextStep({ dashboard, busy = false, autoPromptDone = false, now = Date.now() }) {
+// dashboard: what the popup gets from the worker; autoPromptDone / notifyPromptDone: the user
+// answered that offer.
+export function nextStep({ dashboard, busy = false, autoPromptDone = false, notifyPromptDone = false, now = Date.now() }) {
   if (busy || !dashboard) return null;
   const { accounts = [], settings, auto = {}, grantedPrograms = [] } = dashboard;
   if (!accounts.length && !dashboard.hasSavedAccounts) return { kind: 'onboarding' };
@@ -75,6 +77,11 @@ export function nextStep({ dashboard, busy = false, autoPromptDone = false, now 
       ? `${programById(one.program)?.name || one.programName} ${one.refreshAge} 天没更新`
       : `${stale.length} 个账户的数据较旧`;
     return { kind: 'stale', text, action: { type: 'one-click', label: '一键抓取', prominent: true } };
+  }
+
+  // Notifications turned off in settings are an answer too.
+  if (!notifyPromptDone && settings?.notifications !== false) {
+    return { kind: 'notify-prompt', text: '需要到期提醒通知吗？', detail: '券、积分快到期或数据该刷新时，用系统通知提醒你' };
   }
 
   if (!autoEnabled(settings) && !autoPromptDone) {

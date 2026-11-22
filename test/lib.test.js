@@ -69,7 +69,7 @@ test('htmlToLines keeps inline text together and drops scripts', () => {
 
 test('settings normalization', () => {
   const defaults = {
-    reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, syncPrograms: [],
+    reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, syncPrograms: [], notifications: true,
   };
   assert.deepEqual(normalizeSettings(), defaults);
   assert.deepEqual(normalizeSettings({ reminderDays: '7， 30,30 abc 90', staleDays: '14' }), { ...defaults, reminderDays: [90, 30, 7], staleDays: 14 });
@@ -81,6 +81,8 @@ test('settings normalization', () => {
   assert.equal(normalizeSettings({ autoRefreshDays: 2.5 }).autoRefreshDays, 0);
   assert.deepEqual(normalizeSettings({ syncPrograms: ['marriott', 'unknown', 'marriott', 'hyatt'] }).syncPrograms, ['hyatt', 'marriott']);
   assert.deepEqual(normalizeSettings({ syncPrograms: 'hyatt' }).syncPrograms, []);
+  assert.equal(normalizeSettings({ notifications: false }).notifications, false);
+  assert.equal(normalizeSettings({ notifications: 'no' }).notifications, true, 'only a real false turns them off');
 });
 
 test('refresh on visiting hyatt.com: off by default, at most once a day', () => {

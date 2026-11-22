@@ -18,6 +18,7 @@ export const ui = {
   debugLog: null, // the debug log text while it is shown in settings
   openMenu: null, // account key whose "…" menu is open
   notice: null, // { scope, kind, text }: feedback shown under the settings group it belongs to
+  notifyCheck: null, // { scope, stage, os?, error? }: the notification check in progress (views/notifications.js)
 };
 
 let renderer = () => {};
