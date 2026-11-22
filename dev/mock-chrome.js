@@ -2,6 +2,8 @@
 // It parses the synthetic fixtures with the real parser, so the preview also exercises it.
 //   /dev/preview.html                 -> one saved Hyatt capture
 //   /dev/preview.html?empty=1         -> nothing saved yet
+//   /dev/preview.html?all=1           -> every site captured (the whole main page at once)
+//   &bilthint=1                       -> ...as a background read leaves Bilt (no Bilt Cash or recent activity)
 //   /dev/preview.html?auto=1          -> auto-capture and 7-day background refresh turned on
 //   /dev/preview.html?perm=0          -> the hyatt.com permission is not granted yet
 //   &grant=0                          -> ...and the user declines it
@@ -85,6 +87,24 @@ if (params.get('empty') !== '1') {
   state.settings = normalizeSettings({ syncPrograms: ['hyatt'] });
   captureFixture(HYATT.awardsUrl, new Date(Date.now() - 3 * 86400000).toISOString());
 }
+if (params.get('all') === '1') {
+  state.settings = normalizeSettings({ syncPrograms: PROGRAMS.map((program) => program.id) });
+  for (const program of PROGRAMS) {
+    let overview;
+    for (const { url, shouldVisit } of program.pages) {
+      if (shouldVisit && !shouldVisit(overview)) continue;
+      const parsed = captureFixture(url, undefined, overview);
+      if (parsed?.ok && !overview) overview = parsed.record;
+    }
+  }
+}
+if (params.get('bilthint') === '1') {
+  for (const record of Object.values(state.records).filter((r) => r.program === 'bilt')) {
+    const { biltCash, ...credits } = record.credits || {};
+    record.credits = credits;
+    record.points = { ...record.points, lastActivity: null };
+  }
+}
 
 const grantedOrigins = new Set(params.get('perm') === '0' ? [] : ALL_ORIGINS);
 let auto = params.get('auto') === '1' ? { hyatt: { lastAttemptAt: new Date(Date.now() - 86400000).toISOString(), lastResult: 'ok' } } : {};
@@ -154,8 +174,8 @@ const handlers = {
   armOneClick: () => ({ ok: true }),
   armLogin: () => ({ ok: true }),
   disarm: () => ({ ok: true }),
-  oneClick: async () => {
-    const programs = syncablePrograms(state.settings);
+  oneClick: async ({ programIds }) => {
+    const programs = syncablePrograms(state.settings).filter((program) => !programIds?.length || programIds.includes(program.id));
     if (!programs.length) return { ok: false, results: [], message: '请先选择要同步的项目。' };
     const total = programs.length;
     const statuses = new Map(programs.map((program) => [program.id, { text: `${program.name}：准备抓取` }]));

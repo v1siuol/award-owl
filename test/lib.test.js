@@ -13,6 +13,7 @@ import {
   applyCapture, buildDashboard, nextExpirationFor, normalizeSettings, staleAccountsFor, staleAge, upcomingCount, upcomingExpirationsFor, urgencyOf,
 } from '../src/lib/store.js';
 import { htmlToLines } from '../src/lib/text.js';
+import { programById } from '../src/lib/programs.js';
 
 const TODAY = '2026-11-20';
 const SETTINGS = normalizeSettings({ syncPrograms: ['hyatt', 'alaska'] });
@@ -355,7 +356,7 @@ test('CSV export escapes text and guards formulas', () => {
   const { records } = applyCapture({}, [], record({ awards: [award('a', '2026-12-10', 'Category 1-4, Free Night')] }));
   const lines = toCSV(records, TODAY).replace(/^﻿/, '').trim().split('\r\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[1], /^World of Hyatt,··789A,Discoverist,381,,,free-night,"Category 1-4, Free Night",,2026-12-10,20,/);
+  assert.match(lines[1], /^World of Hyatt,尾号 789A,Discoverist,381,,,free-night,"Category 1-4, Free Night",,2026-12-10,20,/);
   assert.equal(JSON.parse(toJSON(records, 'x')).records.length, 1);
 });
 
@@ -394,10 +395,14 @@ test('a far-off activity-based expiry stays quiet until the first reminder', () 
   const points = (expiresAt, lastActivity = '2026-10-14') => ({ balance: 100, lastActivity, expiresAt, expiresInferred: true });
   assert.equal(firstReminderDays(undefined), 180);
   assert.equal(firstReminderDays({ reminderDays: [60, 7] }), 60);
-  assert.equal(expiryIsFar(points('2028-10-14'), today), true);
-  assert.equal(expiryIsFar(points('2027-05-01'), today), false, 'within 180 days');
-  assert.equal(expiryIsFar(points('2027-05-01'), today, { reminderDays: [60] }), true, 'follows the reminder setting');
-  assert.equal(expiryIsFar({ expiresAt: '2028-10-14' }, today), false, 'a fixed date without activity is always shown');
+  const hyatt = programById('hyatt');
+  assert.equal(expiryIsFar(hyatt, points('2028-10-14'), today), true);
+  assert.equal(expiryIsFar(hyatt, points('2027-05-01'), today), false, 'within 180 days');
+  assert.equal(expiryIsFar(hyatt, points('2027-05-01'), today, { reminderDays: [60] }), true, 'follows the reminder setting');
+  assert.equal(expiryIsFar(programById('american'), { expiresAt: '2028-10-14' }, today), true,
+    'American shows only the date, and its miles lapse after 24 months without activity too');
+  assert.equal(expiryIsFar({ name: 'Fixed' }, { expiresAt: '2028-10-14', lastActivity: '2026-10-14' }, today), false,
+    'a program without an inactivity rule always shows its date');
 
   const capture = (before, after) => captureChanges({ before: before && record({ points: before }), after: record({ points: after }) }, today);
   assert.ok(!capture(points('2028-10-14'), points('2028-11-17', '2026-11-17')).some((l) => l.startsWith('积分到期日')), 'pushed later: routine');

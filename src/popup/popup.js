@@ -45,18 +45,23 @@ function headerView() {
   // line under it offers (a question, a sign-in): hints on the page can point to it by name.
   const canRefresh = ui.dashboard && (ui.dashboard.accounts.length || ui.dashboard.hasSavedAccounts) &&
     syncablePrograms(ui.dashboard.settings).length > 0;
+  const allRun = ui.busy && !(ui.runPrograms?.length < syncablePrograms(ui.dashboard?.settings).length);
   return h('header', { class: 'top' },
     h('div', { class: 'brand' }, h('img', { src: '../../icons/icon-32.png', alt: '', width: 20, height: 20 }), 'AwardOwl'),
     h('div', { class: 'row top-actions' },
-      canRefresh ? h('button', { type: 'button', class: 'refresh-button', disabled: ui.busy || ui.savingPrograms, onclick: () => oneClick() },
-        ui.busy ? '抓取中…' : '一键抓取') : null,
-      ui.masked ? h('button', { type: 'button', class: 'masked-chip', onclick: () => setMasked(false) }, '已隐藏数字') : null,
+      // One-click: every synced site. The icon turns while a run of every site is going (a card's own
+      // run turns that card's icon).
+      canRefresh ? h('button', {
+        type: 'button', class: `ghost icon-button refresh-button${allRun ? ' spinning' : ''}`, disabled: ui.busy || ui.savingPrograms,
+        onclick: () => oneClick(), 'aria-label': ui.busy ? '正在抓取' : '一键抓取全部网站', 'data-tip': ui.busy ? '正在抓取…' : '一键抓取全部网站',
+      }, icon('refresh')) : null,
+      // While numbers are hidden the eye says so in words, so the state is clear in a screenshot.
       h('button', {
-        class: `ghost icon-button${ui.masked ? ' on' : ''}`, 'aria-pressed': String(ui.masked), onclick: () => setMasked(!ui.masked),
+        type: 'button', class: `ghost icon-button${ui.masked ? ' on' : ''}`, 'aria-pressed': String(ui.masked), onclick: () => setMasked(!ui.masked),
         'aria-label': ui.masked ? '显示数字' : '隐藏数字',
         'data-tip': ui.masked ? '数字已隐藏（导出也打码）。点一下显示' : '点一下隐藏会员号、余额和金额，方便截图分享',
-      }, icon(ui.masked ? 'eye-off' : 'eye')),
-      h('button', { class: 'ghost icon-button nav-settings', 'aria-label': '设置', 'data-tip': '设置', onclick: () => go('settings') }, icon('gear')),
+      }, icon(ui.masked ? 'eye-off' : 'eye'), ui.masked ? '已隐藏' : null),
+      h('button', { type: 'button', class: 'ghost icon-button nav-settings', 'aria-label': '设置', 'data-tip': '设置', onclick: () => go('settings') }, icon('gear')),
     ),
   );
 }
@@ -67,7 +72,7 @@ setRenderer(() => {
   // Settings report under the group that was used (ui.notice); the status box is the main page's.
   const page = ui.page === 'settings'
     ? [headerView(), settingsView()]
-    : [headerView(), nextStepView(status), status ? statusView(status) : null, expirySummaryView(), accountsView()];
+    : [headerView(), nextStepView(), status ? statusView(status) : null, expirySummaryView(), accountsView()];
   app.replaceChildren(...page.filter(Boolean));
   placeAccountMenu();
   if (ui.page === 'main') reportAwardsRender(app, ui.dashboard, status);
@@ -96,7 +101,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     // The worker was stopped mid-run and has started again: the run this popup was showing will
     // not report back. (A run this popup starts may itself wake the worker; it answers its request.)
     ui.busy = false;
-    ui.status = { kind: 'warn', text: '抓取被中断，请重新点「一键抓取」。' };
+    ui.status = { kind: 'warn', text: '抓取被中断，请再点一次右上角的刷新。' };
     refresh().catch((err) => { showError(err); render(); });
   } else if (login || waits) {
     render();

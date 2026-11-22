@@ -1,6 +1,7 @@
 import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
 import { extraBalances } from './balances.js';
 import { daysBetween } from './dates.js';
+import { memberText } from './mask.js';
 
 const HEADER = [
   'program', 'account', 'tier', 'points', 'points_expires', 'points_expiry_inferred',
@@ -20,7 +21,7 @@ export function toCSV(records, today) {
   for (const r of Object.values(records || {})) {
     const account = [
       r.programName,
-      r.account?.memberLast4 ? `··${r.account.memberLast4}` : '',
+      r.account?.memberLast4 ? memberText(r.account.memberLast4) : '',
       r.account?.tier ?? '',
       r.points?.balance ?? '',
       r.points?.expiresAt ?? '',

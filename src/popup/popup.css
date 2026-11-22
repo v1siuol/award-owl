@@ -1,6 +1,9 @@
 /* AwardOwl popup, in the look of the system's grouped lists: a grey grouped background, inset
-   white groups with hairline separators, titles above the groups and notes under them, system
-   blue for actions and the system red / orange / green for how soon something expires.
+   white groups with hairline separators, titles above the groups and notes under them.
+   Colour means one of two things on the main page: blue is something to tap, red / orange is
+   something that expires soon (7 / 30 days). Everything that is fine is plain text, so the few
+   coloured things are the ones to look at. The brand icons and tier chips are the only other
+   colour: they say which program and which tier, not how things are.
    One thing stands out on purpose: each account's balance, set large like a Wallet pass.
 
    Each colour is light-dark(light, dark). The theme setting picks one through color-scheme:
@@ -20,7 +23,7 @@
   --accent-text: #ffffff;
   --critical: light-dark(#ff3b30, #ff453a);
   --critical-bg: light-dark(rgb(255 59 48 / 0.12), rgb(255 69 58 / 0.2));
-  --soon: light-dark(#c93400, #ff9f0a);
+  --soon: light-dark(#a85400, #ff9f0a);
   --soon-dot: light-dark(#ff9500, #ff9f0a);
   --soon-bg: light-dark(rgb(255 149 0 / 0.14), rgb(255 159 10 / 0.2));
   --ok: light-dark(#248a3d, #30d158);
@@ -124,15 +127,28 @@ button:not(:disabled):hover.link, button:not(:disabled):hover.ghost { opacity: 0
 .nav-title { margin: 0; font-size: 15px; font-weight: 600; text-align: center; }
 button.nav-back { justify-self: start; display: inline-flex; align-items: center; gap: 0; padding: 4px 6px 4px 0; font-size: 15px; }
 button.nav-back svg { width: 20px; height: 20px; stroke-width: 2.5; margin-right: -1px; }
-.masked-chip {
-  padding: 2px 8px; border-radius: 999px; background: var(--accent-tint); color: var(--accent);
-  font-size: 11px; font-weight: 600;
-}
 .brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 .brand img { border-radius: 5px; }
-.top-actions { gap: 0; }
-.refresh-button { margin-right: 4px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 500;
-  background: var(--accent-tint); color: var(--accent); }
+/* The header's controls share one height and one capsule shape. One-click is the only blue one:
+   it is what the popup is for. The eye and the gear are tools, grey until hovered; the eye turns
+   blue, with "已隐藏" beside it, while numbers are hidden. */
+.top-actions { gap: 2px; }
+.top-actions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: 28px; border-radius: 14px; font-size: 12px; font-weight: 500;
+}
+.top-actions button.icon-button { min-width: 28px; padding: 0 5px; color: var(--muted); }
+.top-actions button.icon-button:not(:disabled):hover { opacity: 1; background: var(--fill-strong); color: var(--text); }
+.top-actions button.refresh-button { margin-right: 4px; background: var(--accent-tint); color: var(--accent); }
+.top-actions button.refresh-button:not(:disabled):hover { background: var(--accent-tint); color: var(--accent); opacity: 0.75; }
+.top-actions button.refresh-button:disabled { opacity: 1; }
+/* A refresh icon turns while its run goes; with reduced motion it pulses instead. */
+.spinning svg { animation: turn 0.9s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .spinning svg { animation: pulse 1.4s ease-in-out infinite; } }
+.top-actions button.icon-button.on { padding: 0 10px 0 7px; background: var(--accent-tint); color: var(--accent); }
+.top-actions button.icon-button.on:not(:disabled):hover { background: var(--accent-tint); color: var(--accent); opacity: 0.75; }
 button.icon-button { display: inline-flex; align-items: center; justify-content: center; padding: 4px 6px; }
 button.icon-button svg { display: block; }
 button.ghost.on { background: var(--accent-tint); }
@@ -203,7 +219,7 @@ button.row-button:hover { background: var(--fill); }
 .next-step-line { display: flex; align-items: center; gap: 10px; min-height: 22px; }
 .next-step-line p { flex: 1; min-width: 0; }
 .next-step-line button.link { flex: none; }
-.next-step .dot { background: var(--ok-dot); }
+.next-step .dot { background: var(--faint); }
 .next-step.attention .dot { background: var(--critical); }
 .next-step.permission .dot, .next-step.new-program .dot, .next-step.stale .dot { background: var(--soon-dot); }
 .next-step button.primary { width: 100%; }
@@ -235,7 +251,6 @@ button.row-button:hover { background: var(--fill); }
 
 /* --- The summary at the top ----------------------------------------------------------- */
 .expiry-summary .group-head .group-title { color: var(--text); font-size: 15px; font-weight: 600; }
-.expiry-summary.is-clear .group-head .group-title { color: var(--ok); }
 .expiry-summary-list { margin: 0; padding: 0; list-style: none; }
 .expiry-summary-list > li { position: relative; }
 .expiry-summary-list > li + li::before, .expiry-summary-list + .list-row::before {
@@ -254,8 +269,8 @@ button.expiry-summary-item:hover { background: var(--fill); }
   display: flex; flex-wrap: wrap; column-gap: 8px;
   color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums;
 }
-.expiry-summary-item.critical .badge { color: var(--critical); background: var(--critical-bg); }
-.expiry-summary-item.soon .badge { color: var(--soon); background: var(--soon-bg); }
+.expiry-summary-item.critical .badge { color: var(--critical); background: var(--critical-bg); font-weight: 600; }
+.expiry-summary-item.soon .badge { color: var(--soon); background: var(--soon-bg); font-weight: 600; }
 
 /* A card or award line the summary led to: a short glow that fades. */
 .account { scroll-margin-top: 56px; }
@@ -350,9 +365,16 @@ button.expiry-summary-item:hover { background: var(--fill); }
 .acc-title { flex: 1; display: flex; flex-direction: column; min-width: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
 .acc-member { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .acc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.read-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--soon); }
-.read-hint button.link { font-size: 12px; flex: none; }
-.acc-updated { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* What a card's record lacks (Bilt). Grey: the saved data is still shown and nothing is urgent. */
+.card-note { font-size: 12px; color: var(--muted); }
+/* Top right of a card: when it was read (or what went wrong), its refresh icon, then "…". */
+.acc-refresh { flex: none; display: flex; align-items: center; gap: 0; margin-right: -6px; }
+.acc-updated { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.acc-updated.issue { color: var(--text); }
+button.card-refresh { padding: 4px 5px; color: var(--muted); }
+button.card-refresh svg { width: 14px; height: 14px; }
+button.card-refresh:disabled { opacity: 1; color: var(--faint); }
+button.card-refresh.spinning { color: var(--accent); }
 .acc-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; margin-top: 3px; }
 .acc-sub .chip { font-size: 10px; padding-block: 1px; }
 button.more { margin-right: -6px; color: var(--muted); }
@@ -396,7 +418,7 @@ button.more[aria-expanded="true"] { color: var(--accent); background: var(--acce
    An inferred date has a dotted underline; the formula or rule is on hover. */
 .stats .expiry { display: flex; flex-direction: column; margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--muted); }
 .stats .expiry .line { overflow-wrap: anywhere; }
-.stats .expiry .calm { color: var(--ok); font-weight: 600; }
+.stats .expiry .calm { color: var(--text); }
 .stats .expiry .date { color: var(--text); }
 .stats .expiry .inferred { text-decoration: underline dotted var(--faint); text-underline-offset: 3px; }
 .stats .expiry .unknown, .stats .expiry .tag { color: var(--muted); }
@@ -416,13 +438,13 @@ button.more[aria-expanded="true"] { color: var(--accent); background: var(--acce
 .meter-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent); }
 .meter-tick { position: absolute; top: -2px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: var(--faint); }
 .meter-tick.reached { background: var(--surface); }
-.meter-tick.next { background: var(--soon-dot); }
+.meter-tick.next { background: var(--text); }
 /* A tier the member already has (e.g. from a credit card) though the count hasn't reached it. */
 .meter-tick.held { top: -3px; width: 8px; height: 12px; margin-left: -4px; border-radius: 3px; background: var(--accent); }
 .meter-labels { position: relative; height: 13px; margin-top: 3px; font-size: 10px; line-height: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .meter-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; cursor: help; }
 .meter-labels span:last-child { transform: translateX(-100%); }
-.meter-labels span.next { color: var(--soon); font-weight: 600; }
+.meter-labels span.next { color: var(--text); font-weight: 600; }
 .meter-labels span.held { color: var(--accent); font-weight: 600; }
 /* Ways to a tier: cards side by side are alternatives with "or" between them; bars stacked in one
    card must all be met, with "+" between them. */
@@ -438,7 +460,7 @@ button.more[aria-expanded="true"] { color: var(--accent); background: var(--acce
 .meter-ways.stacked .meter-or { line-height: 14px; }
 .meter-and { margin: 0 0 -5px; text-align: center; font-size: 11px; font-weight: 600; line-height: 11px; color: var(--muted); }
 
-/* Awards: rows with a dot for how soon each one expires. */
+/* Awards: rows with how long each one has left. Only the soon ones are coloured pills. */
 .awards-head { margin: 0 0 -6px; font-size: 12px; color: var(--muted); }
 .awards { list-style: none; margin: 0 calc(var(--row-x) * -1); padding: 0; border-top: 0.5px solid var(--separator); }
 .award { position: relative; display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 7px var(--row-x); }
@@ -455,12 +477,11 @@ button.more[aria-expanded="true"] { color: var(--accent); background: var(--acce
 .soon > .dot { background: var(--soon-dot); }
 .ok > .dot { background: var(--ok-dot); }
 .badge {
-  flex: none; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
-  color: var(--muted); background: var(--fill); font-variant-numeric: tabular-nums;
+  flex: none; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px;
+  color: var(--muted); font-variant-numeric: tabular-nums;
 }
-.award.critical .badge { color: var(--critical); background: var(--critical-bg); }
-.award.soon .badge { color: var(--soon); background: var(--soon-bg); }
-.award.ok .badge { color: var(--ok); background: var(--ok-bg); }
+.award.critical .badge { color: var(--critical); background: var(--critical-bg); font-weight: 600; }
+.award.soon .badge { color: var(--soon); background: var(--soon-bg); font-weight: 600; }
 .award.expired { opacity: 0.55; }
 .award.expired .award-label { text-decoration: line-through; }
 .awards + .muted { margin-top: -4px; }

@@ -78,7 +78,7 @@ const hyatt = {
   parse: parseHyattPage,
   inferredNote: (lastActivity) => `最后一次赚分或用分 ${lastActivity} + 24 个月。只用免房券、0 积分的入住不算。`,
   inactivityRule: '连续 24 个月没有赚分或用分，积分才会过期',
-  pointsNote: 'Hyatt 不显示积分过期日：连续 24 个月没有赚分或用分才清零。点「一键抓取」会去 Account Activity 推算。',
+  pointsNote: 'Hyatt 不显示积分过期日：连续 24 个月没有赚分或用分才清零。点卡片上的刷新图标会去 Account Activity 推算。',
 };
 
 const marriott = {
@@ -109,7 +109,7 @@ const marriott = {
   ],
   parse: parseMarriottPage,
   openTabBalance: { note: '本次积分来自你已打开的 Marriott 账户页。', replacesWarning: MARRIOTT_BALANCE_MISSING },
-  pointsNote: 'Marriott 的 My Account 页面会直接显示积分过期日；点「一键抓取」读一次。',
+  pointsNote: 'Marriott 的 My Account 页面会直接显示积分过期日；点卡片上的刷新图标读一次。',
   inactivityRule: '连续 24 个月没有积分活动（入住或用分），积分才会过期',
 };
 
@@ -227,7 +227,8 @@ const american = {
   signedIn: americanSignedIn,
   parse: parseAmericanPage,
   balanceLabel: '里程',
-  pointsNote: 'AAdvantage 账户总览会显示最早的里程到期日。点「一键抓取」更新。',
+  inactivityRule: '连续 24 个月没有赚里程或用里程，里程才会过期',
+  pointsNote: 'AAdvantage 账户总览会显示最早的里程到期日。点卡片上的刷新图标更新。',
 };
 
 const alaska = {
@@ -293,12 +294,12 @@ const bilt = {
     if (!missing.length) return null;
     return {
       text: `未读到 ${missing.join('、')}`,
-      tip: 'Bilt 只在打开的页面里显示 Bilt Cash 和消费记录，后台刷新读不到；没有最近消费也就推算不了积分过期日。点「一键抓取」会在前台读。',
+      tip: 'Bilt 只在打开的页面里显示 Bilt Cash 和消费记录，后台刷新读不到；没有最近消费也就推算不了积分过期日。点卡片右上角的刷新图标会在前台读一次 Bilt。',
     };
   },
   inferredNote: (lastActivity) => `最近一次账户活动 ${lastActivity} + 18 个月。只算交房租、Bilt 卡消费、兑换或转出积分、Bilt 抽奖；合作方送的积分不算。`,
   inactivityRule: '连续 18 个月没有账户活动（交房租、Bilt 卡消费、兑换或转出积分），积分才会过期',
-  pointsNote: 'Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点「一键抓取」会按最近的消费、转点和兑换推算。',
+  pointsNote: 'Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点卡片上的刷新图标会按最近的消费、转点和兑换推算。',
 };
 
 const chase = {

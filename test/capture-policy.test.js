@@ -39,7 +39,7 @@ test('a capture is refused off the account pages, while rendering, or for the wr
   assert.equal(capturedRecord({ program: marriott, read: off, parsed: ok(), source: 'auto-visit' }).reason, 'not-account-page');
   const failed = capturedRecord({ program: marriott, read: off, parsed: { ok: false, error: 'x' }, source: 'auto-visit' });
   assert.equal(failed.reason, 'not-account-page');
-  assert.match(failed.error, /一键抓取/);
+  assert.match(failed.error, /刷新图标/);
   assert.equal(capturedRecord({ program: marriott, read: read(), parsed: { ok: false, reason: 'login-needed', error: 'x' }, source: 'one-click' }).reason,
     'login-needed');
 

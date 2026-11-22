@@ -10,6 +10,7 @@ import {
 import { group, h } from '../dom.js';
 import { brandIcon } from './brand.js';
 import { spanText } from '../../lib/dates.js';
+import { memberText } from '../../lib/mask.js';
 import { badgeText, shownMember, shownMoney, shownNumber, ui } from '../ui.js';
 import { revealAccount } from './accounts.js';
 
@@ -39,7 +40,7 @@ function itemRow({ item, count, accountKey, programName, memberLast4, program },
       h('span', { class: 'award-label' }, name,
         value ? h('b', { class: 'award-value' }, ` ${value}`) : null,
         count > 1 ? h('span', { class: 'count' }, ` ×${count}`) : null,
-        showMember && memberLast4 ? h('span', { class: 'muted' }, ` ··${shownMember(memberLast4)}`) : null),
+        showMember && memberLast4 ? h('span', { class: 'muted' }, ` ${memberText(shownMember(memberLast4))}`) : null),
       item.deadlineLabel ? h('span', { class: 'expiry-summary-meta' }, item.deadlineLabel) : null,
     ),
     h('span', { class: 'badge' }, badgeText(item))));

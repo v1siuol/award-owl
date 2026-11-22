@@ -150,7 +150,7 @@ test('Hilton awards are shown, exported and reminded through the existing accoun
   const settings = normalizeSettings({ syncPrograms: ['hilton'] });
   assert.equal(buildDashboard(records, settings, date).expiringSoon, 2);
   assert.equal(dueReminders({ records, settings, today: date }).notifications.length, 2);
-  assert.match(toCSV(records, date), /Hilton Honors,··4321,Diamond Reserve,61025/);
+  assert.match(toCSV(records, date), /Hilton Honors,尾号 4321,Diamond Reserve,61025/);
   const exported = toJSON(maskRecords(records));
   assert.match(exported, /Hilton Free Night Reward/);
   assert.doesNotMatch(exported, /4321|61025|9123456789/);

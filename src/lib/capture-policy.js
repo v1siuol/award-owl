@@ -4,6 +4,7 @@
 import { captureChangeDetails } from './capture-changes.js';
 import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
 import { loginAction } from './login-wait.js';
+import { memberText } from './mask.js';
 import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from './dialog-block.js';
 
 export const CAPTURE_TIMEOUT_ERROR = '抓取超时（1 分钟）。';
@@ -26,7 +27,7 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
   const onAccountPage = program.pages.some(({ matches }) => matches(read.url));
   const blocked = blockedFields(read.blocked, parsed, onAccountPage);
   if (!parsed.ok) {
-    const error = onAccountPage ? parsed.error : '这个页面上没有积分和券的信息。点「一键抓取」，插件会自己去账户页面读。';
+    const error = onAccountPage ? parsed.error : '这个页面上没有积分和券的信息。点插件右上角的刷新图标，插件会自己去账户页面读。';
     return { ...parsed, error, blocked, reason: onAccountPage ? parsed.reason || 'no-data' : 'not-account-page', diagnostics };
   }
   let record = withoutBlockedAwards({ ...parsed.record, captureSource: source }, [...blocked, ...partial]);
@@ -186,7 +187,7 @@ export function runChanges(updates, today, settings) {
     removed += diff.removed;
     const lines = diff.changes;
     const member = saved.after.account?.memberLast4;
-    return updates.size > 1 && member ? lines.map((line) => `··${member} ${line}`) : lines;
+    return updates.size > 1 && member ? lines.map((line) => `${memberText(member)} ${line}`) : lines;
   });
   return { changes, added, removed };
 }
@@ -207,7 +208,7 @@ export function programSummary(program, res) {
       ...base,
       ok: false,
       skipped: true,
-      text: `${program.name}：没登录，已跳过。登录 ${program.site} 后再点「一键抓取」。`,
+      text: `${program.name}：没登录，已跳过。登录 ${program.site} 后再点刷新。`,
       action: login,
     };
   }

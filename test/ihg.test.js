@@ -102,5 +102,5 @@ test('IHG certificates participate in reminders and exports', () => {
   const { notifications } = dueReminders({ records, settings, today });
   assert.equal(notifications.length, 1);
   assert.match(notifications[0].message, /2026-12-02/);
-  assert.match(toCSV(records, today), /IHG One Rewards,··3456,Platinum Elite,18232/);
+  assert.match(toCSV(records, today), /IHG One Rewards,尾号 3456,Platinum Elite,18232/);
 });

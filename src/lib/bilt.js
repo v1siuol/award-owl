@@ -163,7 +163,7 @@ export function parseBiltPage({ html, url = '', title = '', capturedAt = new Dat
   if (cashUnsure) warnings.push('Bilt Cash 一直显示 $0.00，像是没加载完，保留上次的余额。如果你的 Bilt Cash 确实是 $0，可以忽略这条。');
   else if (onWallet && !cash) warnings.push('Wallet 页面上没读到 Bilt Cash 余额。');
   if (card.panel && !card.latest) {
-    warnings.push(`Wallet 上没看到 Bilt 卡最近的消费（等了 ${Math.round((waitedMs || 0) / 1000)} 秒），积分过期日沿用上次的推算。后台刷新时 Bilt 不加载交易记录，点「一键抓取」会在前台读。`);
+    warnings.push(`Wallet 上没看到 Bilt 卡最近的消费（等了 ${Math.round((waitedMs || 0) / 1000)} 秒），积分过期日沿用上次的推算。后台刷新时 Bilt 不加载交易记录，点 Bilt 卡片上的刷新图标会在前台读。`);
   }
   if (!onWallet && !onActivity) warnings.push('这个页面不是 Bilt 的 Wallet 或 Rewards Activity，只更新了等级和积分。');
 

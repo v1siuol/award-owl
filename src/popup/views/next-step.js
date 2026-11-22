@@ -25,8 +25,9 @@ async function readLoginNow(programId) {
   render();
 }
 
-const act = (action) => {
-  if (action.type === 'one-click') return oneClick();
+// Runs a status action: the top line's, or a card's (siteIssue), which is for that site alone.
+export const act = (action) => {
+  if (action.type === 'one-click') return oneClick(action.programIds);
   if (action.type === 'open') return chrome.tabs.create({ url: action.url });
   if (action.type === 'chase-login') return startChaseLogin();
   if (action.type === 'chase-current-page') return startChaseLogin(true);
@@ -113,7 +114,7 @@ function loginWaitLine() {
     dismiss: '取消等待', cancel: 'cancelLogins' });
 }
 
-export function nextStepView(captureStatus) {
+export function nextStepView() {
   const status = canSyncProgram(ui.dashboard?.settings, CHASE.id) ? ui.chaseLogin?.status : null;
   if (!ui.busy && status === 'waiting' && ui.chaseLogin.expiresAt > Date.now()) {
     // On the waiting tab itself "回到 Chase" would do nothing: offer the read of this page instead.
@@ -139,9 +140,6 @@ export function nextStepView(captureStatus) {
   const step = nextStep({ dashboard: ui.dashboard, busy: ui.busy, autoPromptDone: readPref('autoPromptDone') === '1',
     notifyPromptDone: readPref(NOTIFY_PROMPT_DONE) === '1' });
   if (!step) return null;
-  // The result box below already has a button per signed-out site: no second line asking the same.
-  const signIn = (action) => action?.type === 'login' || action?.type === 'chase-login';
-  if (signIn(step.action) && captureStatus?.actions?.some(signIn)) return null;
   if (step.kind === 'onboarding') return startView();
   if (step.kind === 'notify-prompt') return notifyPromptView(step);
   if (step.kind === 'auto-prompt') return autoPromptView(step);

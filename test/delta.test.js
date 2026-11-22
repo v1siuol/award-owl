@@ -86,7 +86,7 @@ test('Delta travel rewards participate in reminders and exports', () => {
   assert.ok(notifications.some(({ message }) => /CA\$175\.50.*2027-01-25/.test(message)));
   assert.ok(notifications.some(({ message }) => /Companion Certificate 完成旅行截止 2026-12-08/.test(message)));
   const csv = toCSV(records, today);
-  assert.match(csv, /Delta Air Lines,··5678,SkyMiles Member,28640/);
+  assert.match(csv, /Delta Air Lines,尾号 5678,SkyMiles Member,28640/);
   assert.match(csv, /4299\.5 MQD/);
   assert.match(csv, /Delta eCredit CA\$175\.50/);
   assert.doesNotMatch(toCSV(maskRecords(records), today), /175\.50|5678|28640/);

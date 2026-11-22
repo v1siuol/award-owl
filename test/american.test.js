@@ -112,7 +112,7 @@ test('AAdvantage miles and credits feed reminders, progress reporting and masked
   assert.ok(notifications.some(({ message }) => /Trip Credit \$145\.25.*2026-12-14/.test(message)));
   assert.ok(notifications.some(({ message }) => /Flight Credit CA\$220\.50.*2027-01-20/.test(message)));
   assert.ok(captureChanges(initial.saved, today, settings).some((message) => /2027-02-28 截止/.test(message)));
-  assert.match(toCSV(records, today), /American Airlines,··T5QP,AAdvantage Member,18740/);
+  assert.match(toCSV(records, today), /American Airlines,尾号 T5QP,AAdvantage Member,18740/);
   assert.match(toCSV(records, today), /34280 Loyalty Points/);
   assert.doesNotMatch(toJSON(maskRecords(records), capturedAt), /T5QP|18740|145\.25|220\.5|00104215789/);
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { agoText, nextStep } from '../src/lib/next-step.js';
+import { agoText, nextStep, siteIssue } from '../src/lib/next-step.js';
 import { programById } from '../src/lib/programs.js';
 import { normalizeSettings } from '../src/lib/store.js';
 
@@ -34,7 +34,7 @@ test('saved records with no enabled sites show a restore hint instead of onboard
   assert.equal(nextStep({ dashboard: saved, now: NOW }).kind, 'no-programs');
 });
 
-test('a site that needs the user comes first, worst problem first', () => {
+test("a site's sign-in, dialog or timeout is on its card, not the top line", () => {
   const settings = { syncPrograms: ['hyatt', 'marriott', 'delta'] };
   const accounts = [account('hyatt'), account('marriott'), account('delta')];
   const auto = {
@@ -42,20 +42,19 @@ test('a site that needs the user comes first, worst problem first', () => {
     marriott: { lastResult: 'blocked-by-dialog', lastBlockedPage: 'awards' },
     hyatt: { lastResult: 'login-needed' },
   };
-  assert.deepEqual(step({ settings, accounts, auto }), {
-    kind: 'attention', text: 'World of Hyatt 需要重新登录',
-    action: { type: 'login', programId: 'hyatt', label: '去登录', detail: '打开 hyatt.com，登录后会自动读取。' },
+  assert.equal(step({ settings, accounts, auto }).kind, 'notify-prompt', 'the top line goes on to the next thing');
+  assert.deepEqual(siteIssue(programById('hyatt'), auto.hyatt), {
+    result: 'login-needed', short: '未登录', text: '上次抓取时没登录',
+    action: { type: 'login', programId: 'hyatt', label: '登录并抓取', detail: '打开 hyatt.com，登录后会自动读取。' },
   });
-  const dialog = step({ settings, accounts, auto: { ...auto, hyatt: { lastResult: 'ok' } } });
-  assert.equal(dialog.text, 'Marriott Bonvoy 有网页弹窗挡住了');
-  assert.equal(dialog.action.url, programById('marriott').pages[0].url);
-  const timeouts = step({ settings, accounts, auto: { delta: { lastResult: 'timeout' }, hyatt: { lastResult: 'timeout' } } });
-  assert.deepEqual([timeouts.text, timeouts.detail, timeouts.action.type], ['2 个网站上次抓取超时', 'World of Hyatt、Delta Air Lines', 'one-click']);
-  const signedOut = step({ settings, accounts, auto: { hyatt: { lastResult: 'login-needed' }, marriott: { lastResult: 'login-needed' } } });
-  assert.deepEqual([signedOut.text, signedOut.detail, signedOut.action.label, signedOut.action.programId],
-    ['2 个网站需要重新登录', 'World of Hyatt、Marriott Bonvoy', '先登录 hyatt.com', 'hyatt'], 'the button says which site it is for');
-  assert.notEqual(step({ settings: { syncPrograms: ['marriott'] }, accounts, auto }).text, 'World of Hyatt 需要重新登录',
-    'a site the user no longer syncs is not their problem');
+  assert.equal(siteIssue(programById('chase'), { lastResult: 'login-needed' }).action.type, 'chase-login', 'Chase signs in its own way');
+  const dialog = siteIssue(programById('marriott'), auto.marriott);
+  assert.deepEqual([dialog.short, dialog.text, dialog.action], ['被弹窗挡住', '上次被网页弹窗挡住了', { type: 'one-click', label: '重新抓取', programIds: ['marriott'] }],
+    'the refresh icon tries again; a dialog still there gets its button in the result');
+  assert.deepEqual(siteIssue(programById('delta'), auto.delta).action, { type: 'one-click', label: '重新抓取', programIds: ['delta'] },
+    'a retry reads that site alone');
+  assert.equal(siteIssue(programById('hyatt'), { lastResult: 'ok' }), null);
+  assert.equal(siteIssue(programById('hyatt'), undefined), null);
 });
 
 test('then a missing permission for automatic refresh, a site never captured, and old data', () => {
@@ -72,7 +71,7 @@ test('then a missing permission for automatic refresh, a site never captured, an
   assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] } }).text, '2 个网站还没抓取');
 
   const stale = step({ accounts: [account('hyatt', { stale: true, refreshAge: 45 })] });
-  assert.deepEqual([stale.kind, stale.text, stale.action.label], ['stale', 'World of Hyatt 45 天没更新', '一键抓取']);
+  assert.deepEqual([stale.kind, stale.text, stale.action.label], ['stale', 'World of Hyatt 45 天没更新', '全部刷新']);
   assert.equal(step({ accounts: [account('hyatt', { stale: true, refreshAge: null })] }).text, '1 个账户的数据较旧');
 });
 

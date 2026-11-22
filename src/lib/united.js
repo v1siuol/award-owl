@@ -196,7 +196,7 @@ function parseTravelBankPage(source, url, title, capturedAt, member) {
   if (!travelBank && SIGN_IN.test(htmlToLines(source).join(' '))) {
     return { ok: false, reason: 'login-needed', error: '请先登录 United MileagePlus。' };
   }
-  if (!member) return { ok: false, reason: 'missing-member', error: '请用「一键抓取」核对 MileagePlus 账号后再同步 TravelBank。' };
+  if (!member) return { ok: false, reason: 'missing-member', error: '请先刷新一次 United，核对 MileagePlus 账号后再同步 TravelBank。' };
   if (!travelBank) return { ok: false, reason: 'missing-balance', error: '没读到 TravelBank 余额。' };
   return {
     ok: true,

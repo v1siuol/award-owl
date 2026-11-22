@@ -114,7 +114,8 @@ const handlers = {
     await Promise.all([disarmOneClick(), disarmLogin()]);
     return { ok: true };
   },
-  oneClick: () => oneClick(),
+  // programIds: only these sites (a card's own button); none for every synced site.
+  oneClick: (msg) => oneClick(Array.isArray(msg.programIds) ? msg.programIds.map(String) : null),
   // Sign in again, then read: any program (Chase through its own flow).
   startLogin: (msg) => startLogin(String(msg.programId), msg.currentPage === true),
   startChaseLogin: (msg) => startChaseLogin(msg.currentPage === true),

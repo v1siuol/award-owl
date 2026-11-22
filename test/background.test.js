@@ -16,9 +16,9 @@ import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
-import { nextStep } from '../src/lib/next-step.js';
+import { siteIssue } from '../src/lib/next-step.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
-import { PROGRAMS } from '../src/lib/programs.js';
+import { PROGRAMS, programById } from '../src/lib/programs.js';
 import { htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
 
@@ -204,6 +204,17 @@ test('one click reads every selected program and saves one account each', async 
   assert.equal(chase.points.expiresAt, null);
 });
 
+test("a card's own button reads only its site", async () => {
+  const before = local.dump().records;
+  const res = await send({ type: 'oneClick', programIds: ['bilt'] });
+  assert.deepEqual(res.results.map((r) => r.programId), ['bilt']);
+  const after = local.dump().records;
+  for (const [key, record] of Object.entries(after)) {
+    if (record.program !== 'bilt') assert.equal(record.capturedAt, before[key].capturedAt, `${key} was not read again`);
+  }
+  assert.deepEqual([...tabs.values()], [USER_TAB]);
+});
+
 test('a disabled program disappears from the popup and returns with its saved data when enabled', async () => {
   const before = local.dump();
   const hidden = await send({ type: 'setSyncProgram', programId: 'chase', enabled: false });
@@ -291,7 +302,7 @@ test('Chase resumes on the account selector and saves every card with visit refr
     assert.equal(tabs.get(tabId).active, true);
     const resumed = session.dump().lastOneClick.results.find((r) => r.programId === 'chase');
     assert.equal(resumed.ok, true);
-    assert.deepEqual(resumed.changes, ['··0075 读到积分余额 1,250', '··6004 读到积分余额 0']);
+    assert.deepEqual(resumed.changes, ['尾号 0075 读到积分余额 1,250', '尾号 6004 读到积分余额 0']);
     assert.equal(session.dump().lastOneClick.results.length, PROGRAMS.length);
     assert.ok(!notifications.some((item) => item.id === 'chase-captured'), 'the popup shows the result; no notification');
   } finally {
@@ -856,13 +867,12 @@ test('a visit that reads Chase signed in clears the earlier "需要重新登录"
   tabs.set(mine.id, mine);
   activate(mine.id);
   try {
-    assert.equal(nextStep({ dashboard: (await send({ type: 'dashboard' })).dashboard, autoPromptDone: true, notifyPromptDone: true }).action.label,
-      '前往 Chase 官网');
+    const chaseIssue = async () => siteIssue(programById('chase'), (await send({ type: 'dashboard' })).dashboard.auto.chase);
+    assert.equal((await chaseIssue()).action.type, 'chase-login');
     await onUpdated(mine.id, { status: 'complete' }, { ...mine });
     for (let i = 0; i < 50 && local.dump().autoRefresh.chase.lastResult !== 'ok'; i += 1) await new Promise(setImmediate);
     assert.equal(local.dump().autoRefresh.chase.lastResult, 'ok');
-    assert.notEqual(nextStep({ dashboard: (await send({ type: 'dashboard' })).dashboard, autoPromptDone: true, notifyPromptDone: true })?.kind,
-      'attention', 'the popup no longer asks to sign in');
+    assert.equal(await chaseIssue(), null, 'the card no longer asks to sign in');
   } finally {
     await send({ type: 'saveSettings', settings: { autoCapture: false } });
     tabs.delete(mine.id);

@@ -3,21 +3,25 @@
 
 export const MASK = '•••';
 
+// How a member or card number is shown: its last four, as "尾号 5678" so it never reads as a count
+// next to a balance. Masking finds member numbers by this prefix.
+export const memberText = (last4) => `尾号 ${last4}`;
+
 // A money amount with its currency sign kept: "$•••", "CA$•••".
 export const maskMoney = (formatted) => String(formatted).replace(/\d[\d,]*(?:\.\d+)?/, MASK);
 
 // Lines that report a balance ("读到积分余额 87,250", "积分 +1,000（381 → 1,381）", "PlusPoints 40 → 80").
 // Tier progress (PQP, nights) and counted awards ("新增 PlusPoints 40 点") stay, as on the cards.
-const BALANCE_LINE = /余额|(?:^|：)\s*(?:··••••\s+)?(?:积分|里程|PlusPoints)\s/;
+const BALANCE_LINE = /余额|(?:^|：)\s*(?:尾号 ••••\s+)?(?:积分|里程|PlusPoints)\s/;
 // Numbers that are not part of a date or time ("2026-12-10", "12:00").
 const NUMBER = /(?<![\d\-:/.])[+\-−]?\d[\d,]*(?:\.\d+)?(?![\d\-:/])/g;
 
-// Masks one line of capture text: money amounts and "··1234" member numbers always, every number
+// Masks one line of capture text: money amounts and "尾号 1234" member numbers always, every number
 // on a balance line.
 export function maskText(text) {
   const s = String(text)
     .replace(/(?:[A-Z]{0,3}\$|[€£])\s?\d[\d,]*(?:\.\d+)?/g, (m) => maskMoney(m))
-    .replace(/··[A-Z0-9]{4}\b/gi, '··••••');
+    .replace(/尾号 [A-Z0-9]{4}\b/gi, '尾号 ••••');
   return s.split(' · ').map((part) => BALANCE_LINE.test(part)
     ? part.replace(NUMBER, (m) => (/^[+\-−]/.test(m) ? `${m[0]}${MASK}` : MASK))
     : part).join(' · ');

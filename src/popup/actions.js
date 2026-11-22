@@ -7,11 +7,13 @@ import { PROGRAMS, programById, syncablePrograms } from '../lib/programs.js';
 import { programsWithoutPermission, requestHostPermission, siteNames } from './permissions.js';
 import { refresh, render, report, send, showError, ui } from './ui.js';
 
-export async function oneClick() {
-  const programs = syncablePrograms(ui.dashboard?.settings);
+// programIds: only these sites (a card's own "重新抓取"); none for every synced site.
+export async function oneClick(programIds = null) {
+  const programs = syncablePrograms(ui.dashboard?.settings).filter((program) => !programIds || programIds.includes(program.id));
   if (!programs.length || ui.busy || ui.savingPrograms) return;
   ui.busy = true;
   ui.ownRun = true;
+  ui.runPrograms = programs.map((program) => program.id);
   render();
   try {
     const missing = programsWithoutPermission(programs);
@@ -26,7 +28,7 @@ export async function oneClick() {
     }
     ui.status = { kind: 'ok', text: '抓取中…', details: ['正在打开后台标签页'], progress: 0 };
     render();
-    const res = await send({ type: 'oneClick' });
+    const res = await send({ type: 'oneClick', ...(programIds && { programIds }) });
     if (res?.dashboard) ui.dashboard = res.dashboard;
     ui.status = { captureResult: res || {} };
     ui.statusOpen = {};
@@ -35,6 +37,7 @@ export async function oneClick() {
   } finally {
     ui.busy = false;
     ui.ownRun = false;
+    ui.runPrograms = null;
     render();
   }
 }

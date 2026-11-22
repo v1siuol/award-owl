@@ -7,12 +7,14 @@ import { localDateOf, spanText } from '../../lib/dates.js';
 import { expiryIsFar, firstReminderDays } from '../../lib/expiry.js';
 import { pointsExpiryExempt, programById } from '../../lib/programs.js';
 import { staleAge } from '../../lib/store.js';
-import { agoText } from '../../lib/next-step.js';
+import { agoText, siteIssue } from '../../lib/next-step.js';
+import { memberText } from '../../lib/mask.js';
 import { tierTone } from '../../lib/tiers.js';
-import { deleteAccount, oneClick } from '../actions.js';
+import { deleteAccount } from '../actions.js';
 import { h, icon } from '../dom.js';
 import { badgeText, render, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
 import { brandIcon } from './brand.js';
+import { act } from './next-step.js';
 import { premierProgressMetric, tierProgressMetric } from './progress.js';
 
 // Nothing to say while data is fresh. A piece not read for the stale period (30 days by default)
@@ -22,7 +24,7 @@ function staleMark(timestamp) {
   const staleDays = ui.dashboard?.settings?.staleDays ?? 30;
   if (staleAge(timestamp, today, staleDays) == null) return null;
   const day = localDateOf(timestamp);
-  return h('span', { class: 'stale-mark', 'data-tip': `上次更新 ${day}，超过 ${staleDays} 天。点「一键抓取」刷新` },
+  return h('span', { class: 'stale-mark', 'data-tip': `上次更新 ${day}，超过 ${staleDays} 天。点卡片右上角的刷新图标更新` },
     `${spanText(day, today)}前`);
 }
 
@@ -33,14 +35,18 @@ function expiryLines(p, program, tier) {
   const line = (...parts) => h('span', { class: 'line' }, parts);
   if (pointsExpiryExempt(program, tier, p)) return [line(program?.pointsNeverExpireLabel || '不过期')];
   // An active account: the date keeps moving out, so no countdown until a reminder is near.
-  if (expiryIsFar(p, today, ui.dashboard?.settings)) {
-    const ago = spanText(p.lastActivity, today);
+  // Without the last activity (American shows only the date) there is no "最近活动" line.
+  if (expiryIsFar(program, p, today, ui.dashboard?.settings)) {
     const tip = [
-      `${program?.name || ''} ${program?.inactivityRule || '一段时间没有活动，积分才会过期'}。`,
-      `按最近一次活动 ${p.lastActivity}，最早 ${p.expiresAt} 过期${p.expiresInferred ? '（推算）' : ''}；有新活动会往后推。`,
+      `${program.name} ${program.inactivityRule}。`,
+      p.lastActivity
+        ? `按最近一次活动 ${p.lastActivity}，最早 ${p.expiresAt} 过期${p.expiresInferred ? '（推算）' : ''}；有新活动会往后推。`
+        : `${p.expiresInferred ? '推算' : '网站显示'}最早 ${p.expiresAt} 过期；有新活动会往后推。`,
       `离过期不到 ${firstReminderDays(ui.dashboard?.settings)} 天时才显示日期并提醒。`,
     ].join('\n');
-    return [line(h('span', { class: 'calm info', 'data-tip': tip }, '持续有效')), line(`最近活动 ${ago ? `${ago}前` : '今天'}`)];
+    const ago = p.lastActivity && spanText(p.lastActivity, today);
+    return [line(h('span', { class: 'calm info', 'data-tip': tip }, '持续有效')),
+      p.lastActivity ? line(`最近活动 ${ago ? `${ago}前` : '今天'}`) : null];
   }
   if (p.expiresAt) {
     const tip = p.expiresInferred
@@ -150,7 +156,7 @@ document.addEventListener('scroll', () => closeMenu(), true);
 
 function accountActions(acc, label = acc.programName) {
   const remove = async () => {
-    const who = acc.account?.memberLast4 ? ` ··${acc.account.memberLast4}` : '';
+    const who = acc.account?.memberLast4 ? ` ${memberText(acc.account.memberLast4)}` : '';
     if (!confirm(`删除 ${acc.programName}${who} 的本地数据？`)) return;
     await deleteAccount(acc.accountKey);
   };
@@ -173,10 +179,10 @@ export function chaseGroupView(accounts, handle) {
   const capturedAt = accounts.map((account) => account.pointsCapturedAt ?? account.capturedAt).filter(Boolean).sort()[0];
   return h('article', { class: 'card account', 'data-key': first.accountKey },
     h('div', { class: 'acc-head' }, handle, brandIcon(first.program, 28), h('span', { class: 'acc-title' }, first.programName),
-      updatedView(accounts.map((account) => account.capturedAt).filter(Boolean).sort().at(-1))),
+      refreshView(first.program, accounts.map((account) => account.capturedAt).filter(Boolean).sort().at(-1))),
     statsGrid([balanceStat({ points: { balance }, capturedAt }, programById(first.program), '积分合计')]),
     h('ul', { class: 'chase-cards', 'aria-label': 'Chase 卡片明细' }, accounts.map((account) => {
-      const suffix = `··${shownMember(account.account.memberLast4)}`;
+      const suffix = memberText(shownMember(account.account.memberLast4));
       const actions = accountActions(account, `Chase ${suffix}`);
       return h('li', null,
         h('div', { class: 'chase-card-line' }, h('span', { class: 'chase-card-number' }, suffix,
@@ -185,21 +191,30 @@ export function chaseGroupView(accounts, handle) {
     })));
 }
 
-// When the card's data was last read ("3 分钟前更新"), every time, not just when it is old: a read
-// that found nothing new shows no result, and this is how the user sees it did happen.
-function updatedView(capturedAt) {
+// The card's top right: when its data was last read ("3 分钟前更新"), every time, so a read that found
+// nothing new still shows it happened; or, when the site's last run failed, what happened
+// ("未登录"). Then the refresh icon, which reads this site alone (signed out: sign in, then read).
+function refreshView(programId, capturedAt) {
+  const program = programById(programId);
+  const issue = siteIssue(program, ui.dashboard?.auto?.[programId]);
   const ago = capturedAt && agoText(capturedAt, Date.now());
-  if (!ago) return null;
-  return h('span', { class: 'acc-updated', 'data-tip': `上次读取：${new Date(capturedAt).toLocaleString('zh-CN', { hour12: false })}` },
-    ago === '刚刚' ? '刚刚更新' : `${ago}更新`);
+  const read = capturedAt && `上次读取：${new Date(capturedAt).toLocaleString('zh-CN', { hour12: false })}`;
+  const label = issue ? issue.short : ago && (ago === '刚刚' ? '刚刚更新' : `${ago}更新`);
+  const action = issue?.action || { type: 'one-click', label: '重新抓取', programIds: [programId] };
+  const turning = ui.busy && ui.runPrograms?.includes(programId);
+  return h('span', { class: 'acc-refresh' },
+    label ? h('span', { class: `acc-updated${issue ? ' issue' : ''}`, 'data-tip': [issue?.text, read].filter(Boolean).join('\n') }, label) : null,
+    h('button', {
+      type: 'button', class: `ghost icon-button card-refresh${turning ? ' spinning' : ''}`, disabled: ui.busy,
+      'aria-label': `${action.label} ${program?.name || ''}`.trim(), 'data-tip': action.label, onclick: () => act(action),
+    }, icon('refresh')));
 }
 
-// What the stored record still lacks (Bilt: what a background read leaves out): a short warning,
-// the why on hover, and the button that gets it.
-function readHintView(hint) {
-  if (!hint) return null;
-  return h('p', { class: 'read-hint' }, h('span', { class: 'info', 'data-tip': hint.tip }, hint.text),
-    h('button', { type: 'button', class: 'link', disabled: ui.busy, onclick: () => oneClick() }, '一键抓取'));
+// What the stored record still lacks (Bilt: what a background read leaves out), the why on hover.
+// The card's refresh icon gets it. Plain text: the saved data is still shown, nothing is urgent.
+function readHintView(acc) {
+  const hint = programById(acc.program)?.readHint?.(acc);
+  return hint ? h('p', { class: 'card-note' }, h('span', { class: 'info', 'data-tip': hint.tip }, hint.text)) : null;
 }
 
 export function accountView(acc, handle = null) {
@@ -219,17 +234,17 @@ export function accountView(acc, handle = null) {
       h('div', { class: 'acc-title' },
         h('span', { class: 'acc-name' }, acc.programName),
         acc.account?.memberLast4 || acc.account?.tier ? h('span', { class: 'acc-sub' },
-          acc.account?.memberLast4 ? h('span', { class: 'acc-member' }, `··${shownMember(acc.account.memberLast4)}`) : null,
+          acc.account?.memberLast4 ? h('span', { class: 'acc-member' }, memberText(shownMember(acc.account.memberLast4))) : null,
           acc.account?.tier ? h('span', { class: `chip${tierTone(acc.account.tier) ? ` tier-${tierTone(acc.account.tier)}` : ''}` }, acc.account.tier) : null)
           : null),
-      updatedView(acc.capturedAt),
+      refreshView(acc.program, acc.capturedAt),
       actions.button,
     ),
     // A record without points is one whose balance the user does not track (United's miles).
     statsGrid([acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
       premier ? premierProgressMetric(premier, acc.account?.tier, staleMark(premier.capturedAt ?? acc.capturedAt)) : null,
       tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)),
-    readHintView(program?.readHint?.(acc)),
+    readHintView(acc),
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)
       ? h('p', { class: 'awards-head' }, '券列表', staleMark(acc.awardsCapturedAt))
       : null,

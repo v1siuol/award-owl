@@ -12,6 +12,7 @@ export const ui = {
   page: 'main', // 'main' or 'settings'
   busy: false,
   ownRun: false, // this popup is waiting for the one-click run it started
+  runPrograms: null, // ids the run this popup started reads: their refresh icons turn
   chaseLogin: null,
   loginWaits: null, // session `loginWaits`: sites opened for signing in again (lib/login-wait.js)
   activeTabId: null, // the tab behind the popup (its id only: AwardOwl may not see its address)

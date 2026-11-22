@@ -1,4 +1,5 @@
-// One-click capture from the popup.
+// One-click capture from the popup: every synced site, or only the sites given (a card's own
+// "重新抓取" reads just its site).
 // The first click asks for the host permission. On some platforms that prompt closes the
 // popup, so the popup "arms" the run before asking, and granting the permission starts it here.
 
@@ -39,16 +40,20 @@ async function popupIsOpen() {
   }
 }
 
-// The permission event and popup can both request the same one-click run.
+// The permission event and popup can both request the same one-click run. One run at a time: a
+// request while one is going gets that run's result.
 let oneClickRun = null;
-export function oneClick() {
-  oneClickRun ??= runOneClick().finally(() => { oneClickRun = null; });
+export function oneClick(programIds) {
+  oneClickRun ??= runOneClick(programIds).finally(() => { oneClickRun = null; });
   return oneClickRun;
 }
 
-async function runOneClick() {
+const scoped = (programs, programIds) =>
+  (programIds?.length ? programs.filter((program) => programIds.includes(program.id)) : programs);
+
+async function runOneClick(programIds) {
   await disarmOneClick();
-  const programs = syncablePrograms(await loadSettings());
+  const programs = scoped(syncablePrograms(await loadSettings()), programIds);
   if (!programs.length) {
     return { ok: false, result: 'no-selection', results: [], message: '请先选择要同步的项目。' };
   }
@@ -112,10 +117,11 @@ export async function onPermissionsAdded(added) {
   if (!added.origins?.length) return;
   const { [ARM_KEY]: armed } = await chrome.storage.session.get(ARM_KEY);
   if (!armed?.at || !Array.isArray(armed.programIds) || Date.now() - armed.at >= ARM_FOR_MS) return;
-  const programs = syncablePrograms(await loadSettings());
-  if (programs.map((program) => program.id).join(',') !== armed.programIds.join(',')) return;
+  // Every site the popup armed must still be synced.
+  const programs = scoped(syncablePrograms(await loadSettings()), armed.programIds);
+  if (programs.length !== armed.programIds.length) return;
   const origins = programs.flatMap((program) => program.origins);
   if (added.origins.some((origin) => origins.includes(origin)) && await hasHostPermission(origins)) {
-    oneClick().catch(() => {});
+    oneClick(armed.programIds).catch(() => {});
   }
 }

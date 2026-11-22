@@ -22,7 +22,8 @@ export const captureChanges = (saved, today, settings) => captureChangeDetails(s
 export function captureChangeDetails(saved, today, settings) {
   const { before, after } = saved;
   const changes = [];
-  const balanceLabel = programById(after.program)?.balanceLabel || '积分';
+  const program = programById(after.program);
+  const balanceLabel = program?.balanceLabel || '积分';
   const previousBalance = before?.points?.balance;
   const balance = after.points?.balance;
   if (balance != null && balance !== previousBalance) {
@@ -40,7 +41,7 @@ export function captureChangeDetails(saved, today, settings) {
     ['会籍', before?.account?.tier, after.account?.tier],
   ];
   // An activity pushing a far-off expiry later is routine for an active account, not news.
-  const quietExpiry = expiryIsFar(after.points, today, settings) &&
+  const quietExpiry = expiryIsFar(program, after.points, today, settings) &&
     (!before?.points?.expiresAt || after.points.expiresAt >= before.points.expiresAt);
   for (const [label, oldValue, newValue] of fields) {
     if (label === `${balanceLabel}到期日` && quietExpiry) continue;

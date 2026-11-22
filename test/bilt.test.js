@@ -141,7 +141,7 @@ test('the card says what a background read left out, and how to get it', () => {
   assert.equal(hint({ credits: { biltCash: { balance: { amount: 1, currency: 'USD' } } }, points: { lastActivity: '2026-11-20' } }), null);
   assert.equal(hint({ points: { balance: 10 } }).text, '未读到 Bilt Cash、最近消费');
   assert.equal(hint({ points: { lastActivity: '2026-11-20' } }).text, '未读到 Bilt Cash');
-  assert.match(hint({ points: {} }).tip, /后台刷新读不到.*一键抓取/);
+  assert.match(hint({ points: {} }).tip, /后台刷新读不到.*刷新图标/);
   const wallet = programById('bilt').readOptions(BILT.walletUrl);
   assert.deepEqual(wallet.backgroundReady, { selector: wallet.ready.selector, selectorText: wallet.ready.selectorText });
 });
