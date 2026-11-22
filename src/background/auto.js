@@ -1,6 +1,6 @@
 // The opt-in automatic captures: when the user opens a supported site, and on a schedule.
 
-import { programSummary, recordFound } from '../lib/capture-policy.js';
+import { listsAwards, programSummary, recordFound } from '../lib/capture-policy.js';
 import { canSyncProgram, programFor, syncablePrograms } from '../lib/programs.js';
 import { shouldAutoRefresh, shouldRefreshOnVisit } from '../lib/schedule.js';
 import { isSignedIn } from '../page/read-page.js';
@@ -40,8 +40,9 @@ const visitedRecently = (tabId) => Date.now() - (recentVisits.get(tabId) || 0) <
 // looking at, so the read is passive: it clicks and scrolls nothing and takes what is shown. These
 // pages show account data only to a signed-in user, so a read that found none (signed out, still
 // loading) does not count. A list shown only in part ("Show more") is left to the daily read in a
-// background tab, which can expand it.
-async function onAccountPageVisit(tabId, program) {
+// background tab, which can expand it. So is the list on a page that has none (Hyatt's account
+// overview): reading that page alone would never bring the awards in.
+async function onAccountPageVisit(tabId, program, url) {
   if (busy(tabId, program) || visitedRecently(tabId)) return;
   const { settings } = await loadState();
   if (!settings.autoCapture || !canSyncProgram(settings, program.id) || !(await hasHostPermission(program.origins))) return;
@@ -55,7 +56,8 @@ async function onAccountPageVisit(tabId, program) {
   await reportBackgroundRead(program,
     { result: 'ok', changes: res.changes || [], steps: [{ page: 'visit', ok: true, warnings: res.record?.warnings || [] }] });
   const state = await loadState();
-  if (!res.partial?.length || busy(tabId, program)) return;
+  const awardsLeft = res.partial?.length || (program.tracksAwards !== false && !listsAwards(program, url));
+  if (!awardsLeft || busy(tabId, program)) return;
   const visit = shouldRefreshOnVisit({ records: state.records, settings: state.settings, auto: state.auto[program.id], program: program.id });
   if (visit.due) await reportBackgroundRead(program, await readAccountPages(program, 'auto-visit'));
 }
@@ -82,7 +84,7 @@ async function checkVisit(tabId, url) {
   if (!program) return;
   const readInPlace = program.isAccountPage(url) && !program.readOptions(url).open &&
     !program.pages.some((page) => page.requiresOverviewMember);
-  await (readInPlace ? onAccountPageVisit : onSiteVisit)(tabId, program);
+  await (readInPlace ? onAccountPageVisit : onSiteVisit)(tabId, program, url);
 }
 
 // tab.url is only visible here for hosts we have permission for, so without the optional

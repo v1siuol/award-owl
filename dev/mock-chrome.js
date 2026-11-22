@@ -86,7 +86,8 @@ function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
 
 if (params.get('empty') !== '1') {
   state.settings = normalizeSettings({ syncPrograms: ['hyatt'] });
-  captureFixture(HYATT.awardsUrl, new Date(Date.now() - 3 * 86400000).toISOString());
+  // unread=1: only the overview was read (as on a visit), so the award page never was.
+  captureFixture(params.get('unread') === '1' ? HYATT.overviewUrl : HYATT.awardsUrl, new Date(Date.now() - 3 * 86400000).toISOString());
 }
 if (params.get('all') === '1') {
   state.settings = normalizeSettings({ syncPrograms: PROGRAMS.map((program) => program.id) });

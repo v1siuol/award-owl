@@ -62,6 +62,10 @@ test('a tab sent back to the account page is a note; anywhere else means signing
   assert.equal(offPageStep(travelBank, united, united.pages[0].url).stop, true, 'only pages that declare it may come back');
   assert.match(offPageStep(travelBank, united, 'https://www.united.com/en/us/sign-in?next=x').step.error, /重新登录/);
   assert.match(offPageStep(travelBank, united, 'https://www.united.com/en/us/').step.error, /跳转到了其他页面/);
+  // For the debug log, the kind of page only.
+  const landed = (url) => offPageStep(travelBank, united, url).step.landed;
+  assert.deepEqual(['https://www.united.com/en/us/sign-in?next=x', 'https://www.united.com/en/us/', 'https://login.example.com/x', ''].map(landed),
+    ['sign-in', 'same-site', 'other-site', 'hidden']);
 });
 
 test('a balance read from an open tab is credited on the first step', () => {

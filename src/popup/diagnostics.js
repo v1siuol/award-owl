@@ -1,5 +1,6 @@
-// What the popup shows of each program's awards, for the debug log: how many cards and award rows
-// are on screen against what is stored, and how a run's line was laid out. Counts only.
+// What the popup shows, for the debug log: of each program's awards, how many cards and award rows
+// are on screen against what is stored, and how a run's line was laid out; and the top line's kind.
+// Counts and codes only.
 
 import { PROGRAMS } from '../lib/programs.js';
 import { send } from './ui.js';
@@ -13,7 +14,14 @@ function report(event, program, fields, revision) {
   const signature = JSON.stringify([revision, fields]);
   if (lastReports.get(key) === signature) return;
   lastReports.set(key, signature);
-  send({ type: 'popupDiagnostic', event, fields: { ...fields, program } }).catch(() => {});
+  send({ type: 'popupDiagnostic', event, fields: program ? { ...fields, program } : fields }).catch(() => {});
+}
+
+// The top line, once per kind / sites / reason while the popup is open. Nothing is said for a popup
+// that opens with no line; a line that goes away while it is open is logged as kind=none.
+export function reportHint(step) {
+  if (!step && !lastReports.has('hint|')) return;
+  report('hint', '', step ? { kind: step.kind, programs: step.programs, reason: step.reason } : { kind: 'none' });
 }
 
 export function reportAwardsRender(root, dashboard, status) {

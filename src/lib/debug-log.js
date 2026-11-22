@@ -61,10 +61,12 @@ const EVENTS = {
   'run.start': { program, source: code, foreground: bool },
   // One account page of a run: how long it took and what came of it.
   // checks: the conditions the read waited on (element, elementText, text, signedOut) as last seen;
-  // anchors: how many elements each selector it relies on found; found: what the parse got.
+  // anchors: how many elements each selector it relies on found; found: what the parse got;
+  // landed: where a tab that left the page went instead (a sign-in page, elsewhere on the site…).
   page: {
     program, page, ok: bool, reason: code, loadMs: ms, readMs: ms, dataAfterMs: ms, waitedMs: ms, ready: bool,
     blocked: fields, balance: bool, awards: count, warnings: count, found, checks: flags, anchors: counts, source: code,
+    landed: oneOf('sign-in', 'same-site', 'other-site', 'hidden'),
   },
   // Where a run stood when its time ran out (see capture-policy.js timeoutDetail).
   timeout: { program, page, phase: code, phaseMs: ms, tab: code, stage: code, dataSeen: bool, signedOut: bool, checks: flags },
@@ -88,10 +90,24 @@ const EVENTS = {
     enabled: programs, disabled: programs, autoCapture: bool, autoRefreshDays: count, notifications: bool,
     staleDays: count, reminderDays: days,
   },
+  // The line at the top of the popup (lib/next-step.js), when it changes: which kind, for which
+  // sites and why (stale: no-awards, old or mixed). kind=none: it went away while the popup was open.
+  hint: { kind: code, programs, reason: code },
+  // A system notification: its kind (the first part of its id, see notificationFields) and site,
+  // and whether it was handed to Chrome. reason when not: setting-off, chrome-denied, create-failed.
+  notify: { kind: code, program, shown: bool, reason: code },
   // Site permissions granted or taken back, in the popup or in Chrome's own extension menu.
   permission: { granted: programs, revoked: programs },
   error: { where: code, program, request: code, message: sanitizeMessage },
 };
+
+// A notification id's kind and site, for a `notify` event: "award|marriott:1234|…" → award,
+// marriott; "relogin|hyatt" → relogin, hyatt; "one-click" → one-click. The rest of the id (account
+// endings, award ids, dates) stays out.
+export function notificationFields(id) {
+  const [kind, rest = ''] = String(id).split('|');
+  return { kind, program: program(rest.split(':')[0]) };
+}
 
 // The fields of a `settings` event for a change from `before` to `after` (normalized settings),
 // or null when nothing changed.

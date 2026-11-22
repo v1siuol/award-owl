@@ -510,7 +510,7 @@ test('granting the permission starts the Chase login the popup armed, even after
     await granted();
     assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined);
     assert.deepEqual(notifications.slice(before).map(({ id, message }) => [id, message]),
-      [['login-failed-chase', '请先切到 Chase Ultimate Rewards 的账户列表或积分首页。']]);
+      [['login-failed|chase', '请先切到 Chase Ultimate Rewards 的账户列表或积分首页。']]);
 
     await send({ type: 'armLogin', programId: CHASE.id });
     assert.equal((await send({ type: 'disarm' })).ok, true);
@@ -616,13 +616,15 @@ test('award diagnostics distinguish keeping old awards from clearing them (Hilto
     await send({ type: 'popupDiagnostic', event: 'awards.view', fields: { program: 'hilton', cards: 1, stored: 0, shown: 0 } });
     await send({ type: 'popupDiagnostic', event: 'awards.status', fields: { ...status.awards.hilton, program: 'hilton', accountKey: 'hilton:54321', expiresAt: future } });
     assert.equal((await send({ type: 'popupDiagnostic', event: 'run.end', fields: {} })).ok, false);
+    await send({ type: 'popupDiagnostic', event: 'hint', fields: { kind: 'stale', programs: ['hyatt'], reason: 'no-awards', text: 'World of Hyatt 还没读到券' } });
     const { text } = await send({ type: 'debugLog' });
     assert.match(text, / awards\.apply program=hilton source=one-click action=keep reason=incomplete incoming=0 before=3 after=3\n/);
     assert.match(text, / awards\.apply program=hilton source=one-click action=replace reason=confirmed-empty incoming=0 before=3 after=0\n/);
     assert.match(text, / awards\.diff program=hilton source=one-click added=0 removed=3 changes=\d+\n/);
     assert.match(text, / awards\.view program=hilton cards=1 stored=0 shown=0\n/);
-    assert.match(text, / awards\.status program=hilton result=ok layout=list changes=\d+ extra=0$/);
-    assert.doesNotMatch(text, new RegExp(`hilton:54321|${future}|Hilton Free Night Reward`));
+    assert.match(text, / awards\.status program=hilton result=ok layout=list changes=\d+ extra=0\n/);
+    assert.match(text, / hint kind=stale programs=hyatt reason=no-awards$/, 'the hint\'s text stays out');
+    assert.doesNotMatch(text, new RegExp(`hilton:54321|${future}|Hilton Free Night Reward|还没读到券`));
   } finally {
     PAGES[HILTON.overviewUrl] = original;
   }
@@ -731,6 +733,9 @@ test('with notifications off nothing pops up, and turning them back on brings no
   assert.equal((await send({ type: 'saveSettings', settings: { notifications: false } })).settings.notifications, false);
   assert.equal(notifications.length, before, 'the stale reminders were not shown');
   assert.ok(Object.keys(local.dump().notified).some((key) => key.startsWith('stale|') && key.endsWith(long)), 'but they count as sent');
+  const { text } = await send({ type: 'debugLog' });
+  assert.match(text, /notify kind=stale program=\w+ shown=false reason=setting-off/, 'the log says why none showed');
+  assert.doesNotMatch(text, /notify[^\n]*\d{3}/, 'no account ending or date gets in');
   assert.equal((await send({ type: 'saveSettings', settings: { notifications: true } })).settings.notifications, true);
   assert.equal(notifications.length, before);
 });
@@ -748,6 +753,8 @@ test('a test notification gets a new id each time and replaces the last; none wh
   try {
     assert.equal((await send({ type: 'testNotification' })).level, 'denied');
     assert.equal(notifications.filter(isTest).length, 2);
+    const { text } = await send({ type: 'debugLog' });
+    assert.match(text, /notify kind=notify-test shown=true\n/);
   } finally {
     notificationLevel = 'granted';
   }
@@ -880,6 +887,55 @@ test('a visit to My Awards reads the page passively and leaves a partly shown li
     tabs.delete(mine.id);
     await chrome.tabs.onRemoved.listeners[0](mine.id);
     activate(USER_TAB.id);
+  }
+});
+
+test('signed out at the run, signed in at the visit: the overview visit goes on to read the awards', async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const hyatt = () => Object.values(local.dump().records).find((r) => r.program === 'hyatt');
+  const long = '2019-06-01T00:00:00.000Z';
+  const { records } = local.dump();
+  Object.assign(records[hyatt().accountKey], { capturedAt: long, awardsCapturedAt: long });
+  await local.set({ records });
+  await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  const mine = { id: nextTab++, url: HYATT.overviewUrl, status: 'complete', active: true };
+  REDIRECTS[HYATT.awardsUrl] = 'https://www.hyatt.com/en-US/member/sign-in';
+  try {
+    // The one-click run's background tab is sent to sign in.
+    await send({ type: 'oneClick', programIds: ['hyatt'] });
+    assert.equal(local.dump().autoRefresh.hyatt.lastResult, 'login-needed');
+    assert.match((await send({ type: 'debugLog' })).text, /page program=hyatt page=awards ok=false reason=login-needed landed=sign-in/);
+
+    // The user signs in and opens the account overview: it has no award list, so after reading it
+    // in place the account pages are read in a background tab, though a run was tried today.
+    delete REDIRECTS[HYATT.awardsUrl];
+    tabs.set(mine.id, mine);
+    activate(mine.id);
+    const before = injections.length;
+    await onUpdated(mine.id, { status: 'complete' }, { ...mine });
+    await settle(() => hyatt().awardsCapturedAt !== long);
+    const reads = injections.slice(before);
+    assert.deepEqual([reads[0].id, reads[0].url, reads[0].passive], [mine.id, HYATT.overviewUrl, true], 'the overview, in place');
+    assert.ok(reads.some(({ id, url, passive }) => id !== mine.id && url === HYATT.awardsUrl && !passive), 'then My Awards in the background');
+    assert.notEqual(hyatt().awardsCapturedAt, long);
+    assert.equal(local.dump().autoRefresh.hyatt.lastResult, 'ok');
+
+    // Read today: another visit reads the page in place only.
+    const again = injections.length;
+    await chrome.tabs.onRemoved.listeners[0](mine.id);
+    await onUpdated(mine.id, { status: 'complete' }, { ...mine });
+    await settle(() => injections.length > again);
+    for (let i = 0; i < 50; i += 1) await new Promise(setImmediate);
+    assert.deepEqual(injections.slice(again).map(({ id }) => id), [mine.id]);
+  } finally {
+    delete REDIRECTS[HYATT.awardsUrl];
+    tabs.delete(mine.id);
+    await chrome.tabs.onRemoved.listeners[0](mine.id);
+    activate(USER_TAB.id);
+    await send({ type: 'saveSettings', settings: { autoCapture: false } });
   }
 });
 

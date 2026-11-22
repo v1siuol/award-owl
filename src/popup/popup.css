@@ -29,7 +29,7 @@
   --ok: light-dark(#248a3d, #30d158);
   --ok-dot: light-dark(#34c759, #30d158);
   --ok-bg: light-dark(rgb(52 199 89 / 0.14), rgb(48 209 88 / 0.2));
-  --switch-on: light-dark(#34c759, #30d158);
+  --switch-on: var(--accent); /* one colour for what can be acted on (macOS switches use the accent) */
   --knob: #ffffff;
   --segment-on: light-dark(#ffffff, #636366);
   --tip-bg: light-dark(rgb(30 30 32 / 0.92), rgb(242 242 247 / 0.94));
@@ -188,6 +188,11 @@ button.ghost.on { background: var(--accent-tint); }
 .sub-list, .sync-programs { position: relative; list-style: none; margin: 0; padding: 0; border: 0; min-width: 0; }
 .sub-list > .list-row { padding-left: calc(var(--row-x) + 12px); }
 .sub-list > .list-row + .list-row::before { left: calc(var(--row-x) + 12px); }
+/* A row that states something, its value grey on the right ("读取权限 · 已授予 10 个网站 收回"). */
+.row-value { display: flex; align-items: center; gap: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+button.link.quiet { color: var(--muted); }
+button.link.quiet:not(:disabled):hover { color: var(--text); opacity: 1; }
+.sync-programs + .list-row::before { content: ""; position: absolute; top: 0; left: var(--row-x); right: 0; border-top: 0.5px solid var(--separator); }
 /* A whole row that is a button: "导出 CSV", "清空所有数据". */
 button.row-button { width: 100%; border-radius: 0; justify-content: flex-start; font-size: 13px; color: var(--accent); }
 button.row-button.destructive { color: var(--critical); }
@@ -382,9 +387,12 @@ button.more[aria-expanded="true"] { color: var(--accent); background: var(--acce
 .drag-handle {
   position: absolute; left: 0; top: 19px; width: var(--row-x); padding: 0; border-radius: 4px;
   color: var(--faint); font-size: 13px; line-height: 1; text-align: center; cursor: grab; opacity: 0;
+  touch-action: none;
 }
-.account:hover .drag-handle, .drag-handle:focus-visible { opacity: 1; }
+.account:hover .drag-handle, .drag-handle:focus-visible, .account.dragging .drag-handle { opacity: 1; }
 .account.dragging { opacity: 0.4; }
+/* While a card is carried: no text selection, and the grabbing hand wherever the pointer is. */
+body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 .account.drop-before { box-shadow: 0 -3px 0 var(--accent); }
 .account.drop-after { box-shadow: 0 3px 0 var(--accent); }
 .chip {

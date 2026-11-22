@@ -6,6 +6,7 @@ import { CHASE } from '../../lib/chase.js';
 import { liveWaits } from '../../lib/login-wait.js';
 import { canSyncProgram, programById, selectedPrograms } from '../../lib/programs.js';
 import { grantPermission, oneClick, saveSettings, startChaseLogin, startLogin } from '../actions.js';
+import { reportHint } from '../diagnostics.js';
 import { group, h } from '../dom.js';
 import { readPref, render, send, showError, ui, writePref } from '../ui.js';
 import { NOTIFY_PROMPT_DONE, notifyPromptView } from './notifications.js';
@@ -140,6 +141,7 @@ export function nextStepViews(result, hasSignInAction) {
   if (ui.notifyCheck?.scope === 'main') return withResult(notifyPromptView(null));
   const step = nextStep({ dashboard: ui.dashboard, busy: ui.busy, autoPromptDone: readPref('autoPromptDone') === '1',
     notifyPromptDone: readPref(NOTIFY_PROMPT_DONE) === '1' });
+  if (!ui.busy && ui.dashboard) reportHint(step);
   if (!step) return withResult(null);
   // A first run blocked by sign-in offers the login buttons above the setup list.
   if (step.kind === 'onboarding') return hasSignInAction ? [result, startView()] : withResult(startView());

@@ -13,11 +13,14 @@ export const refreshPaused = (auto) => (auto?.loginFailures ?? 0) >= PAUSE_AFTER
 
 // For the "refresh when I open hyatt.com" switch (settings.autoCapture): at most once per
 // local calendar day, so the first signed-in visit each day refreshes. Due when neither a
-// refresh attempt nor an awards capture happened today.
+// refresh attempt nor an awards capture happened today. An attempt that found the site signed out,
+// followed by a read that showed the user signed in (auto.signedInAt), does not count: it read
+// nothing, and the user has signed in since.
 export function shouldRefreshOnVisit({ records, settings, auto, now = Date.now(), program = 'hyatt' }) {
   if (!settings?.autoCapture) return { due: false, reason: 'off' };
   if (!canSyncProgram(settings, program)) return { due: false, reason: 'not-selected' };
-  const days = [auto?.lastAttemptAt, ...Object.values(records || {}).filter((r) => r.program === program).map(lastRefreshAt)]
+  const attempt = auto?.signedInAt && auto.signedInAt > (auto.lastAttemptAt || '') ? null : auto?.lastAttemptAt;
+  const days = [attempt, ...Object.values(records || {}).filter((r) => r.program === program).map(lastRefreshAt)]
     .filter(Boolean)
     .map(localDateOf)
     .filter(Boolean);

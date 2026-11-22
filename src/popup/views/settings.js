@@ -123,7 +123,8 @@ function debugLogView() {
         ui.debugLog == null ? '查看调试日志' : '收起'),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'link', onclick: copy }, '复制'),
-        h('button', { type: 'button', class: 'link destructive', onclick: clear }, '清空'),
+        // Red is kept for clearing the user's data; the log is only for tracking problems down.
+        h('button', { type: 'button', class: 'link', onclick: clear }, '清空'),
       ),
     ),
     ui.debugLog != null
@@ -172,7 +173,13 @@ export function settingsView() {
     group({
       title: '网站',
       note: noticeView('sites'),
-    }, programSwitches({ scope: 'sites' })),
+    }, programSwitches({ scope: 'sites' }),
+    // What AwardOwl may read sits with the sites. Quiet: a state, with 收回 in grey, which asks first.
+    authorized.length ? h('div', { class: 'list-row permission-row' },
+      h('span', null, '读取权限'),
+      h('span', { class: 'row-value', 'data-tip': siteNames(authorized) }, `已授予 ${authorized.length} 个网站`,
+        h('button', { type: 'button', class: 'link quiet', onclick: () => revokePermissions(ALL_ORIGINS, `${authorized.length} 个网站`, 'sites') }, '收回')))
+      : null),
     group({
       title: '自动刷新',
       note: noticeView('refresh'),
@@ -196,9 +203,6 @@ export function settingsView() {
     group({ title: '数据', note: [noticeView('data'), '全部数据（包括调试日志）只存在这个浏览器里。'] },
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('csv', 'data') }, `导出 CSV${masked}`),
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('json', 'data') }, `导出 JSON${masked}`),
-      // Rarely wanted, so it sits with the data, asks first, and names the sites on hover.
-      authorized.length ? h('button', { type: 'button', class: 'list-row row-button', 'data-tip': `已授予：${siteNames(authorized)}`,
-        onclick: () => revokePermissions(ALL_ORIGINS, `${authorized.length} 个网站`, 'data') }, '收回网站读取权限') : null,
       h('button', { type: 'button', class: 'list-row row-button destructive', onclick: () => clearAll('data') }, '清空所有数据')),
   );
 }

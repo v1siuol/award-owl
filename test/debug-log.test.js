@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LOG_LIMIT, cleanEnv, cleanEvent, formatLog, sanitizeMessage, settingsChanges, trimLog } from '../src/lib/debug-log.js';
+import { LOG_LIMIT, cleanEnv, cleanEvent, formatLog, notificationFields, sanitizeMessage, settingsChanges, trimLog } from '../src/lib/debug-log.js';
 import { normalizeSettings } from '../src/lib/store.js';
 
 const AT = Date.UTC(2026, 10, 21, 2, 30, 0);
@@ -90,4 +90,16 @@ test('a page line says what the read waited on, what it counted and what the par
   assert.deepEqual([event.found, event.checks, event.anchors], [['member', 'balance'], { element: false, text: true }, { ready: 0, 'open-1': 2 }]);
   assert.match(formatLog([event], {}), / page program=hyatt page=awards ok=true found=member,balance checks=element:false,text:true anchors=ready:0,open-1:2$/);
   assert.equal(cleanEvent('visit', { program: 'hyatt', checks: {}, anchors: {} }, AT).checks, undefined, 'empty maps are left out');
+});
+
+test('a notification is logged by kind and site only', () => {
+  assert.deepEqual(notificationFields('award|marriott:1234|abc-9|60'), { kind: 'award', program: 'marriott' });
+  assert.deepEqual(notificationFields('relogin|hyatt'), { kind: 'relogin', program: 'hyatt' });
+  assert.deepEqual(notificationFields('dialog-blocked|delta:overview'), { kind: 'dialog-blocked', program: 'delta' });
+  assert.deepEqual(notificationFields('one-click'), { kind: 'one-click', program: undefined });
+  assert.deepEqual(notificationFields('notify-test|8f2c'), { kind: 'notify-test', program: undefined });
+  const event = cleanEvent('notify', { ...notificationFields('points|hilton:54321|2027-01-02|60'), shown: false, reason: 'setting-off' }, AT);
+  assert.deepEqual(event, { at: AT, type: 'notify', kind: 'points', program: 'hilton', shown: false, reason: 'setting-off' });
+  assert.deepEqual(cleanEvent('hint', { kind: 'stale', programs: ['hyatt', 'nope'], reason: 'no-awards', text: 'World of Hyatt 还没读到券' }, AT),
+    { at: AT, type: 'hint', kind: 'stale', programs: ['hyatt'], reason: 'no-awards' });
 });

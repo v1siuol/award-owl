@@ -7,15 +7,30 @@ import { CHASE } from '../lib/chase.js';
 import { todayISO } from '../lib/dates.js';
 import { PROGRAMS } from '../lib/programs.js';
 import { dueReminders } from '../lib/reminders.js';
+import { notificationFields } from '../lib/debug-log.js';
 import { buildDashboard } from '../lib/store.js';
+import { logEvent } from './debug.js';
 import { exclusive, loadSettings, loadState } from './state.js';
 
 const ICON_URL = () => chrome.runtime.getURL('icons/icon-128.png');
-const show = (id, title, message, priority = 0) =>
-  chrome.notifications.create(id, { type: 'basic', iconUrl: ICON_URL(), title, message, priority });
+// Each notification goes in the debug log by kind and site (never its text): handed to Chrome, or
+// why not. Chrome takes a notification it may not show, so its permission level is logged too.
+const logNotify = (id, shown, reason) => logEvent('notify', { ...notificationFields(id), shown, reason });
+async function show(id, title, message, priority = 0) {
+  const level = await chrome.notifications.getPermissionLevel().catch(() => null);
+  try {
+    await chrome.notifications.create(id, { type: 'basic', iconUrl: ICON_URL(), title, message, priority });
+  } catch (err) {
+    logNotify(id, false, 'create-failed');
+    logEvent('error', { where: 'notify', message: err?.message || String(err) });
+    throw err;
+  }
+  logNotify(id, level !== 'denied', level === 'denied' ? 'chrome-denied' : undefined);
+}
 // Every notification except the test respects settings.notifications.
 const notify = (id, title, message, priority = 0) =>
-  loadSettings().then((settings) => settings.notifications && show(id, title, message, priority)).catch(() => {});
+  loadSettings().then((settings) => (settings.notifications ? show(id, title, message, priority) : logNotify(id, false, 'setting-off')))
+    .catch(() => {});
 
 // Reminders due today and the badge count. Call inside `exclusive`, or use runChecks.
 // With notifications off, due reminders still count as sent: turning them back on does not
@@ -24,8 +39,9 @@ export async function runChecksUnlocked() {
   const state = await loadState();
   const today = todayISO();
   const { notifications, notified } = dueReminders({ ...state, today });
-  if (state.settings.notifications) {
-    for (const n of notifications) show(n.id, n.title, n.message, 1).catch(() => {});
+  for (const n of notifications) {
+    if (state.settings.notifications) show(n.id, n.title, n.message, 1).catch(() => {});
+    else logNotify(n.id, false, 'setting-off');
   }
   await chrome.storage.local.set({ notified });
   const { expiringSoon } = buildDashboard(state.records, state.settings, today);
@@ -51,7 +67,7 @@ export const notifyRelogin = (program) => notify(`relogin|${program.id}`, `${pro
 
 
 // A sign-in started from a permission grant, after the popup had closed, could not start.
-export const notifyLoginFailed = (program, error) => notify(`login-failed-${program.id}`, `AwardOwl：没能继续读取 ${program.name}`, error);
+export const notifyLoginFailed = (program, error) => notify(`login-failed|${program.id}`, `AwardOwl：没能继续读取 ${program.name}`, error);
 
 export const notifyOneClick = (title, message) => notify('one-click', title, message);
 

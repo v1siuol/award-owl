@@ -75,8 +75,22 @@ test('then a missing permission for automatic refresh, a site never captured, an
   assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] } }).text, '2 个网站还没抓取');
 
   const stale = step({ accounts: [account('hyatt', { stale: true, refreshAge: 45 })] });
-  assert.deepEqual([stale.kind, stale.text, stale.action.label], ['stale', 'World of Hyatt 45 天没更新', '全部刷新']);
-  assert.equal(step({ accounts: [account('hyatt', { stale: true, refreshAge: null })] }).text, '1 个账户的数据较旧');
+  assert.deepEqual([stale.kind, stale.text, stale.action.label, stale.reason, stale.programs],
+    ['stale', 'World of Hyatt 45 天没更新', '全部刷新', 'old', ['hyatt']]);
+});
+
+test('stale names the sites, and says when their award page was never read', () => {
+  const settings = { syncPrograms: ['hyatt', 'marriott', 'delta'] };
+  // Read only on a visit to the overview: refreshAge is null (no awardsCapturedAt).
+  const unread = step({ accounts: [account('hyatt', { stale: true, refreshAge: null })] });
+  assert.deepEqual([unread.text, unread.reason, unread.programs], ['World of Hyatt 还没读到券', 'no-awards', ['hyatt']]);
+  assert.match(unread.detail, /券页还没读成功/);
+
+  const two = step({ settings, accounts: [account('hyatt', { stale: true, refreshAge: null }), account('marriott', { stale: true, refreshAge: 40 }), account('delta')] });
+  assert.deepEqual([two.text, two.reason, two.detail], ['World of Hyatt、Marriott Bonvoy 需要刷新', 'mixed', undefined]);
+
+  const three = step({ settings, accounts: ['hyatt', 'marriott', 'delta'].map((p) => account(p, { stale: true, refreshAge: 40 })) });
+  assert.deepEqual([three.text, three.reason], ['3 个账户需要刷新', 'old']);
 });
 
 test('after the first capture the question about notifications, once', () => {

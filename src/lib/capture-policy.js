@@ -105,7 +105,9 @@ export function offPageStep(page, program, loadedUrl) {
   }
   const signIn = isSignInUrl(loadedUrl);
   const error = signIn ? '新开的后台页面要求重新登录。' : '新开的后台页面跳转到了其他页面，请检查登录状态。';
-  return { step: { page: page.page, ok: false, reason: 'login-needed', error }, stop: true };
+  // For the debug log: what kind of page it went to (a hidden address: a host AwardOwl may not see).
+  const landed = signIn ? 'sign-in' : !loadedUrl ? 'hidden' : program.isSiteUrl?.(loadedUrl) ? 'same-site' : 'other-site';
+  return { step: { page: page.page, ok: false, reason: 'login-needed', error, landed }, stop: true };
 }
 
 // The points balance came from an account tab the user had open (program.openTabBalance).

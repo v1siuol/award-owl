@@ -101,6 +101,16 @@ test('refresh on visiting hyatt.com: on by default, at most once a day', () => {
     { due: false, reason: 'today' },
     'an attempt today counts even if it failed',
   );
+  assert.deepEqual(
+    shouldRefreshOnVisit({ records: at(local(18, 10)), settings: on, now, auto: { lastAttemptAt: local(20, 8), signedInAt: local(20, 9) } }),
+    { due: true, reason: 'stale' },
+    'but not one that found the site signed out, once a read has shown the user signed in',
+  );
+  assert.deepEqual(
+    shouldRefreshOnVisit({ records: at(local(18, 10)), settings: on, now, auto: { lastAttemptAt: local(20, 10), signedInAt: local(20, 9) } }),
+    { due: false, reason: 'today' },
+    'an attempt after that sign-in counts again',
+  );
 });
 
 test('background refresh schedule', () => {

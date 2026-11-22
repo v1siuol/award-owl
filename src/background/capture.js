@@ -93,8 +93,10 @@ async function capture(tabId, source, deadline,
     // sign-in, an open tab). A run that is going writes its own status when it ends.
     const status = state.auto[program.id];
     const signedInAgain = status && (status.lastResult === 'login-needed' || status.loginFailures > 0);
+    // signedInAt: the signed-out attempt before it no longer counts as today's refresh on visit.
+    const now = new Date().toISOString();
     const autoRefresh = signedInAgain && {
-      ...state.auto, [program.id]: { ...status, lastResult: 'ok', lastSuccessAt: new Date().toISOString(), loginFailures: 0 },
+      ...state.auto, [program.id]: { ...status, lastResult: 'ok', lastSuccessAt: now, signedInAt: now, loginFailures: 0 },
     };
     await chrome.storage.local.set({ records, history, ...(autoRefresh && { autoRefresh }) });
     if (source !== 'login-resume') await endLoginWait(program.id);
@@ -166,7 +168,7 @@ function logSteps(program, steps, seen) {
         dataSeen: read ? read.dataAt != null : undefined, signedOut: read?.signedOut, checks: read?.checks ?? undefined });
       continue;
     }
-    logEvent('page', { program: program.id, page: step.page, ok: step.ok, reason: step.reason, ...step.timing,
+    logEvent('page', { program: program.id, page: step.page, ok: step.ok, reason: step.reason, landed: step.landed, ...step.timing,
       blocked: step.blocked, warnings: step.warnings?.length, ...seen.get(step) });
   }
 }

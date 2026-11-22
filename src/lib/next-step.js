@@ -70,21 +70,31 @@ export function nextStep({ dashboard, busy = false, autoPromptDone = false, noti
   const ungranted = syncablePrograms(settings)
     .filter((p) => !grantedPrograms.includes(p.id) && !revokedPrograms.includes(p.id) && captured.has(p.id));
   if (autoEnabled(settings) && ungranted.length) {
-    return { kind: 'permission', text: '自动刷新需要读取网站的权限', action: { type: 'grant', label: '授权', programs: ungranted } };
+    return { kind: 'permission', text: '自动刷新需要读取网站的权限', programs: ungranted.map((p) => p.id),
+      action: { type: 'grant', label: '授权', programs: ungranted } };
   }
 
   const uncaptured = selected.filter((p) => !captured.has(p.id));
   if (uncaptured.length) {
-    return { kind: 'new-program', text: named(uncaptured, '还没抓取'), action: { type: 'one-click', label: '抓取', prominent: true } };
+    return { kind: 'new-program', text: named(uncaptured, '还没抓取'), programs: uncaptured.map((p) => p.id),
+      action: { type: 'one-click', label: '抓取', prominent: true } };
   }
 
+  // Stale is either old (refreshAge ≥ the stale period) or never read: a site with awards whose
+  // award page was never read (only its overview, on a visit), so refreshAge is null.
   const stale = accounts.filter((acc) => acc.stale);
   if (stale.length) {
+    const unread = stale.filter((acc) => acc.refreshAge == null);
+    const names = [...new Set(stale.map((acc) => programById(acc.program)?.name || acc.programName))];
+    const who = names.length <= 2 ? `${names.join('、')} ` : `${stale.length} 个账户`; // "World of Hyatt 需要刷新"
+    const reason = unread.length === stale.length ? 'no-awards' : unread.length ? 'mixed' : 'old';
     const [one] = stale;
-    const text = stale.length === 1 && one.refreshAge != null
-      ? `${programById(one.program)?.name || one.programName} ${one.refreshAge} 天没更新`
-      : `${stale.length} 个账户的数据较旧`;
-    return { kind: 'stale', text, action: { type: 'one-click', label: '全部刷新', prominent: true } };
+    const text = reason === 'no-awards' ? `${who}还没读到券`
+      : stale.length === 1 ? `${names[0]} ${one.refreshAge} 天没更新`
+        : `${who}需要刷新`;
+    const detail = reason === 'no-awards' ? `券页还没读成功，到期汇总里还不包括${stale.length === 1 ? '它' : '它们'}的券` : undefined;
+    return { kind: 'stale', text, ...(detail && { detail }), reason, programs: [...new Set(stale.map((acc) => acc.program))],
+      action: { type: 'one-click', label: '全部刷新', prominent: true } };
   }
 
   // Notifications turned off in settings are an answer too.
