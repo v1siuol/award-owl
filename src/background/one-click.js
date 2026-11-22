@@ -64,7 +64,6 @@ async function runOneClick(programIds) {
   const total = programs.length;
   const statuses = new Map(programs.map((program) => [program.id, { text: `${program.name}：准备抓取` }]));
   let progressWrites = Promise.resolve();
-  let foregroundReads = Promise.resolve();
   function reportProgress() {
     const sites = [...statuses.values()];
     const progress = {
@@ -84,10 +83,8 @@ async function runOneClick(programIds) {
         statuses.set(program.id, { text: `${program.name}：正在读 ${label}` });
         reportProgress();
       };
-      const read = () => readAccountPages(program, 'one-click', onPage);
-      // Each foreground read must restore its tab before another one switches tabs.
-      const pending = program.foregroundRead ? (foregroundReads = foregroundReads.then(read, read)) : read();
-      const res = await pending.catch((err) => ({
+      // Sites read in front take turns (readAccountPages queues them, with any other run's).
+      const res = await readAccountPages(program, 'one-click', onPage).catch((err) => ({
         result: 'failed',
         steps: [{ page: 'error', ok: false, error: err?.message || String(err) }],
         changes: [],

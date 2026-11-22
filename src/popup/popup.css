@@ -370,7 +370,6 @@ button.expiry-summary-item:hover { background: var(--fill); }
 /* Top right of a card: when it was read (or what went wrong), its refresh icon, then "…". */
 .acc-refresh { flex: none; display: flex; align-items: center; gap: 0; margin-right: -6px; }
 .acc-updated { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.acc-updated.issue { color: var(--text); }
 button.card-refresh { padding: 4px 5px; color: var(--muted); }
 button.card-refresh svg { width: 14px; height: 14px; }
 button.card-refresh:disabled { opacity: 1; color: var(--faint); }

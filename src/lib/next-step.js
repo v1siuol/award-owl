@@ -14,6 +14,7 @@
 
 import { loginAction } from './login-wait.js';
 import { programById, selectedPrograms, syncablePrograms } from './programs.js';
+import { refreshPaused } from './schedule.js';
 
 export const AUTO_PROMPT_DAYS = 15;
 
@@ -31,15 +32,19 @@ export function agoText(iso, now) {
   return `${Math.floor(hours / 24)} 天前`;
 }
 
-// What a site's last run left for its card: a word or two where the update time goes (short), the
-// sentence for its hover text, and what the card's refresh icon does then. Signed out, it opens
-// the site and reads once the user has signed in; otherwise it reads the site again (a dialog that
-// is still there is reported with a button to open the page).
-const retry = (p) => ({ type: 'one-click', label: '重新抓取', programIds: [p.id] });
+// What a site's last run left, for its card's hover text (with a paused scheduled refresh, or where
+// a run timed out). The card still shows when it was read. Signed out, the card's refresh icon
+// signs in first (action); otherwise it reads the site again.
 const ISSUES = {
-  'login-needed': (p) => ({ short: '未登录', text: '上次抓取时没登录', action: { ...loginAction(p), label: '登录并抓取' } }),
-  'blocked-by-dialog': (p) => ({ short: '被弹窗挡住', text: '上次被网页弹窗挡住了', action: retry(p) }),
-  timeout: (p) => ({ short: '抓取超时', text: '上次抓取超时', action: retry(p) }),
+  'login-needed': (p, a) => ({
+    text: `上次抓取时没登录${refreshPaused(a) ? '。定时刷新已暂停，登录后自动恢复' : ''}`,
+    action: { ...loginAction(p), label: '登录并抓取' },
+  }),
+  'blocked-by-dialog': () => ({ text: '上次被网页弹窗挡住了' }),
+  timeout: (p, a) => {
+    const page = a.lastTimeout?.detail && (p.pages.find(({ page: id }) => id === a.lastTimeout.page)?.label || a.lastTimeout.page);
+    return { text: `上次抓取超时${page ? `（${page}：${a.lastTimeout.detail}）` : ''}` };
+  },
 };
 
 // status: the site's refresh status (dashboard.auto[program.id]).

@@ -7,7 +7,8 @@ import { PROGRAMS, programById, syncablePrograms } from '../lib/programs.js';
 import { programsWithoutPermission, requestHostPermission, siteNames } from './permissions.js';
 import { refresh, render, report, send, showError, ui } from './ui.js';
 
-// programIds: only these sites (a card's own "重新抓取"); none for every synced site.
+// programIds: only these sites (a card's own "重新抓取"); none for every synced site. Returns the
+// run's result, or nothing when it did not run.
 export async function oneClick(programIds = null) {
   const programs = syncablePrograms(ui.dashboard?.settings).filter((program) => !programIds || programIds.includes(program.id));
   if (!programs.length || ui.busy || ui.savingPrograms) return;
@@ -32,6 +33,7 @@ export async function oneClick(programIds = null) {
     if (res?.dashboard) ui.dashboard = res.dashboard;
     ui.status = { captureResult: res || {} };
     ui.statusOpen = {};
+    return res;
   } catch (err) {
     showError(err);
   } finally {

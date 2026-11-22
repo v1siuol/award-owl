@@ -1,17 +1,13 @@
 // The settings page: which sites to sync, automatic refresh, reminders, appearance, the debug log
 // and the data. Every change is saved as it is made; there is no save button.
 
-import { ALL_ORIGINS, PROGRAMS, programById, selectedPrograms } from '../../lib/programs.js';
-import { refreshPaused } from '../../lib/schedule.js';
-import { clearAll, exportAs, revokePermissions, saveSettings, startLogin } from '../actions.js';
+import { ALL_ORIGINS, PROGRAMS, programById } from '../../lib/programs.js';
+import { clearAll, exportAs, revokePermissions, saveSettings } from '../actions.js';
 import { group, h } from '../dom.js';
 import { requestHostPermission, siteNames } from '../permissions.js';
 import { THEMES, applyTheme, refresh, render, report, savedTheme, send, showError, ui, writePref } from '../ui.js';
 import { notifySettingsRows } from './notifications.js';
 import { programSwitches } from './programs.js';
-
-const AUTO_RESULT_TEXT = { ok: '成功', partial: '部分成功', 'login-needed': '需要重新登录',
-  'blocked-by-dialog': '网页弹窗挡住了抓取', failed: '失败', running: '进行中', timeout: '抓取超时' };
 
 // The debug log: shown in a read-only box before copying, so the user sees exactly what leaves.
 async function loadDebugLog() {
@@ -121,8 +117,7 @@ function debugLogView() {
     else report('warn', '没能直接复制。请在框里全选后按 ⌘C（Windows 上按 Ctrl+C）复制。', 'debug');
     render();
   };
-  return group({ title: '诊断信息', note: [noticeView('debug'), '记录抓取步骤，券的替换、增减和显示数量，以及你改过的设置和网站权限。日志只存在这个浏览器里，最多保留 7 天。',
-    '数据读错或读不到时：登录网站，在出问题的那一页（例如 Hyatt 的 My Awards）点开插件，再点「查看当前页面结构」。内容只有标签和几种属性，文字只保留形状（字母变 a、数字变 9），给开发者修改版后的读取用。'] },
+  return group({ title: '诊断信息', note: noticeView('debug') },
     h('div', { class: 'list-row' },
       h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.debugLog != null), onclick: toggle },
         ui.debugLog == null ? '查看调试日志' : '收起'),
@@ -136,7 +131,9 @@ function debugLogView() {
         h('textarea', { class: 'debug-log', readonly: true, rows: 10, 'aria-label': '调试日志', spellcheck: 'false' }, ui.debugLog))
       : null,
     h('div', { class: 'list-row' },
-      h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.pageOutline != null), onclick: toggleOutline },
+      // How to use it is in the hover text: the page itself, then this button.
+      h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.pageOutline != null), onclick: toggleOutline,
+        'data-tip': ui.pageOutline == null ? '数据读错时，在出问题的那一页打开插件再点。只含标签，文字只留形状（字母变 a、数字变 9）' : null },
         ui.pageOutline == null ? '查看当前页面结构' : '收起页面结构'),
       ui.pageOutline != null ? h('button', { type: 'button', class: 'link', onclick: copyOutline }, '复制') : null),
     helpView,
@@ -145,22 +142,6 @@ function debugLogView() {
         h('textarea', { class: 'debug-log page-outline', readonly: true, rows: 12, 'aria-label': '页面结构', spellcheck: 'false' }, ui.pageOutline))
       : null,
   );
-}
-
-// "Hyatt 上次刷新：…，成功", with a link to the page a site dialog blocked. A site whose scheduled
-// refreshes kept finding it signed out says that they are paused, with a way to sign in.
-function lastRunLines(auto, settings) {
-  return selectedPrograms(settings).filter((p) => auto[p.id]?.lastAttemptAt).map((p) => {
-    const a = auto[p.id];
-    const timeout = a.lastResult === 'timeout' && a.lastTimeout?.detail
-      ? `（${p.pages.find(({ page }) => page === a.lastTimeout.page)?.label || a.lastTimeout.page}：${a.lastTimeout.detail}）` : '';
-    const line = `${p.name} 上次刷新：${new Date(a.lastAttemptAt).toLocaleString('zh-CN', { hour12: false })}，${AUTO_RESULT_TEXT[a.lastResult] || a.lastResult}${timeout}`;
-    const page = p.pages.find(({ page }) => page === a.lastBlockedPage);
-    const paused = settings.autoRefreshDays > 0 && refreshPaused(a);
-    return h('p', { class: 'group-note' }, line, paused ? '。定时刷新已暂停：连续几次都要重新登录，登录后自动恢复' : null,
-      paused ? h('button', { class: 'link', onclick: () => startLogin(p.id) }, '去登录')
-        : page ? h('button', { class: 'link', onclick: () => chrome.tabs.create({ url: page.url }) }, '打开账户页') : null);
-  });
 }
 
 // Feedback for what was just done in a group, shown right under it (see report in ui.js).
@@ -190,14 +171,15 @@ export function settingsView() {
   return h('div', { class: 'settings' },
     group({
       title: '网站',
-      note: [noticeView('sites'), '开启后显示并同步。关闭后隐藏项目、暂停提醒，保留本地记录。', authorized.length
-        ? h('p', { class: 'group-note' }, `已授予读取 ${siteNames(authorized)} 的权限。`,
-          h('button', { class: 'link', onclick: () => revokePermissions(ALL_ORIGINS, siteNames(authorized), 'sites') }, '收回'))
+      // Which sites have the permission is in the hover text.
+      note: [noticeView('sites'), authorized.length
+        ? h('p', { class: 'group-note' }, h('button', { class: 'link', 'data-tip': `已授予：${siteNames(authorized)}`,
+          onclick: () => revokePermissions(ALL_ORIGINS, siteNames(authorized), 'sites') }, '收回网站读取权限'))
         : null],
     }, programSwitches({ scope: 'sites' })),
     group({
       title: '自动刷新',
-      note: [noticeView('refresh'), '只刷新上面打开的网站。定时刷新只处理抓过的账户。', ...lastRunLines(ui.dashboard?.auto || {}, s)],
+      note: noticeView('refresh'),
     },
     h('label', { class: 'list-row check' }, h('span', null, '访问这些网站时刷新'), autoCapture),
     field('定时刷新间隔（天，0 为关闭）', h('input', { type: 'number', min: 0, max: 90, value: s.autoRefreshDays }),
@@ -215,7 +197,7 @@ export function settingsView() {
           h('button', { type: 'button', 'aria-pressed': String(theme === id), onclick: () => setTheme(id) }, label))),
       )),
     debugLogView(),
-    group({ title: '数据', note: [noticeView('data'), '数据只存在这个浏览器里。'] },
+    group({ title: '数据', note: [noticeView('data'), '全部数据（包括调试日志）只存在这个浏览器里。'] },
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('csv', 'data') }, `导出 CSV${masked}`),
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('json', 'data') }, `导出 JSON${masked}`),
       h('button', { type: 'button', class: 'list-row row-button destructive', onclick: () => clearAll('data') }, '清空所有数据')),

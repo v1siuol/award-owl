@@ -10,7 +10,7 @@ import { staleAge } from '../../lib/store.js';
 import { agoText, siteIssue } from '../../lib/next-step.js';
 import { memberText } from '../../lib/mask.js';
 import { tierTone } from '../../lib/tiers.js';
-import { deleteAccount } from '../actions.js';
+import { deleteAccount, oneClick } from '../actions.js';
 import { h, icon } from '../dom.js';
 import { badgeText, render, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
 import { brandIcon } from './brand.js';
@@ -192,21 +192,30 @@ export function chaseGroupView(accounts, handle) {
 }
 
 // The card's top right: when its data was last read ("3 分钟前更新"), every time, so a read that found
-// nothing new still shows it happened; or, when the site's last run failed, what happened
-// ("未登录"). Then the refresh icon, which reads this site alone (signed out: sign in, then read).
+// nothing new still shows it happened (a failed last run is in the hover text); then the refresh
+// icon, which reads this site alone. Signed out, it goes to the sign-in instead, and the site is
+// read once the user has signed in, whether that was known before or this read found it.
 function refreshView(programId, capturedAt) {
   const program = programById(programId);
   const issue = siteIssue(program, ui.dashboard?.auto?.[programId]);
   const ago = capturedAt && agoText(capturedAt, Date.now());
   const read = capturedAt && `上次读取：${new Date(capturedAt).toLocaleString('zh-CN', { hour12: false })}`;
-  const label = issue ? issue.short : ago && (ago === '刚刚' ? '刚刚更新' : `${ago}更新`);
-  const action = issue?.action || { type: 'one-click', label: '重新抓取', programIds: [programId] };
   const turning = ui.busy && ui.runPrograms?.includes(programId);
+  const refreshSite = async () => {
+    if (issue?.action) return act(issue.action);
+    await oneClick([programId]);
+    const after = siteIssue(program, ui.dashboard?.auto?.[programId]);
+    if (!after?.action) return null;
+    // The sign-in line replaces the result box that would say the same.
+    ui.status = null;
+    return act(after.action);
+  };
   return h('span', { class: 'acc-refresh' },
-    label ? h('span', { class: `acc-updated${issue ? ' issue' : ''}`, 'data-tip': [issue?.text, read].filter(Boolean).join('\n') }, label) : null,
+    ago ? h('span', { class: 'acc-updated', 'data-tip': [issue?.text, read].filter(Boolean).join('\n') },
+      ago === '刚刚' ? '刚刚更新' : `${ago}更新`) : null,
     h('button', {
       type: 'button', class: `ghost icon-button card-refresh${turning ? ' spinning' : ''}`, disabled: ui.busy,
-      'aria-label': `${action.label} ${program?.name || ''}`.trim(), 'data-tip': action.label, onclick: () => act(action),
+      'aria-label': `重新抓取 ${program?.name || ''}`.trim(), 'data-tip': issue?.action ? '登录并抓取' : '重新抓取', onclick: refreshSite,
     }, icon('refresh')));
 }
 

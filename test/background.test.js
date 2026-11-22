@@ -215,6 +215,43 @@ test("a card's own button reads only its site", async () => {
   assert.deepEqual([...tabs.values()], [USER_TAB]);
 });
 
+test('reads in front take turns across runs: a card refresh and the read after a sign-in', async () => {
+  const { create, remove } = chrome.tabs;
+  const front = new Set(); // read tabs opened in front, still open
+  let most = 0;
+  const probe = signedIn;
+  signedIn = async () => false; // the Bilt sign-in tab waits until "我已登录"
+  for (const programId of ['delta', 'bilt']) await send({ type: 'setSyncProgram', programId, enabled: true });
+  try {
+    const login = await send({ type: 'startLogin', programId: 'bilt' });
+    assert.equal(login.ok, true, login.error);
+    const before = [...tabs.values()].find((tab) => tab.active).id; // the Bilt sign-in tab
+    chrome.tabs.create = async (options) => {
+      const tab = await create(options);
+      if (options.active) front.add(tab.id);
+      most = Math.max(most, front.size);
+      return tab;
+    };
+    chrome.tabs.remove = async (id) => {
+      front.delete(id);
+      return remove(id);
+    };
+    const [delta] = await Promise.all([
+      send({ type: 'oneClick', programIds: ['delta'] }),
+      send({ type: 'loginReadNow', programId: 'bilt' }),
+    ]);
+    assert.deepEqual(delta.results.map((r) => [r.programId, r.ok]), [['delta', true]]);
+    assert.ok(front.size === 0 && most === 1, `one read in front at a time (most at once: ${most})`);
+    assert.equal(tabs.get(before)?.active, true, 'and the user is back on the tab they were on');
+  } finally {
+    Object.assign(chrome.tabs, { create, remove });
+    signedIn = probe;
+    await send({ type: 'cancelLogins' });
+    for (const id of [...tabs.keys()]) if (id !== USER_TAB.id) tabs.delete(id);
+    activate(USER_TAB.id);
+  }
+});
+
 test('a disabled program disappears from the popup and returns with its saved data when enabled', async () => {
   const before = local.dump();
   const hidden = await send({ type: 'setSyncProgram', programId: 'chase', enabled: false });

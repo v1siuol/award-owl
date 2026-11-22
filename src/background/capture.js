@@ -182,10 +182,7 @@ async function readAccountPagesOnce(program, source, onPage) {
   let accountRecord;
   let currentPage = 'error';
   let timedOut = false;
-  // Some sites load account data only in a visible tab. For a one-click run the user just
-  // asked for, such a program is read in a foreground tab, and the user's tab is brought back after.
-  // A read right after a sign-in is the user's request too.
-  const foreground = Boolean(program.foregroundRead) && (source === 'one-click' || source === 'login-resume');
+  const foreground = readsInFront(program, source);
   logEvent('run.start', { program: program.id, source, foreground });
   let returnTo = null;
   let phase = null;
@@ -357,6 +354,20 @@ function loginFailuresAfter(count = 0, result, source, steps) {
   return result === 'login-needed' && source === 'auto-refresh' ? count + 1 : count;
 }
 
+// Some sites load account data only in a visible tab. For a run the user asked for (one-click, a
+// card's refresh, the read right after a sign-in) such a program is read in a foreground tab, and the
+// user's tab is brought back after.
+const readsInFront = (program, source) => Boolean(program.foregroundRead) && (source === 'one-click' || source === 'login-resume');
+
+// Foreground reads take turns, whichever run they belong to: each one brings the user's tab back
+// before the next switches away from it. A read's time limit starts when its turn comes.
+let foregroundTurn = Promise.resolve();
+function inFrontTurn(read) {
+  const turn = foregroundTurn.then(read, read);
+  foregroundTurn = turn.catch(() => {});
+  return turn;
+}
+
 // One run per program at a time: the button, the schedule and visits share an in-flight run.
 const runs = new Map();
 export const isRunning = (programId) => runs.has(programId);
@@ -372,9 +383,10 @@ export function readAccountPages(program, source, onPage) {
   }
   const run = { onPage, label: null, promise: null };
   runs.set(program.id, run);
-  run.promise = readAccountPagesOnce(program, source, (label) => {
+  const read = () => readAccountPagesOnce(program, source, (label) => {
     run.label = label;
     run.onPage?.(label);
-  }).finally(() => runs.delete(program.id));
+  });
+  run.promise = (readsInFront(program, source) ? inFrontTurn(read) : read()).finally(() => runs.delete(program.id));
   return run.promise;
 }

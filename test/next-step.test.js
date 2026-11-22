@@ -44,17 +44,20 @@ test("a site's sign-in, dialog or timeout is on its card, not the top line", () 
   };
   assert.equal(step({ settings, accounts, auto }).kind, 'notify-prompt', 'the top line goes on to the next thing');
   assert.deepEqual(siteIssue(programById('hyatt'), auto.hyatt), {
-    result: 'login-needed', short: '未登录', text: '上次抓取时没登录',
+    result: 'login-needed', text: '上次抓取时没登录',
     action: { type: 'login', programId: 'hyatt', label: '登录并抓取', detail: '打开 hyatt.com，登录后会自动读取。' },
   });
   assert.equal(siteIssue(programById('chase'), { lastResult: 'login-needed' }).action.type, 'chase-login', 'Chase signs in its own way');
   const dialog = siteIssue(programById('marriott'), auto.marriott);
-  assert.deepEqual([dialog.short, dialog.text, dialog.action], ['被弹窗挡住', '上次被网页弹窗挡住了', { type: 'one-click', label: '重新抓取', programIds: ['marriott'] }],
-    'the refresh icon tries again; a dialog still there gets its button in the result');
-  assert.deepEqual(siteIssue(programById('delta'), auto.delta).action, { type: 'one-click', label: '重新抓取', programIds: ['delta'] },
-    'a retry reads that site alone');
+  assert.deepEqual(dialog, { result: 'blocked-by-dialog', text: '上次被网页弹窗挡住了' },
+    'no action: the refresh icon tries again, and a dialog still there gets its button in the result');
+  assert.equal(siteIssue(programById('delta'), auto.delta).action, undefined, 'a timeout is tried again the same way');
   assert.equal(siteIssue(programById('hyatt'), { lastResult: 'ok' }), null);
   assert.equal(siteIssue(programById('hyatt'), undefined), null);
+  assert.equal(siteIssue(programById('hyatt'), { lastResult: 'login-needed', loginFailures: 2 }).text,
+    '上次抓取时没登录。定时刷新已暂停，登录后自动恢复', 'a paused schedule is said on the card');
+  assert.equal(siteIssue(programById('delta'), { lastResult: 'timeout', lastTimeout: { page: 'overview', detail: '等标签页加载完成时超时' } }).text,
+    '上次抓取超时（My SkyMiles：等标签页加载完成时超时）', 'and where a run timed out');
 });
 
 test('then a missing permission for automatic refresh, a site never captured, and old data', () => {
