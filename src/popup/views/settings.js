@@ -70,9 +70,14 @@ function debugLogView() {
     }
   };
   const clear = async () => {
-    await send({ type: 'clearDebugLog' });
-    ui.debugLog = ui.debugLog == null ? null : (await loadDebugLog()).text;
-    report('ok', '已清空调试日志。', 'debug');
+    try {
+      const res = await send({ type: 'clearDebugLog' });
+      if (!res?.ok) throw new Error(res?.error || '没能清空调试日志。');
+      ui.debugLog = ui.debugLog == null ? null : (await loadDebugLog()).text;
+      report('ok', '已清空调试日志。', 'debug');
+    } catch (err) {
+      showError(err, 'debug');
+    }
     render();
   };
   return group({ title: '诊断信息', note: [noticeView('debug'), '记录抓取步骤和 Hilton 券的处理、展示数量。日志只存在这个浏览器里，最多保留 7 天。'] },

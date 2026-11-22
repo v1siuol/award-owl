@@ -14,7 +14,8 @@ import { notifyCaptureTimeout, notifyDialogBlock, runChecksUnlocked } from './no
 import { flushLog, logEvent } from './debug.js';
 import { dashboardData, exclusive, loadSettings, loadState, updateAuto } from './state.js';
 import {
-  CaptureTimeout, checkCaptureDeadline, closeInactiveTab, isRefreshTab, trackRefreshTab, waitForTabLoad, withCaptureTimeout,
+  CaptureTimeout, checkCaptureDeadline, closeInactiveTab, isRefreshTab, normalWindowId, trackRefreshTab, waitForTabLoad,
+  withCaptureTimeout,
 } from './tabs.js';
 
 /**
@@ -41,10 +42,10 @@ async function capture(tabId, source, deadline,
   // A page the user is looking at is already loaded; a page we just opened may still be rendering.
   const options = { readyMs: 20000, expand: true, maxClicks: 8, ...program.readOptions(tab.url, settings) };
   if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [] });
-  if (expectedProgram) {
-    const page = new URL(tab.url);
-    options.expectedPage = page.origin + page.pathname;
-  }
+  // The page checked above. The tab can move on before or during the read (it may be the user's
+  // own tab), and readPage then stops instead of clicking on whatever page is there.
+  const page = new URL(tab.url);
+  options.expectedPage = page.origin + page.pathname;
   let read;
   onPhase('reading');
   try {
@@ -229,7 +230,9 @@ async function readAccountPagesOnce(program, source, onPage) {
             returnTo = current?.id ?? null;
             ({ id } = await chrome.tabs.create({ url, active: true, ...(current && { windowId: current.windowId }) }));
           } else {
-            ({ id } = await chrome.tabs.create({ url, active: false }));
+            const windowId = await normalWindowId();
+            if (windowId == null) throw new Error('没有打开的 Chrome 窗口，无法打开后台标签页。');
+            ({ id } = await chrome.tabs.create({ url, active: false, windowId }));
           }
           // Tab creation can finish after the timeout handler has run.
           if (Date.now() >= deadline) {
@@ -312,7 +315,7 @@ async function readAccountPagesOnce(program, source, onPage) {
     lastBlockedPage: blocker?.page ?? null,
     lastTimeout: timeout ? { page: timeout.page, detail: timeout.detail, diagnostics: timeout.diagnostics } : null,
     ...(steps[0]?.ok && { lastSuccessAt: new Date().toISOString() }),
-  });
+  }, Infinity, { ifPresent: previous !== undefined });
   // Report the timeout even if a storage operation from the capture is still settling.
   if (timedOut) updateStatus.catch(() => {});
   else await updateStatus;

@@ -75,6 +75,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
     ui.status = { captureResult: finished };
     if (!finished.resumedLogin) ui.busy = false;
     refresh().catch((err) => { showError(err); render(); });
+  } else if (progress?.reset && ui.busy && !ui.ownRun) {
+    // The worker was stopped mid-run and has started again: the run this popup was showing will
+    // not report back. (A run this popup starts may itself wake the worker; it answers its request.)
+    ui.busy = false;
+    ui.status = { kind: 'warn', text: '抓取被中断，请重新点「一键抓取」。' };
+    refresh().catch((err) => { showError(err); render(); });
   } else if (login) {
     render();
   }

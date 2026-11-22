@@ -11,6 +11,8 @@ import { runChecks, runChecksUnlocked } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
 import { clearStorage, dashboardData, exclusive, loadSettings, loadState, updateSettings } from './state.js';
 
+const SETTING_KEYS = ['reminderDays', 'staleDays', 'autoCapture', 'autoRefreshDays'];
+
 async function exportData(format, masked = false) {
   const { records: stored } = await loadState();
   if (!Object.keys(stored).length) return { ok: false, error: '还没有数据可以导出。' };
@@ -59,9 +61,12 @@ const handlers = {
   },
   // The host permission is kept after saving even with both automatic options off,
   // because the one-click button needs it too. Settings has a button to give it back.
+  // msg.settings holds only what changed: two quick changes (a field losing focus to a switch's
+  // click) each start from the popup's last copy, so sending every setting would undo the first.
   async saveSettings(msg) {
-    const { reminderDays, staleDays, autoCapture, autoRefreshDays } = msg.settings || {};
-    const settings = await updateSettings((current) => ({ ...current, reminderDays, staleDays, autoCapture, autoRefreshDays }));
+    const input = msg.settings && typeof msg.settings === 'object' ? msg.settings : {};
+    const patch = Object.fromEntries(SETTING_KEYS.filter((key) => Object.hasOwn(input, key)).map((key) => [key, input[key]]));
+    const settings = await updateSettings((current) => ({ ...current, ...patch }));
     await runChecks();
     return { ok: true, settings };
   },
@@ -102,6 +107,8 @@ const handlers = {
     await cancelChaseLogin();
     await clearLog();
     await clearStorage();
+    // The last run's result box lists balance changes and card endings.
+    await chrome.storage.session.remove('lastOneClick');
     await chrome.action.setBadgeText({ text: '' });
     return { ok: true };
   },

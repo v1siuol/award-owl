@@ -14,10 +14,11 @@ const ARM_KEY = 'oneClickArmedAt';
 const ARM_FOR_MS = 2 * 60 * 1000;
 
 // Tabs left by a worker that was stopped mid-run, and its progress, are cleared before a new run.
+// `reset` tells a popup that showed that run's progress that no result is coming.
 const recovered = closeOrphanTabs()
   .then((orphanTabs) => {
     logEvent('worker.start', { orphanTabs });
-    return setProgress({ running: false });
+    return setProgress({ running: false, reset: true });
   })
   .catch(() => {});
 

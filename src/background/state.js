@@ -36,11 +36,13 @@ export const updateSettings = (edit) => exclusive(async () => {
   return settings;
 });
 
-// Returns the program's status before the patch.
-export const updateAuto = (programId, patch, deadline = Infinity) =>
+// Returns the program's status before the patch. ifPresent: only update a status that is still
+// there, so a run that ends after "clear all data" does not write its status back.
+export const updateAuto = (programId, patch, deadline = Infinity, { ifPresent = false } = {}) =>
   exclusive(async () => {
     const { auto } = await loadState();
     checkCaptureDeadline(deadline);
+    if (ifPresent && !auto[programId]) return null;
     const previous = auto[programId] || {};
     await chrome.storage.local.set({ autoRefresh: { ...auto, [programId]: { ...previous, ...patch } } });
     return previous;

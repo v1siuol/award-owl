@@ -10,12 +10,13 @@ export async function oneClick() {
   const programs = syncablePrograms(ui.dashboard?.settings);
   if (!programs.length || ui.busy || ui.savingPrograms) return;
   ui.busy = true;
+  ui.ownRun = true;
   render();
   try {
     const missing = programsWithoutPermission(programs);
     if (missing.length) {
       // Arm the run before the prompt, which can close the popup.
-      send({ type: 'armOneClick', programIds: programs.map((program) => program.id) });
+      send({ type: 'armOneClick', programIds: programs.map((program) => program.id) }).catch(() => {});
       if (!(await requestHostPermission(missing))) {
         await send({ type: 'disarmOneClick' });
         ui.status = { kind: 'error', text: `请授予读取 ${siteNames(missing)} 的权限再抓取。` };
@@ -31,6 +32,7 @@ export async function oneClick() {
     showError(err);
   } finally {
     ui.busy = false;
+    ui.ownRun = false;
     render();
   }
 }
@@ -64,17 +66,14 @@ export async function setSyncProgram(programId, enabled, scope = null) {
 
 // Saves a change to the reminder and refresh settings. Turning automatic refresh on asks for the
 // sites' permission, which needs the user's click, so the request is the first thing awaited.
+// Only the changed settings are sent, so two changes in quick succession don't undo each other.
 export async function saveSettings(patch, scope = null) {
   const current = ui.dashboard?.settings || {};
-  const settings = {
-    reminderDays: current.reminderDays, staleDays: current.staleDays,
-    autoCapture: current.autoCapture, autoRefreshDays: current.autoRefreshDays, ...patch,
-  };
-  const saving = send({ type: 'saveSettings', settings });
+  const saving = send({ type: 'saveSettings', settings: patch }).catch((err) => ({ ok: false, error: err?.message || String(err) }));
   const missing = programsWithoutPermission(syncablePrograms(current));
   let granted = true;
-  if (autoEnabled(settings) && missing.length) {
-    send({ type: 'disarmOneClick' });
+  if (autoEnabled({ ...current, ...patch }) && missing.length) {
+    send({ type: 'disarmOneClick' }).catch(() => {});
     granted = await requestHostPermission(missing).catch(() => false);
   }
   const res = await saving;
@@ -85,29 +84,45 @@ export async function saveSettings(patch, scope = null) {
 }
 
 export async function grantPermission(programs) {
-  send({ type: 'disarmOneClick' });
+  send({ type: 'disarmOneClick' }).catch(() => {});
   const granted = await requestHostPermission(programs).catch(() => false);
   if (!granted) ui.status = { kind: 'error', text: '没有授权。' };
   await refresh();
 }
 
-export async function revokePermissions(origins, names, scope = null) {
-  await chrome.permissions.remove({ origins });
-  report('ok', `已收回 ${names} 的权限。`, scope);
-  await refresh();
+// The buttons below run straight from a click: any failure is reported where it was clicked,
+// and the popup is redrawn either way.
+async function attempt(scope, task) {
+  try {
+    await task();
+  } catch (err) {
+    showError(err, scope);
+  }
+  await refresh().catch(() => render());
 }
 
-export async function exportAs(format, scope = null) {
+export const revokePermissions = (origins, names, scope = null) => attempt(scope, async () => {
+  if (!(await chrome.permissions.remove({ origins }))) throw new Error('没能收回权限。');
+  report('ok', `已收回 ${names} 的权限。`, scope);
+});
+
+export const exportAs = (format, scope = null) => attempt(scope, async () => {
   const res = await send({ type: 'exportData', format, masked: ui.masked });
-  if (!res?.ok) {
-    report('error', res?.error || '导出失败。', scope);
-    render();
-  }
-}
+  if (!res?.ok) throw new Error(res?.error || '导出失败。');
+});
 
 export async function clearAll(scope = null) {
   if (!confirm('清空这个插件保存的所有数据？')) return;
-  await send({ type: 'clearAll' });
-  report('ok', '已清空。', scope);
-  await refresh();
+  await attempt(scope, async () => {
+    const res = await send({ type: 'clearAll' });
+    if (!res?.ok) throw new Error(res?.error || '清空失败。');
+    report('ok', '已清空。', scope);
+  });
+}
+
+export async function deleteAccount(accountKey) {
+  await attempt(null, async () => {
+    const res = await send({ type: 'deleteAccount', accountKey });
+    if (!res?.ok) throw new Error(res?.error || '删除失败。');
+  });
 }

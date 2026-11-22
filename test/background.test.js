@@ -79,6 +79,7 @@ const session = area();
 const onMessage = event();
 const alarmSettings = new Map();
 const injections = [];
+let windowOpen = true;
 
 globalThis.chrome = {
   runtime: {
@@ -133,6 +134,7 @@ globalThis.chrome = {
         lazyLoaded: false, waitedMs: 1, ...(blocked && { blocked }), ...(args[0].pointsBalance && { pointsBalance: null }) } }];
     },
   },
+  windows: { getLastFocused: async () => (windowOpen ? { id: 1, type: 'normal' } : Promise.reject(new Error('No last-focused window'))) },
   permissions: { contains: async () => true, onAdded: event() },
   notifications: { create: (id, options) => notifications.push({ id, ...options }), clear: () => {}, onClicked: event() },
   action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {} },
@@ -414,8 +416,84 @@ test('Hilton diagnostics distinguish keeping old awards from clearing them', asy
   }
 });
 
-test('clearing everything empties storage, the debug log included', async () => {
+test('a settings change keeps the other settings, even when sent from an older copy', async () => {
+  await send({ type: 'saveSettings', settings: { autoRefreshDays: 7 } });
+  const { settings } = await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  assert.equal(settings.autoRefreshDays, 7, 'the switch did not undo the interval saved just before');
+  assert.equal(settings.autoCapture, true);
+  const next = await send({ type: 'saveSettings', settings: { autoRefreshDays: 0, syncPrograms: [] } });
+  assert.equal(next.settings.autoCapture, true);
+  assert.equal(next.settings.syncPrograms.length, PROGRAMS.length, 'only the four refresh and reminder settings are taken');
+});
+
+test("a run's new tab is not read again as a visit, even when its first event comes early", async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const create = chrome.tabs.create;
+  // Chrome can report the new tab's URL before tabs.create resolves with its id.
+  chrome.tabs.create = async (props) => {
+    const tab = await create(props);
+    onUpdated(tab.id, { url: tab.url }, { ...tab });
+    return tab;
+  };
+  try {
+    assert.equal((await send({ type: 'saveSettings', settings: { autoCapture: true } })).settings.autoCapture, true);
+    const before = injections.length;
+    await send({ type: 'oneClick' });
+    for (let i = 0; i < 20; i += 1) await new Promise(setImmediate);
+    const hyattReads = injections.slice(before).filter(({ url }) => url.startsWith('https://www.hyatt.com/'));
+    assert.deepEqual(hyattReads.map(({ url }) => url), [HYATT.awardsUrl, HYATT.activityUrl, HYATT.overviewUrl]);
+  } finally {
+    chrome.tabs.create = create;
+  }
+});
+
+test('the scheduled refresh waits while no browser window is open', async () => {
+  const onAlarm = chrome.alarms.onAlarm.listeners[0];
+  await send({ type: 'saveSettings', settings: { autoRefreshDays: 1 } });
+  const long = '2020-01-01T00:00:00.000Z';
+  const { records } = local.dump();
+  for (const record of Object.values(records)) Object.assign(record, { capturedAt: long, awardsCapturedAt: long });
+  await local.set({ records, autoRefresh: {} });
+  const before = injections.length;
+  windowOpen = false;
+  try {
+    await onAlarm({ name: 'perk-check' });
+    assert.equal(injections.length, before, 'no page was opened or read');
+    assert.deepEqual(local.dump().autoRefresh, {}, 'nothing counts as an attempt');
+  } finally {
+    windowOpen = true;
+  }
+  await onAlarm({ name: 'perk-check' });
+  assert.ok(injections.length > before, 'with a window open the same refresh is due and runs');
+});
+
+test('clearing everything empties storage, the debug log and the last result included', async () => {
+  assert.ok(session.dump().lastOneClick);
   assert.equal((await send({ type: 'clearAll' })).ok, true);
   assert.deepEqual(local.dump(), {});
+  assert.equal(session.dump().lastOneClick, undefined);
   assert.equal((await send({ type: 'debugLog' })).count, 0);
+});
+
+test('a run that ends after everything was cleared writes no data back', async () => {
+  for (const program of PROGRAMS) await send({ type: 'setSyncProgram', programId: program.id, enabled: true });
+  // Hold Hyatt's first page until "clear all data" has gone through.
+  const executeScript = chrome.scripting.executeScript;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  chrome.scripting.executeScript = async (details) => {
+    if (tabs.get(details.target.tabId)?.url === HYATT.awardsUrl) await gate;
+    return executeScript(details);
+  };
+  try {
+    const run = send({ type: 'oneClick' });
+    while (!local.dump().autoRefresh?.hyatt) await new Promise(setImmediate);
+    assert.equal((await send({ type: 'clearAll' })).ok, true);
+    release();
+    await run;
+    assert.equal(local.dump().records, undefined);
+    assert.equal(local.dump().autoRefresh, undefined, 'the run did not write its status back');
+  } finally {
+    chrome.scripting.executeScript = executeScript;
+  }
 });

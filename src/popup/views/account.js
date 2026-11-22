@@ -8,8 +8,9 @@ import { expiryIsFar, firstReminderDays } from '../../lib/expiry.js';
 import { pointsExpiryExempt, programById } from '../../lib/programs.js';
 import { staleAge } from '../../lib/store.js';
 import { tierTone } from '../../lib/tiers.js';
+import { deleteAccount } from '../actions.js';
 import { h, icon } from '../dom.js';
-import { badgeText, refresh, render, send, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
+import { badgeText, render, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
 import { brandIcon } from './brand.js';
 import { premierProgressMetric, tierProgressMetric } from './progress.js';
 
@@ -100,8 +101,7 @@ function accountActions(acc, label = acc.programName) {
   const remove = async () => {
     const who = acc.account?.memberLast4 ? ` ··${acc.account.memberLast4}` : '';
     if (!confirm(`删除 ${acc.programName}${who} 的本地数据？`)) return;
-    await send({ type: 'deleteAccount', accountKey: acc.accountKey });
-    await refresh();
+    await deleteAccount(acc.accountKey);
   };
   // Deleting is rare: it waits behind the card's "…" button.
   const menuOpen = ui.openMenu === acc.accountKey;

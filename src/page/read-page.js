@@ -12,7 +12,8 @@
 //   3. clicks "Show more / View all / Load more" style controls inside <main> until nothing new appears;
 //   4. scrolls to the bottom once to trigger lazy-loaded lists, then restores the scroll position;
 //   5. returns the page snapshot, then closes the panels opened for this read.
-// It never follows real links (anchors with an href) and never clicks submit buttons.
+// It never clicks anything inside a real link (an anchor with an href) or a submit button, and
+// stops as soon as the tab is no longer on `options.expectedPage`.
 // While it runs it keeps its current stage in globalThis.__awardOwlRead (the extension's
 // isolated world), so a worker whose time ran out can ask readProgress() where it stopped.
 
@@ -100,12 +101,16 @@ export async function readPage(options = {}) {
   stage('settle');
   if (!options.readOnly) await settle(600, 3000);
 
+  // A click bubbles up to any link around the element, also across a shadow root's host, so
+  // every enclosing <a> (HTML or SVG, whose tagName is lowercase) must be a non-navigating one.
   const isSafeTarget = (el) => {
-    if (el.tagName === 'A') {
-      const href = (el.getAttribute('href') || '').trim();
-      return !href || href.startsWith('#') || /^javascript:/i.test(href);
+    for (let node = el; node; node = node.parentElement || node.getRootNode?.().host) {
+      if (node.localName !== 'a') continue;
+      const href = (node.getAttribute('href') ?? node.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '').trim();
+      if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) return false;
     }
-    if (el.tagName === 'BUTTON' && el.form && el.type === 'submit') return false;
+    if (el.localName === 'button' && el.form && el.type === 'submit') return false;
+    if (el.localName === 'input' && ['submit', 'image'].includes(el.type)) return false;
     return true;
   };
   const textOf = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -165,6 +170,7 @@ export async function readPage(options = {}) {
           !visible(document.querySelector(points.closeFallback))) {
         const label = trigger.getAttribute('aria-label') || textOf(trigger);
         if (label && !/sign in|join|登录|注册/i.test(label)) {
+          if (!onExpectedPage()) return null;
           checkDeadline();
           if (blockedByDialog(trigger)) blocked.add('points-balance');
           else {
@@ -236,6 +242,8 @@ export async function readPage(options = {}) {
     if (expand) {
       stage('expand');
       for (let i = 0; i < maxClicks; i += 1) {
+        // The tab may be the user's own: stop touching it once they have gone to another page.
+        if (!onExpectedPage()) return null;
         const expander = findExpander();
         if (!expander) break;
         if (blockedByDialog(expander.host)) {
@@ -253,6 +261,7 @@ export async function readPage(options = {}) {
       }
 
       stage('lazy');
+      if (!onExpectedPage()) return null;
       const scrollY = window.scrollY;
       const height = document.documentElement.scrollHeight;
       checkDeadline();

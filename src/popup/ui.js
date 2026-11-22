@@ -11,6 +11,7 @@ export const ui = {
   status: null, // A display status or { captureResult } for a completed run.
   page: 'main', // 'main' or 'settings'
   busy: false,
+  ownRun: false, // this popup is waiting for the one-click run it started
   chaseLogin: null,
   savingPrograms: false,
   masked: false,

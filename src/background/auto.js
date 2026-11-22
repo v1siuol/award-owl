@@ -7,17 +7,24 @@ import { captureCurrentPage, isRunning, readAccountPages } from './capture.js';
 import { logEvent } from './debug.js';
 import { notifyCaptureTimeout, notifyRelogin } from './notify.js';
 import { hasHostPermission, loadSettings, loadState } from './state.js';
-import { isRefreshTab } from './tabs.js';
+import { isRefreshTab, normalWindowId } from './tabs.js';
 
 const VISIT_DEBOUNCE_MS = 2 * 60 * 1000;
 const recentVisits = new Map(); // tabId -> last auto-capture time
 
+// A run's own tab is not a visit, and while a run for the program is going it reads the pages
+// anyway. The run is registered before it opens its tab, but the tab is only marked as a refresh
+// tab once Chrome has created it, and its first events can come before that: so ask both, and
+// again after every wait.
+const busy = (tabId, program) => isRefreshTab(tabId) || isRunning(program.id);
+
 // Account pages that can be read in place need no background tab.
 async function onAccountPageVisit(tabId, program) {
-  if (isRefreshTab(tabId)) return;
+  if (busy(tabId, program)) return;
   if (Date.now() - (recentVisits.get(tabId) || 0) < VISIT_DEBOUNCE_MS) return;
   const { settings } = await loadState();
   if (!settings.autoCapture || !canSyncProgram(settings, program.id) || !(await hasHostPermission(program.origins))) return;
+  if (busy(tabId, program)) return;
   recentVisits.set(tabId, Date.now());
   const res = await captureCurrentPage(tabId, 'auto-visit');
   logEvent('visit', { program: program.id, ok: Boolean(res.ok), reason: res.reason });
@@ -27,17 +34,17 @@ async function onAccountPageVisit(tabId, program) {
 // Any other page of the site: if the user is signed in and this program was not refreshed
 // today, read its account pages in a background tab (same as one-click).
 async function onSiteVisit(tabId, program) {
-  if (isRefreshTab(tabId) || isRunning(program.id)) return;
+  if (busy(tabId, program)) return;
   if (Date.now() - (recentVisits.get(tabId) || 0) < VISIT_DEBOUNCE_MS) return;
   const state = await loadState();
   const visit = shouldRefreshOnVisit({ records: state.records, settings: state.settings, auto: state.auto[program.id], program: program.id });
-  if (!visit.due || !(await hasHostPermission(program.origins))) return;
+  if (!visit.due || !(await hasHostPermission(program.origins)) || busy(tabId, program)) return;
   recentVisits.set(tabId, Date.now());
   const { selector, text, attribute } = program.signedIn;
   const [probe] = await chrome.scripting.executeScript({
     target: { tabId }, func: isSignedIn, args: [selector, 8000, text ?? null, attribute ?? null],
   });
-  if (!probe?.result) return;
+  if (!probe?.result || busy(tabId, program)) return;
   await readAccountPages(program, 'auto-visit');
 }
 
@@ -57,6 +64,8 @@ export const onTabRemoved = (tabId) => recentVisits.delete(tabId);
 
 // Scheduled refresh. Only programs the user has captured before: a program they don't use is never opened.
 export async function backgroundRefresh() {
+  // With no browser window open there is nowhere to put the tab; the next alarm tries again.
+  if ((await normalWindowId()) == null) return;
   const state = await loadState();
   const captured = (program) => Object.values(state.records).some((r) => r.program === program.id);
   await Promise.allSettled(syncablePrograms(state.settings).map(async (program) => {

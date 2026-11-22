@@ -28,7 +28,8 @@
 // snapshotHeadings [{ id, title, content }]: also return the text of the sections under matching headings
 // snapshotReadyText return only the visible text matched by ready.text, omitting the page HTML
 // readOnly         set by the worker for a balance-only read: nothing is opened or clicked
-// expectedPage     set by the worker to the exact origin and path of a login continuation
+// expectedPage     set by the worker to the origin and path of the page it checked; readPage stops
+//                  (returns null) once the tab is elsewhere
 
 export const FIELDS = ['awards', 'points-balance', 'activity', 'tier-progress'];
 

@@ -69,6 +69,11 @@ export function trackRefreshTab(tabId, open) {
   return saveRefreshTabs();
 }
 
+// The window a background tab opens in, or null when no normal browser window is open (Chrome on
+// macOS keeps running with all of them closed; a tab created then would fail or pop up a window).
+export const normalWindowId = () =>
+  chrome.windows.getLastFocused({ windowTypes: ['normal'] }).then((window) => window?.id ?? null, () => null);
+
 export async function closeInactiveTab(tabId) {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (tab && !tab.active) await chrome.tabs.remove(tabId).catch(() => {});
