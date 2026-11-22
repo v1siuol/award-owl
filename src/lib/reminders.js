@@ -6,7 +6,7 @@
 
 import { rewardEntries, rewardLabel } from './awards.js';
 import { daysBetween, localDateOf, spanText } from './dates.js';
-import { lastRefreshAt, programById, recordHidden, visibleRecord } from './programs.js';
+import { lastRefreshAt, programById } from './programs.js';
 
 const LOG_RETENTION_DAYS = 400;
 
@@ -27,9 +27,7 @@ export function dueReminders({ records, settings, notified, today }) {
     notifications.push({ id: key, title, message });
   };
 
-  for (const record of Object.values(records || {})) {
-    if (recordHidden(record, settings)) continue;
-    const r = visibleRecord(record, settings);
+  for (const r of Object.values(records || {})) {
     const program = programById(r.program);
     const who = r.account?.memberLast4 ? ` ··${r.account.memberLast4}` : '';
     const title = `${r.programName}${who}`;

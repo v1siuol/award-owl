@@ -4,20 +4,16 @@ import { todayISO } from '../lib/dates.js';
 import { formatLog } from '../lib/debug-log.js';
 import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
-import { programById, recordHidden, visibleRecord } from '../lib/programs.js';
 import { clearLog, logEvent, readLog } from './debug.js';
 import { runChecks, runChecksUnlocked } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
 import { clearStorage, dashboardData, exclusive, loadSettings, loadState, updateSettings } from './state.js';
 
 async function exportData(format, masked = false) {
-  const { records: stored, settings } = await loadState();
-  const tracked = Object.fromEntries(Object.entries(stored)
-    .filter(([, record]) => !recordHidden(record, settings))
-    .map(([key, record]) => [key, visibleRecord(record, settings)]));
-  if (!Object.keys(tracked).length) return { ok: false, error: '还没有数据可以导出。' };
+  const { records: stored } = await loadState();
+  if (!Object.keys(stored).length) return { ok: false, error: '还没有数据可以导出。' };
   // "Hide numbers" mode in the popup: an export meant for sharing, without member numbers or amounts.
-  const records = masked ? maskRecords(tracked) : tracked;
+  const records = masked ? maskRecords(stored) : stored;
   const today = todayISO();
   const csv = format === 'csv';
   const body = csv ? toCSV(records, today) : toJSON(records);
@@ -70,20 +66,6 @@ const handlers = {
         ? [...current.syncPrograms, msg.programId]
         : current.syncPrograms.filter((id) => id !== msg.programId),
     }));
-    return { ok: true, dashboard: await dashboardData() };
-  },
-  // Switch one of a program's trackers (program.trackers) on or off.
-  async setTracker(msg) {
-    const trackers = programById(msg.programId)?.trackers;
-    if (!trackers?.items.some(({ id }) => id === msg.trackerId) || typeof msg.enabled !== 'boolean') {
-      return { ok: false, error: '无法识别此追踪项。' };
-    }
-    await updateSettings((current) => {
-      const active = current[trackers.settingKey];
-      return { ...current, [trackers.settingKey]: msg.enabled ? [...active, msg.trackerId] : active.filter((id) => id !== msg.trackerId) };
-    });
-    await chrome.storage.session.remove('lastOneClick');
-    await runChecks();
     return { ok: true, dashboard: await dashboardData() };
   },
   deleteAccount: (msg) =>

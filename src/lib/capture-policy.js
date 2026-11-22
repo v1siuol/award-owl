@@ -7,8 +7,7 @@ import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from '.
 export const CAPTURE_TIMEOUT_ERROR = '抓取超时（1 分钟）。';
 
 export function syncDisabled(program) {
-  const error = program.trackers ? `请启用 ${program.name} 和要同步的追踪项。` : `请先选择同步 ${program.name}。`;
-  return { ok: false, reason: 'not-selected', error };
+  return { ok: false, reason: 'not-selected', error: `请先选择同步 ${program.name}。` };
 }
 
 // What readPage returned and the parse, turned into the record to save or the reason not to.

@@ -6,7 +6,7 @@ import { readOptionsProblems } from '../src/lib/read-options.js';
 import { normalizeSettings } from '../src/lib/store.js';
 
 test('every program page asks readPage only for options it understands', () => {
-  const settingsList = [normalizeSettings(), normalizeSettings({ unitedTrackers: [] })];
+  const settingsList = [normalizeSettings()];
   for (const program of PROGRAMS) {
     for (const url of new Set([program.openUrl, ...program.pages.map((page) => page.url)])) {
       for (const settings of settingsList) {

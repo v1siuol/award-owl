@@ -7,7 +7,7 @@ import {
 } from '../lib/capture-policy.js';
 import { todayISO } from '../lib/dates.js';
 import { stepSummary } from '../lib/dialog-block.js';
-import { PROGRAMS, canSyncProgram, pageTracked, programFor, visibleRecord } from '../lib/programs.js';
+import { PROGRAMS, canSyncProgram, programFor } from '../lib/programs.js';
 import { applyCapture } from '../lib/store.js';
 import { readPage, readProgress } from '../page/read-page.js';
 import { notifyCaptureTimeout, notifyDialogBlock, runChecksUnlocked } from './notify.js';
@@ -34,8 +34,7 @@ async function capture(tabId, source, deadline,
   }
   const settings = await loadSettings();
   checkCaptureDeadline(deadline);
-  const page = program.pages.find(({ matches }) => matches(tab.url));
-  if (!canSyncProgram(settings, program.id) || !pageTracked(program, page, settings)) return syncDisabled(program);
+  if (!canSyncProgram(settings, program.id)) return syncDisabled(program);
 
   // A page the user is looking at is already loaded; a page we just opened may still be rendering.
   const options = { readyMs: 20000, expand: true, maxClicks: 8, ...program.readOptions(tab.url, settings) };
@@ -61,13 +60,12 @@ async function capture(tabId, source, deadline,
   return exclusive(async () => {
     const state = await loadState();
     checkCaptureDeadline(deadline);
-    if (!canSyncProgram(state.settings, program.id) || !pageTracked(program, page, state.settings)) return syncDisabled(program);
-    const selectedRecord = visibleRecord(record, state.settings);
-    const { records, history, saved } = applyCapture(state.records, state.history, selectedRecord);
+    if (!canSyncProgram(state.settings, program.id)) return syncDisabled(program);
+    const { records, history, saved } = applyCapture(state.records, state.history, record);
     checkCaptureDeadline(deadline);
     await chrome.storage.local.set({ records, history });
     await runChecksUnlocked();
-    return { ok: true, record: selectedRecord, saved, blocked, diagnostics, dashboard: await dashboardData() };
+    return { ok: true, record, saved, blocked, diagnostics, dashboard: await dashboardData() };
   });
 }
 
@@ -169,7 +167,7 @@ async function readAccountPagesOnce(program, source, onPage) {
           steps.push(stepSummary(page.page, syncDisabled(program)));
           break;
         }
-        if (!pageTracked(program, page, settings) || (shouldVisit && !shouldVisit(accountRecord))) continue;
+        if (shouldVisit && !shouldVisit(accountRecord)) continue;
         const overviewMember = requiresOverviewMember ? accountRecord?.account?.memberLast4 : null;
         if (requiresOverviewMember && !overviewMember) {
           steps.push({ page: page.page, ok: false, reason: 'missing-member', error: `未核对到 ${program.name} 会员号。` });

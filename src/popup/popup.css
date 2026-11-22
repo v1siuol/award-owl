@@ -325,6 +325,8 @@ button.disclosure[aria-expanded="true"] .row-value svg { transform: rotate(90deg
 .meter-way .meter { margin: 2px 3px 0; }
 .meter-way .meter-tick.reached { background: var(--fill); }
 .meter-or { flex: none; align-self: center; font-size: 11px; color: var(--muted); }
+.meter-ways.stacked { flex-direction: column; gap: 2px; }
+.meter-ways.stacked .meter-or { line-height: 14px; }
 .meter-and { margin: 0 0 -5px; text-align: center; font-size: 11px; font-weight: 600; line-height: 11px; color: var(--muted); }
 
 /* Awards: rows with a dot for how soon each one expires. */

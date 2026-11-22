@@ -38,13 +38,16 @@ function meter(value, unit, ticks, { current, next: nextTier } = {}, short = fmt
 
 const thousands = (n) => (n >= 1000 ? `${n / 1000}k` : String(n));
 
-// Ways to the next tier. Each way is a small card; cards side by side are alternatives ("or"
+// Ways to the next tier. Each way is a small card; cards next to each other are alternatives ("or"
 // between them), bars stacked in one card must all be met ("+" between them, United's PQP + PQF).
+// Two ways sit side by side. More (Hilton's nights, stays or spend) are stacked: a third of the
+// card is too narrow for a bar's threshold labels.
 function eitherOf(paths) {
   const ways = paths.map((path) => (Array.isArray(path) ? path.filter(Boolean) : [path].filter(Boolean))).filter((p) => p.length);
   const card = (bars) => h('div', { class: 'meter-way' }, bars.flatMap((bar, j) => (j ? [h('div', { class: 'meter-and' }, '+'), bar] : [bar])));
   if (ways.length < 2) return ways[0]?.length > 1 ? card(ways[0]) : ways[0]?.[0] || null;
-  return h('div', { class: 'meter-ways' }, ways.flatMap((bars, i) => (i ? [h('div', { class: 'meter-or' }, 'or'), card(bars)] : [card(bars)])));
+  return h('div', { class: `meter-ways${ways.length > 2 ? ' stacked' : ''}` },
+    ways.flatMap((bars, i) => (i ? [h('div', { class: 'meter-or' }, 'or'), card(bars)] : [card(bars)])));
 }
 
 // Qualifying progress: a bar per measure, the gap to the next tier and the deadline.

@@ -40,7 +40,6 @@
    - My United 的 Wallet 会同步账户里列出的 Future Flight Credit 和 Travel Certificate 的剩余金额及截止日期。需要单独查询的额度可在 [United Travel Credits](https://www.united.com/en/us/fly/travel/credit.html) 用确认号或 PIN 查询。
    - 「一键抓取」核对会员号后会打开 TravelBank 明细页，读取总余额及网站列出的到期金额。金额与期限会显示在账户卡片里，并用于到期提醒。
    - 保级进度读取 My United 当前资格年度的 PQP 和 PQF。账户有显示时，也会同步 PlusPoints 余额和分批到期日，以及 Wallet 里 United Club 单次通行证的有效期。
-   - 打开 United 后，点「管理 United 追踪项」添加或移除各类数据。移除后立即从弹窗和导出中隐藏，并停止刷新及到期提醒。移除全部追踪项会暂停 United 的抓取。
    **Delta Air Lines**：在「同步项目」打开 Delta Air Lines 并授权读取 `www.delta.com`。插件从账户页读取 SkyMiles 可兑换里程、当前会籍和会员号后 4 位。SkyMiles 里程不过期。[SkyMiles 条款](https://www.delta.com/us/en/skymiles/program-resources/program-rules)
    - 「一键抓取」使用前台标签页读取账户和证书，完成后回到原标签页。定时刷新继续使用后台标签页。
    - **My SkyMiles** 的 **MQD Earning Summary** 提供本资格年度已入账的 MQD。弹窗显示 Medallion 进度条、下一档差距和 12 月 31 日的资格截止日。[Medallion 资格规则](https://www.delta.com/us/en/skymiles/medallion-program/how-to-qualify)
@@ -130,7 +129,7 @@ python3 -m http.server 8765    # 然后打开 http://127.0.0.1:8765/dev/preview.
 | `src/background/` | 后台各模块：标签页和时限（`tabs`）、存储（`state`）、读取页面（`capture`）、一键抓取（`one-click`）、自动刷新（`auto`）、通知（`notify`）、调试日志（`debug`）、弹窗请求（`messages`） |
 | `src/page/read-page.js` | 注入页面的读取函数：等待渲染、点开面板、展开「显示更多」、触发懒加载；以及判断是否已登录 |
 | `src/popup/` | 弹窗界面：入口 `popup.js`、共享状态 `ui.js`、`dom.js`，每块界面一个 `views/*.js` |
-| `src/lib/programs.js` | 支持的计划和各自的规则（打开哪些页面、等什么、点什么、怎么判断登录），以及各计划的特殊余额、追踪项等声明 |
+| `src/lib/programs.js` | 支持的计划和各自的规则（打开哪些页面、等什么、点什么、怎么判断登录），以及各计划的特殊余额等声明 |
 | `src/lib/read-options.js` | 各计划交给读取函数的配置项说明和校验 |
 | `src/lib/capture-policy.js`、`dialog-block.js` | 读到的页面怎么处理：保存还是跳过、结果怎么归类、超时说明、网页弹窗挡住时怎么办 |
 | `src/lib/balances.js` | 积分以外的余额（Bilt Cash、TravelBank 等）的显示、变动和导出 |

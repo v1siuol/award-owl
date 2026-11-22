@@ -1,6 +1,6 @@
 import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
 import { balanceChanges } from './balances.js';
-import { programById, visibleRecord } from './programs.js';
+import { programById } from './programs.js';
 import { expiryIsFar } from './expiry.js';
 import { tierDeadline, tierGapText } from './tiers.js';
 import { premierDeadline, premierGapText } from './united-benefits.js';
@@ -18,8 +18,7 @@ export function trackCapture(updates, { before, after }) {
 }
 
 export function captureChanges(saved, today, settings) {
-  const before = visibleRecord(saved.before, settings);
-  const after = visibleRecord(saved.after, settings);
+  const { before, after } = saved;
   const changes = [];
   const balanceLabel = programById(after.program)?.balanceLabel || '积分';
   const previousBalance = before?.points?.balance;

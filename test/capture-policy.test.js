@@ -9,7 +9,7 @@ import {
 import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { dialogBlockMessage } from '../src/lib/dialog-block.js';
 import {
-  PROGRAMS, canSyncProgram, pageTracked, programById, recordHidden, trackerSettings, visibleRecord,
+  PROGRAMS, programById,
 } from '../src/lib/programs.js';
 
 const marriott = programById('marriott');
@@ -113,8 +113,7 @@ test('one-click notification title and the not-selected message', () => {
   assert.equal(oneClickTitle([r(true), r(false, 'timeout')]), 'AwardOwl：抓取超时');
   assert.equal(oneClickTitle([r(true)]), 'AwardOwl：抓取完成');
   assert.equal(oneClickTitle([r(false, 'failed')]), 'AwardOwl：没抓到');
-  assert.match(syncDisabled(united).error, /追踪项/);
-  assert.doesNotMatch(syncDisabled(marriott).error, /追踪项/);
+  assert.equal(syncDisabled(marriott).error, '请先选择同步 Marriott Bonvoy。');
 });
 
 test('declared balances are listed and diffed without knowing the program', () => {
@@ -137,35 +136,10 @@ test('declared balances are listed and diffed without knowing the program', () =
   assert.deepEqual(balanceChanges(bank(10, [entry(10)]), bank(30, [entry(10)])), ['TravelBank 余额 $10.00 → $30.00']);
 });
 
-test('trackers: what a program syncs and shows follows the switched-on parts', () => {
-  const none = { syncPrograms: ['united', 'hyatt'], unitedTrackers: [] };
-  assert.equal(canSyncProgram(none, 'united'), false);
-  assert.equal(canSyncProgram(none, 'hyatt'), true);
-  assert.equal(recordHidden({ program: 'united' }, none), true);
-  assert.equal(recordHidden({ program: 'hyatt' }, none), false);
-  const travelBank = united.pages.find((page) => page.tracker === 'travelBank');
-  assert.equal(pageTracked(united, travelBank, { unitedTrackers: ['miles'] }), false);
-  assert.equal(pageTracked(united, travelBank, {}), true, 'no saved choice tracks everything');
-  assert.equal(pageTracked(marriott, marriott.pages[0], none), true);
-  const record = { program: 'united', points: { balance: 1 }, credits: { travelBank: {}, plusPoints: {} } };
-  assert.deepEqual(visibleRecord(record, { unitedTrackers: ['plusPoints'] }), { program: 'united', credits: { plusPoints: {} } });
-  assert.equal(visibleRecord({ program: 'hyatt' }, none).program, 'hyatt');
-  assert.deepEqual(Object.keys(trackerSettings({})), ['unitedTrackers']);
-});
-
 test('program hooks are declared in the shape shared code expects', () => {
   for (const program of PROGRAMS) {
     for (const spec of program.balances || []) {
       assert.ok(spec.key && spec.label && spec.exportType, `${program.id} balance ${spec.key}`);
-    }
-    if (program.trackers) {
-      const { items, settingKey, active, visible, title } = program.trackers;
-      assert.ok(items.length && settingKey && title && typeof active === 'function' && typeof visible === 'function', program.id);
-      for (const page of program.pages.filter((p) => p.tracker)) {
-        assert.ok(items.some(({ id }) => id === page.tracker), `${program.id} page ${page.page}`);
-      }
-    } else {
-      assert.ok(!program.pages.some((page) => page.tracker), `${program.id} pages name trackers it does not have`);
     }
     if (program.openTabBalance) assert.ok(program.openTabBalance.note && program.readOptions(program.openUrl).pointsBalance, program.id);
   }

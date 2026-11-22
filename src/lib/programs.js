@@ -3,7 +3,7 @@
 //
 // pages:       the account pages a refresh opens, in order. The first one must carry the
 //              account header; a refresh stops there if it fails (usually signed out).
-//              Optional per page: requiresOverviewMember, tracker, shouldVisit(record),
+//              Optional per page: requiresOverviewMember, shouldVisit(record),
 //              foregroundOnly, returnsToAccount (a note when the site sends the tab back to
 //              an account page because this page has nothing to show).
 // readOptions: what readPage should wait for and click on a given page (contract: read-options.js).
@@ -13,8 +13,6 @@
 // Optional hooks, so shared code never asks which program it is looking at:
 // balances:       money or counts kept under record.credits besides the points balance
 //                 ({ key, label, changeLabel?, exportType, money?, entriesCoverBalance? }).
-// trackers:       parts of the account the user can switch off ({ title, items, settingKey,
-//                 active(settings), visible(record, settings) }).
 // openTabBalance: read the points balance from an account page the user already has open when
 //                 the background tab could not ({ note, replacesWarning }).
 
@@ -32,7 +30,6 @@ import {
   UNITED, UNITED_SIGNED_IN_SELECTOR, isUnitedAccountPage, isUnitedPlusPointsPage, isUnitedTravelBankPage,
   isUnitedUrl, needsPlusPointsPage, parseUnitedPage, unitedReadOptions,
 } from './united.js';
-import { UNITED_TRACKERS, trackedUnitedRecord, unitedTrackers } from './united-tracking.js';
 
 const hyatt = {
   id: HYATT.id,
@@ -156,9 +153,9 @@ const united = {
   pages: [
     { page: 'overview', label: 'My United', url: UNITED.overviewUrl, matches: isUnitedAccountPage },
     { page: 'travel-bank', label: 'TravelBank', url: UNITED.travelBankUrl, matches: isUnitedTravelBankPage,
-      tracker: 'travelBank', requiresOverviewMember: true },
+      requiresOverviewMember: true },
     { page: 'plus-points', label: 'PlusPoints', url: UNITED.plusPointsUrl, matches: isUnitedPlusPointsPage,
-      tracker: 'plusPoints', requiresOverviewMember: true, shouldVisit: needsPlusPointsPage,
+      requiresOverviewMember: true, shouldVisit: needsPlusPointsPage,
       returnsToAccount: 'United 未显示此账户的 PlusPoints 明细。' },
   ],
   readOptions: unitedReadOptions,
@@ -173,13 +170,6 @@ const united = {
       money: true, entriesCoverBalance: true },
     { key: 'plusPoints', label: 'PlusPoints', exportType: 'plus-points-balance' },
   ],
-  trackers: {
-    title: '管理 United 追踪项',
-    items: UNITED_TRACKERS,
-    settingKey: 'unitedTrackers',
-    active: unitedTrackers,
-    visible: trackedUnitedRecord,
-  },
 };
 
 const delta = {
@@ -289,24 +279,8 @@ export function selectedPrograms(settings) {
 export const programFor = (url) => PROGRAMS.find((p) => p.isSiteUrl(url)) || null;
 export const programById = (id) => PROGRAMS.find((p) => p.id === id) || null;
 
-// --- Trackers: parts of an account the user can switch off (United's) ------------------------
-// A program without trackers always tracks everything.
-export const activeTrackers = (program, settings) => program?.trackers?.active(settings) ?? null;
-const tracksNothing = (program, settings) => Boolean(program?.trackers) && !activeTrackers(program, settings).length;
-export const pageTracked = (program, page, settings) => !page?.tracker || activeTrackers(program, settings).includes(page.tracker);
-// The settings each program's trackers keep, normalized ({ unitedTrackers: [...] }).
-export const trackerSettings = (settings) => Object.fromEntries(PROGRAMS.filter((program) => program.trackers)
-  .map(({ trackers }) => [trackers.settingKey, trackers.active(settings)]));
-// A stored record as the user sees it: only the parts they track. Untracked parts stay stored.
-export function visibleRecord(record, settings) {
-  const program = programById(record?.program);
-  return program?.trackers ? program.trackers.visible(record, settings) : record;
-}
-// True when the user tracks none of this record's parts: no reminders, no export.
-export const recordHidden = (record, settings) => tracksNothing(programById(record?.program), settings);
-
 export function canSyncProgram(settings, id) {
-  return Boolean(settings?.syncPrograms?.includes(id) && !tracksNothing(programById(id), settings));
+  return Boolean(settings?.syncPrograms?.includes(id));
 }
 export const syncablePrograms = (settings) => PROGRAMS.filter((program) => canSyncProgram(settings, program.id));
 export function pointsExpiryExempt(program, tier, points) {

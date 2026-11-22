@@ -6,13 +6,12 @@ import { entriesCoverBalance } from '../src/lib/balances.js';
 import { captureChanges } from '../src/lib/capture-changes.js';
 import { creditAmount } from '../src/lib/awards.js';
 import { toCSV } from '../src/lib/export.js';
-import { programById, programFor, selectedPrograms, syncablePrograms } from '../src/lib/programs.js';
+import { programById, programFor, selectedPrograms } from '../src/lib/programs.js';
 import { dueReminders } from '../src/lib/reminders.js';
-import { shouldAutoRefresh, shouldRefreshOnVisit } from '../src/lib/schedule.js';
+import { shouldAutoRefresh } from '../src/lib/schedule.js';
 import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
 import { UNITED, isUnitedAccountPage, isUnitedPlusPointsPage, isUnitedTravelBankPage, needsPlusPointsPage, parseUnitedPage } from '../src/lib/united.js';
 import { premierGapText, premierTicks } from '../src/lib/united-benefits.js';
-import { trackedUnitedRecord } from '../src/lib/united-tracking.js';
 
 const html = readFileSync(new URL('./fixtures/united-overview.html', import.meta.url), 'utf8');
 const signIn = readFileSync(new URL('./fixtures/united-sign-in.html', import.meta.url), 'utf8');
@@ -63,28 +62,6 @@ test('PlusPoints details link is needed only for an eligible or incomplete overv
   });
   assert.equal(details.record.credits.plusPoints.balance, 80);
   assert.equal(details.record.credits.plusPoints.entries[0].expiresAt, '2027-01-31');
-});
-
-test('removed United trackers are excluded from captures, dashboard diffs, reminders and export', () => {
-  const saved = applyCapture({}, [], parse(withBenefits()).record);
-  const settings = normalizeSettings({ syncPrograms: ['united'], unitedTrackers: ['premierProgress'], autoCapture: true, autoRefreshDays: 7 });
-  const record = parseUnitedPage({ html: withBenefits(), url: UNITED.overviewUrl, settings }).record;
-  assert.equal(record.points, undefined);
-  assert.equal(record.credits, undefined);
-  assert.equal(record.premierProgress.pqp, 5309);
-  const view = buildDashboard(saved.records, settings, '2026-11-20').accounts[0];
-  assert.deepEqual(view.awards, []);
-  assert.equal(view.points, undefined);
-  assert.doesNotMatch(toCSV({ account: trackedUnitedRecord(saved.saved.after, settings) }, '2026-11-20'), /Club|PlusPoints|42750/);
-  assert.deepEqual(captureChanges(saved.saved, '2026-11-20', settings), [
-    '会籍 Premier Gold', 'PQP 5,309', 'PQF 8', '距 Premier Platinum：还差 12,691 PQP，或 9,691 PQP + 37 PQF（2026-12-31 截止）',
-  ]);
-  assert.deepEqual(dueReminders({ records: saved.records, settings, today: '2026-11-25' }).notifications, []);
-  const removed = { ...settings, unitedTrackers: [] };
-  assert.deepEqual(syncablePrograms(removed), []);
-  assert.equal(shouldRefreshOnVisit({ settings: removed, program: 'united' }).due, false);
-  assert.equal(shouldAutoRefresh({ settings: removed, program: 'united' }).due, false);
-  assert.deepEqual(dueReminders({ records: saved.records, settings: removed, today: '2026-12-20' }).notifications, []);
 });
 
 test('the United account parser stores redeemable miles and masks the account number', () => {

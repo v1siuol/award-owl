@@ -21,7 +21,7 @@ import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
-import { ALL_ORIGINS, PROGRAMS, pageTracked, programById, programFor, syncablePrograms } from '../src/lib/programs.js';
+import { ALL_ORIGINS, PROGRAMS, programFor, syncablePrograms } from '../src/lib/programs.js';
 import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
 import { UNITED } from '../src/lib/united.js';
 
@@ -97,9 +97,8 @@ async function programResult(program, onPage) {
   const updates = new Map();
   const steps = [];
   let overview;
-  for (const pageSpec of program.pages) {
-    const { page, url, label, shouldVisit } = pageSpec;
-    if (!pageTracked(program, pageSpec, state.settings) || (shouldVisit && !shouldVisit(overview))) continue;
+  for (const { page, url, label, shouldVisit } of program.pages) {
+    if (shouldVisit && !shouldVisit(overview)) continue;
     await onPage(label);
     const result = captureFixture(url, undefined, overview);
     if (!steps.length) overview = result.record;
@@ -165,15 +164,6 @@ const handlers = {
     if (enabled) ids.add(programId);
     else ids.delete(programId);
     state.settings = normalizeSettings({ ...state.settings, syncPrograms: [...ids] });
-    return { ok: true, dashboard: dashboard() };
-  },
-  setTracker: ({ programId, trackerId, enabled }) => {
-    const { settingKey } = programById(programId).trackers;
-    const ids = new Set(state.settings[settingKey]);
-    if (enabled) ids.add(trackerId);
-    else ids.delete(trackerId);
-    state.settings = normalizeSettings({ ...state.settings, [settingKey]: [...ids] });
-    delete session.lastOneClick;
     return { ok: true, dashboard: dashboard() };
   },
   // The preview has no worker, so its log only shows the header and two sample lines.

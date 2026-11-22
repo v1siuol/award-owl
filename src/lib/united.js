@@ -4,7 +4,6 @@ import {
   CLUB_PASSES_CLASS, CLUB_PASSES_HEADING, PLUS_POINTS_CLASS, PLUS_POINTS_HEADING, PREMIER_PROGRESS_CLASS, PREMIER_YEAR_CLASS,
   readClubPasses, readPlusPoints, readPremierProgress,
 } from './united-benefits.js';
-import { unitedTrackers } from './united-tracking.js';
 
 export const UNITED = {
   id: 'united',
@@ -38,12 +37,12 @@ const travelBankRead = {
 };
 export const UNITED_SIGNED_IN_SELECTOR = '#loginButton[aria-label^="Hi,"]';
 
-const overviewFields = {
-  miles: [MILES_CLASS], wallet: [UNITED_WALLET_CLASS], plusPoints: [PLUS_POINTS_CLASS],
-  clubPasses: [CLUB_PASSES_CLASS], premierProgress: [PREMIER_PROGRESS_CLASS, PREMIER_YEAR_CLASS],
-};
+// Everything My United shows that AwardOwl keeps: miles, Wallet credits, PlusPoints, Club passes
+// and Premier progress, besides the member number, status and badge.
+const OVERVIEW_CLASSES = [MEMBER_CLASS, STATUS_CLASS, BADGE_CLASS, MILES_CLASS, UNITED_WALLET_CLASS, PLUS_POINTS_CLASS,
+  CLUB_PASSES_CLASS, PREMIER_PROGRESS_CLASS, PREMIER_YEAR_CLASS];
 
-export function unitedReadOptions(url, settings) {
+export function unitedReadOptions(url) {
   if (isUnitedTravelBankPage(url)) return travelBankRead;
   if (isUnitedPlusPointsPage(url)) {
     return {
@@ -52,16 +51,10 @@ export function unitedReadOptions(url, settings) {
       expand: false,
     };
   }
-  const trackers = unitedTrackers(settings);
-  const readsMiles = trackers.includes('miles');
   return {
-    ready: {
-      selector: classSelector([readsMiles ? MILES_CLASS : MEMBER_CLASS]),
-      selectorText: readsMiles ? balanceOnly.source : '[a-z]{2}\\d{6}|\\d{9,11}',
-      text: SIGN_IN.source,
-    },
-    snapshotSelector: classSelector([MEMBER_CLASS, STATUS_CLASS, BADGE_CLASS, ...trackers.flatMap((id) => overviewFields[id] || [])]),
-    snapshotHeadings: [PLUS_POINTS_HEADING, CLUB_PASSES_HEADING].filter(({ id }) => trackers.includes(id)),
+    ready: { selector: classSelector([MILES_CLASS]), selectorText: balanceOnly.source, text: SIGN_IN.source },
+    snapshotSelector: classSelector(OVERVIEW_CLASSES),
+    snapshotHeadings: [PLUS_POINTS_HEADING, CLUB_PASSES_HEADING],
     expand: false,
   };
 }
@@ -114,7 +107,7 @@ function readMiles(lines, memberHeader) {
   return amount ? parseMiles(amount[1]) : null;
 }
 
-export function parseUnitedPage({ html, url, title = '', capturedAt = new Date().toISOString(), overviewMember, settings, sections = {} }) {
+export function parseUnitedPage({ html, url, title = '', capturedAt = new Date().toISOString(), overviewMember, sections = {} }) {
   const source = stripNonContent(html);
   if (isUnitedTravelBankPage(url)) return parseTravelBankPage(source, url, title, capturedAt, overviewMember);
   if (isUnitedPlusPointsPage(url)) {
@@ -123,9 +116,7 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
   if (!isUnitedAccountPage(url)) return { ok: false, error: '请打开 United 的 MileagePlus 账户总览。' };
   const main = source.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
   const lines = htmlToLines(main?.[1] || source);
-  const trackers = unitedTrackers(settings);
-  const readsMiles = trackers.includes('miles');
-  const mileageValue = readsMiles ? classText(source, MILES_CLASS).match(balanceOnly) : null;
+  const mileageValue = classText(source, MILES_CLASS).match(balanceOnly);
   if (!mileageValue && SIGN_IN.test(lines.join(' '))) {
     return { ok: false, reason: 'login-needed', error: '请先登录 United MileagePlus。' };
   }
@@ -139,18 +130,18 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
   const badge = source.match(/<[^>]*\bclass=["'][^"']*AccountSummaryDetails-Badge-badge__badge--[^"']*["'][^>]*>/i)?.[0];
   const badgeLabel = badge?.match(/\saria-label=["']([^"']*)["']/i)?.[1]?.trim().replace(/\s+Badge$/i, '');
   const tier = [classText(source, STATUS_CLASS), badgeLabel, ...header].find((line) => STATUS.test(line)) || null;
-  const balance = readsMiles ? (mileageValue ? parseMiles(mileageValue[1]) : readMiles(lines, Boolean(member || tier))) : null;
+  const balance = mileageValue ? parseMiles(mileageValue[1]) : readMiles(lines, Boolean(member || tier));
   const sectionText = (kind, fragment) => sections[kind] || htmlToLines(htmlWithinClass(source, fragment)).join('\n');
-  const wallet = trackers.includes('wallet') ? readUnitedWalletCredits(source, capturedAt) : null;
-  const plusPoints = trackers.includes('plusPoints') ? readPlusPoints(sectionText('plusPoints', PLUS_POINTS_CLASS), capturedAt) : null;
-  const clubPasses = trackers.includes('clubPasses') ? readClubPasses(sectionText('clubPasses', CLUB_PASSES_CLASS), capturedAt) : null;
-  const premierProgress = trackers.includes('premierProgress') ? readPremierProgress(source) : null;
+  const wallet = readUnitedWalletCredits(source, capturedAt);
+  const plusPoints = readPlusPoints(sectionText('plusPoints', PLUS_POINTS_CLASS), capturedAt);
+  const clubPasses = readClubPasses(sectionText('clubPasses', CLUB_PASSES_CLASS), capturedAt);
+  const premierProgress = readPremierProgress(source);
   if (balance == null && !member && !wallet && !plusPoints && !clubPasses && !premierProgress) {
     return { ok: false, reason: 'missing-balance', error: '没读到 MileagePlus 里程余额。等账户总览加载完成后再抓取一次。' };
   }
   const warnings = member ? [] : ['没读到 MileagePlus 会员号。'];
-  if (readsMiles && balance == null) warnings.push('没读到 MileagePlus 里程余额。');
-  if (trackers.includes('wallet') && !wallet) warnings.push('Wallet 的旅行额度未能完整读取。');
+  if (balance == null) warnings.push('没读到 MileagePlus 里程余额。');
+  if (!wallet) warnings.push('Wallet 的旅行额度未能完整读取。');
   const credits = { ...(wallet && { wallet }), ...(plusPoints && { plusPoints }), ...(clubPasses && { clubPasses }) };
   return {
     ok: true,
@@ -158,7 +149,7 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
     record: {
       ...accountCapture(url, title, capturedAt, member),
       account: { memberLast4: member, tier, status: null },
-      ...(readsMiles && { points: { balance, lastActivity: null, expiresAt: null, expiresInferred: false } }),
+      points: { balance, lastActivity: null, expiresAt: null, expiresInferred: false },
       ...(Object.keys(credits).length && { credits }),
       ...(premierProgress && { premierProgress }),
       warnings,

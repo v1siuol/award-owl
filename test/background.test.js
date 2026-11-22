@@ -207,17 +207,6 @@ test('the debug log describes the runs without anything personal', async () => {
   assert.doesNotMatch(text, /https?:|www\./);
 });
 
-test('switching off every United tracker stops its sync and hides it from reminders', async () => {
-  const off = await send({ type: 'setTracker', programId: 'united', trackerId: 'nope', enabled: false });
-  assert.equal(off.ok, false);
-  const trackers = PROGRAMS.find((p) => p.id === 'united').trackers.items;
-  let res;
-  for (const { id } of trackers) res = await send({ type: 'setTracker', programId: 'united', trackerId: id, enabled: false });
-  assert.deepEqual(res.dashboard.settings.unitedTrackers, []);
-  const run = await send({ type: 'oneClick' });
-  assert.ok(!run.results.some((r) => r.programId === 'united'));
-});
-
 test('clearing everything empties storage, the debug log included', async () => {
   assert.equal((await send({ type: 'clearAll' })).ok, true);
   assert.deepEqual(local.dump(), {});

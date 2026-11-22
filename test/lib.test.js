@@ -68,7 +68,6 @@ test('htmlToLines keeps inline text together and drops scripts', () => {
 test('settings normalization', () => {
   const defaults = {
     reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, syncPrograms: [],
-    unitedTrackers: ['miles', 'travelBank', 'wallet', 'plusPoints', 'clubPasses', 'premierProgress'],
   };
   assert.deepEqual(normalizeSettings(), defaults);
   assert.deepEqual(normalizeSettings({ reminderDays: '7， 30,30 abc 90', staleDays: '14' }), { ...defaults, reminderDays: [90, 30, 7], staleDays: 14 });
@@ -80,8 +79,6 @@ test('settings normalization', () => {
   assert.equal(normalizeSettings({ autoRefreshDays: 2.5 }).autoRefreshDays, 0);
   assert.deepEqual(normalizeSettings({ syncPrograms: ['marriott', 'unknown', 'marriott', 'hyatt'] }).syncPrograms, ['hyatt', 'marriott']);
   assert.deepEqual(normalizeSettings({ syncPrograms: 'hyatt' }).syncPrograms, []);
-  assert.deepEqual(normalizeSettings({ unitedTrackers: [] }).unitedTrackers, []);
-  assert.deepEqual(normalizeSettings({ unitedTrackers: ['clubPasses', 'invalid', 'clubPasses'] }).unitedTrackers, ['clubPasses']);
 });
 
 test('refresh on visiting hyatt.com: off by default, at most once a day', () => {
