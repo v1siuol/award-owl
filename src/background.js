@@ -1,6 +1,6 @@
 // Service worker entry. It only wires Chrome events to the modules in src/background/:
 //   tabs.js       run deadlines, keeping the worker awake, the tabs a run opens
-//   state.js      chrome.storage reads and writes (one at a time), schema migration
+//   state.js      chrome.storage reads and writes (one at a time)
 //   capture.js    reading an account tab, and a program's pages in a tab it opens
 //   one-click.js  the popup's one-click run and its permission hand-off
 //   auto.js       refresh on visiting a site, and the scheduled refresh

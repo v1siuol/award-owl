@@ -14,7 +14,6 @@ import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
-import { SCHEMA_VERSION } from '../src/lib/migrate.js';
 import { PROGRAMS } from '../src/lib/programs.js';
 import { UNITED } from '../src/lib/united.js';
 
@@ -121,19 +120,11 @@ globalThis.chrome = {
   downloads: { download: async () => {} },
 };
 
-// Data saved by a version from before schemaVersion: one flat refresh status for Hyatt.
-await local.set({ autoRefresh: { lastAttemptAt: '2026-01-01T00:00:00.000Z', lastResult: 'ok' } });
 await import('../src/background.js');
 
 const send = (msg) => new Promise((resolve) => {
   const handled = onMessage.listeners[0](msg, { id: 'award-owl' }, resolve);
   if (!handled) resolve(undefined);
-});
-
-test('stored data is migrated to the current schema before it is read', async () => {
-  const { dashboard } = await send({ type: 'dashboard' });
-  assert.deepEqual(dashboard.auto, { hyatt: { lastAttemptAt: '2026-01-01T00:00:00.000Z', lastResult: 'ok' } });
-  assert.equal(local.dump().schemaVersion, SCHEMA_VERSION);
 });
 
 test('one click reads every selected program and saves one account each', async () => {
@@ -183,7 +174,7 @@ test('switching off every United tracker stops its sync and hides it from remind
   assert.ok(!run.results.some((r) => r.programId === 'united'));
 });
 
-test('clearing everything keeps the schema version', async () => {
+test('clearing everything empties storage', async () => {
   assert.equal((await send({ type: 'clearAll' })).ok, true);
-  assert.deepEqual(local.dump(), { schemaVersion: SCHEMA_VERSION });
+  assert.deepEqual(local.dump(), {});
 });

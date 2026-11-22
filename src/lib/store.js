@@ -66,9 +66,9 @@ export function mergeRecord(prev, next) {
   }
   const prevPoints = prev.points || {};
   const nextPoints = next.points || {};
-  // The latest Account Activity capture is the truth: it replaces an older date even when that
-  // date is later (e.g. one an earlier version wrongly took from a 0-point stay). Captures from
-  // other pages never carry activity, so they keep what is stored.
+  // The latest Account Activity capture is the truth: it replaces the stored date even when that
+  // date is later, since the activity list is the only source for it. Captures from other pages
+  // never carry activity, so they keep what is stored.
   // A shown expiry takes priority over an inference based on the same activity.
   const previousActivity = prevPoints.lastActivity || '';
   const hasLatestActivity = nextPoints.lastActivity && (next.sourcePage === 'activity' ||
@@ -150,7 +150,7 @@ export function urgencyOf(daysLeft) {
 const rank = (a) => (a.urgency === 'expired' ? 2 : a.urgency === 'unknown' ? 1 : 0);
 const isUpcoming = (days) => days != null && days >= 0 && days <= UPCOMING_EXPIRY_DAYS;
 
-// Derive highlights in the popup from the account fields an older worker already provides.
+// Everything across accounts that expires within UPCOMING_EXPIRY_DAYS, soonest first.
 export function upcomingExpirationsFor(accounts) {
   const upcoming = [];
   for (const acc of accounts) {

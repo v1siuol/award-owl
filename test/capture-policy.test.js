@@ -6,7 +6,6 @@ import {
   CAPTURE_TIMEOUT_ERROR, capturedRecord, offPageStep, oneClickTitle, programSummary, runResult, syncDisabled, withOpenTabBalance,
 } from '../src/lib/capture-policy.js';
 import { dialogBlockMessage } from '../src/lib/dialog-block.js';
-import { SCHEMA_VERSION, migrateStorage } from '../src/lib/migrate.js';
 import {
   PROGRAMS, canSyncProgram, pageTracked, programById, recordHidden, trackerSettings, visibleRecord,
 } from '../src/lib/programs.js';
@@ -114,15 +113,6 @@ test('one-click notification title and the not-selected message', () => {
   assert.equal(oneClickTitle([r(false, 'failed')]), 'AwardOwl：没抓到');
   assert.match(syncDisabled(united).error, /追踪项/);
   assert.doesNotMatch(syncDisabled(marriott).error, /追踪项/);
-});
-
-test('storage migrates from the flat Hyatt refresh status, once', () => {
-  const flat = { lastAttemptAt: '2026-01-01T00:00:00.000Z', lastResult: 'ok' };
-  assert.deepEqual(migrateStorage({ autoRefresh: flat, records: {} }), { autoRefresh: { hyatt: flat }, schemaVersion: SCHEMA_VERSION });
-  assert.deepEqual(migrateStorage({}), { schemaVersion: SCHEMA_VERSION });
-  assert.deepEqual(migrateStorage({ autoRefresh: { hyatt: flat } }), { schemaVersion: SCHEMA_VERSION });
-  assert.equal(migrateStorage({ schemaVersion: SCHEMA_VERSION, autoRefresh: flat }), null, 'current data is left alone');
-  assert.equal(migrateStorage({ schemaVersion: SCHEMA_VERSION + 1 }), null, 'data from a newer version is left alone');
 });
 
 test('declared balances are listed and diffed without knowing the program', () => {

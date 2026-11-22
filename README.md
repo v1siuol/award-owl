@@ -19,7 +19,7 @@
    - 每个 `/profile/...` 页面的页头都有 `data-locator`：`type`（会籍）、`points-balance`、`member-number`、`status`（"Member since …"，不是会籍有效期）。
    - 券读 `description` + `expiration`；找不到这些属性时，改用文字兜底：找 "Expires …" 这类行，往上找券名。My Awards 上写着 "There are no awards currently available" 时，记为没有券，不报警告。
    - 积分过期日只在 Account Activity 页面上推算：每行是一个 `data-js="past-activity-card"`，取标签为 Points、数值不为 0 的最近一行（入住按退房日算），加 24 个月，标注为推算值。只用免房券（"Night Redeemed"）、0 积分的入住不算；其他页面上的日期（比如页头的 "Member since"）一律不算。找不到这种卡片时，改用文字兜底，只认 "500 points"、"Points" 标签后的数字或带正负号的数字。
-   - 新抓的 Account Activity 结果总是替换旧的推算值，旧版本推算错的日期也会被纠正。
+   - 新抓的 Account Activity 结果总是替换旧的推算值。
    - 今年的房晚和基础积分从 Account Overview 的「YOUR YEAR-TO-DATE PROGRESS」读（两个 `data-locator="pointBox"`："12 Qualifying Nights"、"3,100 Base Points"），下方 Milestone Rewards 里的「20 Nights / or 35,000 Base Points」不算。
    **Marriott**：插件在一个不激活的标签页里打开 **My Account**（`/loyalty/myAccount/default.mi`），等积分卡片出来，点卡片上的 **Awards** 按钮（Marriott 只在点开后才把券列表放进页面），读完把面板关掉、关掉标签页。`src/lib/marriott.js` 解析（2026 年 11 月对照真实页面核对过）：
    - 积分余额在 `.wallet_widget_points-balance-value`；Marriott **直接显示积分过期日**（`.points-subheader`："Expires Nov 12, 2027"），不用推算；旁边提示框里写着最后一次 Qualifying Activity 的日期，也一起存下。

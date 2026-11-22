@@ -2,7 +2,6 @@
 // `exclusive`, one at a time.
 
 import { todayISO } from '../lib/dates.js';
-import { SCHEMA_VERSION, migrateStorage } from '../lib/migrate.js';
 import { PROGRAMS } from '../lib/programs.js';
 import { buildDashboard, normalizeSettings } from '../lib/store.js';
 import { checkCaptureDeadline } from './tabs.js';
@@ -14,14 +13,7 @@ export function exclusive(task) {
   return run;
 }
 
-// Bring stored data up to the current format once per worker start, before anything reads it.
-const migrated = exclusive(async () => {
-  const changes = migrateStorage(await chrome.storage.local.get(null));
-  if (changes) await chrome.storage.local.set(changes);
-}).catch(() => {});
-
 export async function loadState() {
-  await migrated;
   const s = await chrome.storage.local.get(['records', 'history', 'settings', 'notified', 'autoRefresh']);
   return {
     records: s.records || {},
@@ -34,7 +26,6 @@ export async function loadState() {
 }
 
 export async function loadSettings() {
-  await migrated;
   const { settings } = await chrome.storage.local.get('settings');
   return normalizeSettings(settings);
 }
@@ -55,10 +46,7 @@ export const updateAuto = (programId, patch, deadline = Infinity) =>
     return previous;
   });
 
-export const clearStorage = () => exclusive(async () => {
-  await chrome.storage.local.clear();
-  await chrome.storage.local.set({ schemaVersion: SCHEMA_VERSION });
-});
+export const clearStorage = () => exclusive(() => chrome.storage.local.clear());
 
 export const hasHostPermission = (origins) => chrome.permissions.contains({ origins });
 

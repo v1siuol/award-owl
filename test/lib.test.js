@@ -196,7 +196,6 @@ test('capture changes show a balance delta and ignore a repeated capture', () =>
 });
 
 test('an Account Activity capture replaces the stored activity date, even a later one', () => {
-  // e.g. a date an earlier version took from a 0-point stay
   let state = applyCapture({}, [], record({
     sourcePage: 'other',
     awards: [],
