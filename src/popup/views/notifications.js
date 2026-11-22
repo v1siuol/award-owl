@@ -7,7 +7,7 @@
 
 import { saveSettings } from '../actions.js';
 import { h } from '../dom.js';
-import { render, report, send, ui, writePref } from '../ui.js';
+import { render, send, ui, writePref } from '../ui.js';
 
 export const NOTIFY_PROMPT_DONE = 'notifyPromptDone';
 
@@ -44,13 +44,12 @@ export async function checkNotifications(scope) {
   render();
 }
 
-// On the main page the outcome goes in the status box, marked so a later change of the switch
-// can take it back down.
+// The main page has no switch, so the outcome goes in its status box (marked, so a later change
+// of the switch can take it back down). In settings the switch itself says it: nothing is added.
 function finish(scope, text) {
   ui.notifyCheck = null;
   writePref(NOTIFY_PROMPT_DONE, '1');
   if (text && scope === 'main') ui.status = { kind: 'ok', text, notify: true };
-  else if (text) report('ok', text, scope);
   render();
 }
 
@@ -109,17 +108,14 @@ export function notifyPromptView(step) {
 export function notifySettingsRows(settings) {
   const on = settings.notifications !== false;
   const toggle = h('input', { type: 'checkbox', role: 'switch', checked: on });
-  // Whatever an earlier check said ("通知已开启。") no longer holds, so it is replaced by the new state.
-  toggle.addEventListener('change', async () => {
-    const enabled = toggle.checked;
+  // The switch shows the state; only a failed save says something. Whatever an earlier check said
+  // ("通知已开启。" on the main page) no longer holds, so it is taken down.
+  toggle.addEventListener('change', () => {
     writePref(NOTIFY_PROMPT_DONE, '1');
     ui.notifyCheck = null;
     if (ui.notice?.scope === 'reminders') ui.notice = null;
     if (ui.status?.notify) ui.status = null;
-    if (await saveSettings({ notifications: enabled }, 'reminders')) {
-      report('ok', enabled ? '已开启系统通知。' : '已关闭系统通知，工具栏角标照常显示快到期的数量。', 'reminders');
-      render();
-    }
+    saveSettings({ notifications: toggle.checked }, 'reminders');
   });
   const check = ui.notifyCheck?.scope === 'reminders' ? ui.notifyCheck : null;
   return [

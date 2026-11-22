@@ -11,6 +11,20 @@ import { readPref, render, send, showError, ui, writePref } from '../ui.js';
 import { NOTIFY_PROMPT_DONE, notifyPromptView } from './notifications.js';
 import { programSwitches } from './programs.js';
 
+// Signed in somewhere else: read the program now instead of waiting for the tab AwardOwl opened.
+async function readLoginNow(programId) {
+  ui.status = { kind: 'ok', text: '正在读取…', reading: true };
+  render();
+  try {
+    const res = await send({ type: 'loginReadNow', programId });
+    if (!res?.ok) throw new Error(res?.error || '没能读取。');
+    if (ui.status?.reading) ui.status = null;
+  } catch (err) {
+    showError(err);
+  }
+  render();
+}
+
 const act = (action) => {
   if (action.type === 'one-click') return oneClick();
   if (action.type === 'open') return chrome.tabs.create({ url: action.url });
@@ -18,6 +32,7 @@ const act = (action) => {
   if (action.type === 'chase-current-page') return startChaseLogin(true);
   if (action.type === 'grant') return grantPermission(action.programs);
   if (action.type === 'login') return startLogin(action.programId);
+  if (action.type === 'login-read-now') return readLoginNow(action.programId);
   return null;
 };
 
@@ -62,7 +77,10 @@ function statusLine(step) {
       action && !action.prominent ? button : null),
     step.detail || action?.detail ? h('p', { class: 'muted small' }, step.detail || action.detail) : null,
     action?.prominent ? button : null,
+    step.extra ? h('button', { type: 'button', class: 'link', disabled: ui.busy, onclick: () => act(step.extra) }, step.extra.label) : null,
     step.dismiss ? h('button', { class: 'link', type: 'button', onclick: async () => {
+      // A read still going finishes in the background without saving; the box stops waiting for it.
+      if (ui.status?.reading) ui.status = { kind: 'warn', text: '已取消等待。' };
       try {
         const result = await send({ type: step.cancel || 'cancelChaseLogin' });
         if (!result?.ok) throw new Error(result?.error || '无法结束登录等待。');
@@ -83,16 +101,31 @@ function loginWaitLine() {
     return statusLine({ kind: 'permission', text: `已登录，正在读取 ${names}` });
   }
   const [first] = waits.filter(({ status }) => status === 'waiting');
+  if (ui.activeTabId != null && ui.activeTabId === first.tabId) {
+    return statusLine({ kind: 'permission', text: `等待登录 ${names}`,
+      detail: '就是这个标签页。登录后会自动读取；已经登录了就点「我已登录」。',
+      action: { type: 'login-read-now', programId: first.programId, label: '我已登录' }, dismiss: '取消等待', cancel: 'cancelLogins' });
+  }
   return statusLine({ kind: 'permission', text: `等待登录 ${names}`,
-    detail: '在打开的网站上登录，登录后会自动读取。', action: { type: 'login', programId: first.programId, label: '回到网站' },
+    detail: '在打开的网站上登录，登录后会自动读取。已经在别的标签页登录了？点「我已登录」。',
+    action: { type: 'login', programId: first.programId, label: '回到网站' },
+    extra: { type: 'login-read-now', programId: first.programId, label: '我已登录' },
     dismiss: '取消等待', cancel: 'cancelLogins' });
 }
 
 export function nextStepView(captureStatus) {
   const status = canSyncProgram(ui.dashboard?.settings, CHASE.id) ? ui.chaseLogin?.status : null;
   if (!ui.busy && status === 'waiting' && ui.chaseLogin.expiresAt > Date.now()) {
+    // On the waiting tab itself "回到 Chase" would do nothing: offer the read of this page instead.
+    // Elsewhere: back to that tab, or (signed in in another tab) read the Chase page in front.
+    if (ui.activeTabId != null && ui.activeTabId === ui.chaseLogin.tabId) {
+      return statusLine({ kind: 'permission', text: '等待 Chase 显示积分',
+        detail: '就是这个标签页。登录后显示出可用积分会自动读取；已经显示了就点「读取当前页」。',
+        action: { type: 'chase-current-page', label: '读取当前页' }, dismiss: '取消等待' });
+    }
     return statusLine({ kind: 'permission', text: '等待 Chase 显示积分',
-      detail: '在官网登录。Chase 显示可用积分后会自动更新。', action: { type: 'chase-login', label: '回到 Chase' }, dismiss: '取消等待' });
+      detail: '在官网登录。Chase 显示可用积分后会自动更新。已经在别的标签页登录了？切到那一页再点开插件，点「读取当前页」。',
+      action: { type: 'chase-login', label: '回到 Chase' }, extra: { type: 'chase-current-page', label: '读取当前页' }, dismiss: '取消等待' });
   }
   if (!ui.busy && status && (status === 'expired' || ui.chaseLogin.expiresAt <= Date.now())) {
     return statusLine({ kind: 'attention', text: 'Chase 登录等待已结束',
@@ -106,7 +139,9 @@ export function nextStepView(captureStatus) {
   const step = nextStep({ dashboard: ui.dashboard, busy: ui.busy, autoPromptDone: readPref('autoPromptDone') === '1',
     notifyPromptDone: readPref(NOTIFY_PROMPT_DONE) === '1' });
   if (!step) return null;
-  if (step.action?.type === 'chase-login' && captureStatus?.actions?.some((action) => action.type === 'chase-login')) return null;
+  // The result box below already has a button per signed-out site: no second line asking the same.
+  const signIn = (action) => action?.type === 'login' || action?.type === 'chase-login';
+  if (signIn(step.action) && captureStatus?.actions?.some(signIn)) return null;
   if (step.kind === 'onboarding') return startView();
   if (step.kind === 'notify-prompt') return notifyPromptView(step);
   if (step.kind === 'auto-prompt') return autoPromptView(step);

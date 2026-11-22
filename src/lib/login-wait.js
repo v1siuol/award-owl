@@ -8,6 +8,7 @@
 import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
 
 export const LOGIN_WAIT_KEY = 'loginWaits';
+export const LOGIN_WAIT_ALARM = 'login-wait';
 export const LOGIN_WAIT_MS = 10 * 60 * 1000;
 
 export const liveWait = (wait, now = Date.now()) =>

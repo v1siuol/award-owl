@@ -25,18 +25,30 @@ function faviconUrl(pageUrl, size) {
   return base ? `${base}?pageUrl=${encodeURIComponent(pageUrl)}&size=${size}` : null;
 }
 
+// Favicons that have loaded once. The popup is redrawn whole after every change, and a new <img>
+// loads asynchronously even from cache: without this, every redraw would show the initials for
+// a moment before the favicon, a flicker across every icon.
+const loadedIcons = new Set();
+
 export function brandIcon(programId, size = 24) {
   const program = programById(programId);
   const brand = BRANDS[programId] || { color: '#8e8e93', initials: (program?.name || '?').slice(0, 1) };
   const src = program && faviconUrl(program.openUrl, size * 2);
   const tile = h('span', {
-    class: `brand-icon${brand.initials.length > 2 ? ' long' : ''}`, 'aria-hidden': 'true',
+    class: `brand-icon${brand.initials.length > 2 ? ' long' : ''}${src && loadedIcons.has(src) ? ' has-favicon' : ''}`, 'aria-hidden': 'true',
     style: `--brand: ${brand.color}; --size: ${size}px`,
   }, h('span', { class: 'brand-initials' }, brand.initials));
   if (src) {
     const img = h('img', { src, alt: '', width: size, height: size, decoding: 'async' });
-    img.addEventListener('load', () => tile.classList.add('has-favicon'));
-    img.addEventListener('error', () => img.remove());
+    img.addEventListener('load', () => {
+      loadedIcons.add(src);
+      tile.classList.add('has-favicon');
+    });
+    img.addEventListener('error', () => {
+      loadedIcons.delete(src);
+      tile.classList.remove('has-favicon');
+      img.remove();
+    });
     tile.append(img);
   }
   return tile;

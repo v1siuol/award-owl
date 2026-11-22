@@ -21,7 +21,7 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
   const diagnostics = {
     ...parsed.diagnostics,
     ready: read.ready, opened: read.opened, expandClicks: read.expandClicks, lazyLoaded: read.lazyLoaded, waitedMs: read.waitedMs,
-    dataAfterMs: read.dataAfterMs ?? null,
+    dataAfterMs: read.dataAfterMs ?? null, ...(read.checks && { checks: read.checks }), ...(read.anchors && { anchors: read.anchors }),
   };
   const onAccountPage = program.pages.some(({ matches }) => matches(read.url));
   const blocked = blockedFields(read.blocked, parsed, onAccountPage);
@@ -45,14 +45,64 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
   return { ok: true, record, blocked, diagnostics, ...(partial.length && { partial }) };
 }
 
+// What a parsed record holds, as codes for the debug log: a page whose parse lost one of these
+// (the site changed what the parser looks for) shows it missing next to the earlier runs.
+export function recordFound(record) {
+  if (!record) return [];
+  return [
+    record.account?.memberLast4 && 'member', record.account?.tier && 'tier', record.points?.balance != null && 'balance',
+    record.points?.expiresAt && 'expiry', record.points?.lastActivity && 'activity',
+    (record.tierProgress || record.premierProgress) && 'progress', record.sourcePage === 'awards' && 'awards',
+    Object.keys(record.credits || {}).length > 0 && 'credits',
+  ].filter(Boolean);
+}
+
+// Whether this page of the program shows its award list, so that a read of it decides the stored
+// list (a single-page program shows it on that page).
+export function listsAwards(program, url) {
+  if (program.tracksAwards === false) return false;
+  return program.pages.length === 1 || program.pages.find(({ matches }) => matches(url))?.page === 'awards';
+}
+
+// The debug log's account of what a read of such a page did to the stored award list: replaced it
+// (with a current list, or a confirmed empty one) or kept it (a site dialog was in the way, a
+// passive read saw only part of it, or the list was not complete).
+export function awardsApplied({ program, source, outcome, incoming, saved }) {
+  const { record, blocked = [], partial = [] } = outcome;
+  const replaced = record.sourcePage === 'awards';
+  const keepReason = blocked.includes('awards') ? 'blocked-by-dialog' : partial.includes('awards') ? 'partial' : 'incomplete';
+  return {
+    program: program.id, source, action: replaced ? 'replace' : 'keep',
+    reason: replaced ? (record.awards.length ? 'current-list' : 'confirmed-empty') : keepReason,
+    incoming, before: saved.before?.awards?.length ?? 0, after: saved.after.awards.length,
+  };
+}
+
+// A sign-in page by its address: "/member/sign-in", "/signIn.mi", "/guest/login/",
+// "/united-mileageplus-signin" (the path only; a query can mention anything).
+export function isSignInUrl(url) {
+  let path;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return false;
+  }
+  return /(?:^|[/_.-])(?:sign-?in|log-?in)(?:[/_.-]|$)/i.test(path);
+}
+
+// A tab a run opened that is on its way to a sign-in page: the run need not wait for that page to
+// finish loading to know the site wants a sign-in. (A tab on a host AwardOwl may not see, whose
+// address Chrome hides, may only be passing through, as on a single sign-on hop: that one is
+// waited for.)
+export const leftForSignIn = (tab) => isSignInUrl(tab.pendingUrl || tab.url);
+
 // The tab did not end up on the page a run opened. Either the site sent it back to an account
 // page because there is nothing to show (a note, and the run goes on), or it wants a sign-in.
 export function offPageStep(page, program, loadedUrl) {
   if (page.returnsToAccount && program.isAccountPage(loadedUrl)) {
     return { step: { page: page.page, ok: true, warnings: [page.returnsToAccount] }, stop: false };
   }
-  const destination = (loadedUrl || '').split(/[?#]/, 1)[0];
-  const signIn = /\/(?:sign-?in|log-?in)(?:[./]|$)/i.test(destination);
+  const signIn = isSignInUrl(loadedUrl);
   const error = signIn ? '新开的后台页面要求重新登录。' : '新开的后台页面跳转到了其他页面，请检查登录状态。';
   return { step: { page: page.page, ok: false, reason: 'login-needed', error }, stop: true };
 }

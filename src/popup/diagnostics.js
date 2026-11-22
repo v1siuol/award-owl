@@ -1,31 +1,35 @@
+// What the popup shows of each program's awards, for the debug log: how many cards and award rows
+// are on screen against what is stored, and how a run's line was laid out. Counts only.
+
+import { PROGRAMS } from '../lib/programs.js';
 import { send } from './ui.js';
 
-const lastReports = new Map();
+const AWARD_PROGRAMS = PROGRAMS.filter((program) => program.tracksAwards !== false);
+const lastReports = new Map(); // "event|program" -> what was last sent
 
-function report(event, fields, revision) {
+function report(event, program, fields, revision) {
   // A render can be repeated by progress or appearance updates. Revisions stay in the popup.
+  const key = `${event}|${program}`;
   const signature = JSON.stringify([revision, fields]);
-  if (lastReports.get(event) === signature) return;
-  lastReports.set(event, signature);
-  send({ type: 'popupDiagnostic', event, fields }).catch(() => {});
+  if (lastReports.get(key) === signature) return;
+  lastReports.set(key, signature);
+  send({ type: 'popupDiagnostic', event, fields: { ...fields, program } }).catch(() => {});
 }
 
-export function reportHiltonRender(root, dashboard, status) {
-  if (dashboard) {
-    const accounts = dashboard.accounts.filter((account) => account.program === 'hilton');
-    if (accounts.length || dashboard.settings.syncPrograms.includes('hilton') || lastReports.has('awards.view')) {
-      const cards = root.querySelectorAll('.account[data-key^="hilton:"]');
-      const awards = accounts.flatMap((account) => account.awards);
-      report('awards.view', {
-        cards: cards.length,
-        stored: awards.length,
-        shown: root.querySelectorAll('.account[data-key^="hilton:"] .awards > .award').length,
-        expired: awards.filter((award) => award.daysLeft < 0).length,
-        unread: accounts.filter((account) => !account.awardsCapturedAt).length,
-        upcomingRows: root.querySelectorAll('.expiry-summary-item[data-award-program="hilton"]').length,
-        next: Boolean(root.querySelector('.expiry-summary .group-note[data-award-program="hilton"]')),
-      }, accounts.map(({ capturedAt }) => capturedAt));
-    }
+export function reportAwardsRender(root, dashboard, status) {
+  for (const { id } of dashboard ? AWARD_PROGRAMS : []) {
+    const accounts = dashboard.accounts.filter((account) => account.program === id);
+    if (!accounts.length && !dashboard.settings.syncPrograms.includes(id) && !lastReports.has(`awards.view|${id}`)) continue;
+    const awards = accounts.flatMap((account) => account.awards);
+    report('awards.view', id, {
+      cards: root.querySelectorAll(`.account[data-key^="${id}:"]`).length,
+      stored: awards.length,
+      shown: root.querySelectorAll(`.account[data-key^="${id}:"] .awards > .award`).length,
+      expired: awards.filter((award) => award.daysLeft < 0).length,
+      unread: accounts.filter((account) => !account.awardsCapturedAt).length,
+      upcomingRows: root.querySelectorAll(`.expiry-summary-item[data-award-program="${id}"]`).length,
+      next: Boolean(root.querySelector(`.expiry-summary .group-note[data-award-program="${id}"]`)),
+    }, accounts.map(({ capturedAt }) => capturedAt));
   }
-  if (status?.hilton) report('awards.status', status.hilton, status.finishedAt);
+  for (const [id, fields] of Object.entries(status?.awards || {})) report('awards.status', id, fields, status.finishedAt);
 }

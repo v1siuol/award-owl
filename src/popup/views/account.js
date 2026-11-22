@@ -7,8 +7,9 @@ import { localDateOf, spanText } from '../../lib/dates.js';
 import { expiryIsFar, firstReminderDays } from '../../lib/expiry.js';
 import { pointsExpiryExempt, programById } from '../../lib/programs.js';
 import { staleAge } from '../../lib/store.js';
+import { agoText } from '../../lib/next-step.js';
 import { tierTone } from '../../lib/tiers.js';
-import { deleteAccount } from '../actions.js';
+import { deleteAccount, oneClick } from '../actions.js';
 import { h, icon } from '../dom.js';
 import { badgeText, render, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
 import { brandIcon } from './brand.js';
@@ -97,23 +98,72 @@ function awardView(a) {
   );
 }
 
+// --- The card's "…" menu ------------------------------------------------------------------------
+// Deleting is rare, so it waits behind a "…" button. Its menu floats over the page under the
+// button, like any menu: opening it moves nothing (a row added inside the card would push the
+// cards below down). Outside click, Escape and scrolling close it.
+
+const menuItems = new Map(); // account key -> its menu's actions, from the last render
+let menuEl = null;
+
+const menuButton = (key) => document.querySelector(`button[data-account-menu="${CSS.escape(key)}"]`);
+function closeMenu({ focus = false } = {}) {
+  const key = ui.openMenu;
+  if (!key) return;
+  ui.openMenu = null;
+  render();
+  if (focus) menuButton(key)?.focus();
+}
+
+// Called after every render: shows the open menu next to its button, or none.
+export function placeAccountMenu() {
+  menuEl?.remove();
+  menuEl = null;
+  const key = ui.openMenu;
+  const button = key && menuButton(key);
+  if (!button) {
+    ui.openMenu = null;
+    return;
+  }
+  menuEl = h('div', { class: 'account-menu', role: 'menu', 'aria-label': button.getAttribute('aria-label') },
+    menuItems.get(key).map(({ label, cls, run }) => h('button', { type: 'button', role: 'menuitem', class: cls, onclick: () => {
+      ui.openMenu = null;
+      render();
+      run();
+    } }, label)));
+  document.body.append(menuEl);
+  const box = button.getBoundingClientRect();
+  const left = Math.max(8, Math.min(box.right - menuEl.offsetWidth, document.documentElement.clientWidth - menuEl.offsetWidth - 8));
+  const below = box.bottom + 4;
+  const top = below + menuEl.offsetHeight <= window.innerHeight - 8 ? below : box.top - menuEl.offsetHeight - 4;
+  Object.assign(menuEl.style, { left: `${left}px`, top: `${Math.max(8, top)}px` });
+  menuEl.querySelector('button')?.focus({ preventScroll: true });
+}
+
+document.addEventListener('click', (event) => {
+  if (ui.openMenu && !event.target.closest?.('.account-menu, button[data-account-menu]')) closeMenu();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && ui.openMenu) closeMenu({ focus: true });
+});
+document.addEventListener('scroll', () => closeMenu(), true);
+
 function accountActions(acc, label = acc.programName) {
   const remove = async () => {
     const who = acc.account?.memberLast4 ? ` ··${acc.account.memberLast4}` : '';
     if (!confirm(`删除 ${acc.programName}${who} 的本地数据？`)) return;
     await deleteAccount(acc.accountKey);
   };
-  // Deleting is rare: it waits behind the card's "…" button.
+  menuItems.set(acc.accountKey, [{ label: '删除这条记录', cls: 'destructive', run: remove }]);
   const menuOpen = ui.openMenu === acc.accountKey;
   const toggleMenu = () => {
     ui.openMenu = menuOpen ? null : acc.accountKey;
     render();
-    document.querySelector(`button[data-account-menu="${CSS.escape(acc.accountKey)}"]`)?.focus();
+    if (!ui.openMenu) menuButton(acc.accountKey)?.focus();
   };
   return {
     button: h('button', { type: 'button', class: 'ghost icon-button more', 'aria-label': `${label} 的更多操作`,
-      'aria-expanded': String(menuOpen), 'data-account-menu': acc.accountKey, onclick: toggleMenu }, icon('more')),
-    footer: menuOpen ? h('div', { class: 'acc-foot' }, h('button', { class: 'link destructive', onclick: remove }, '删除这条记录')) : null,
+      'aria-haspopup': 'menu', 'aria-expanded': String(menuOpen), 'data-account-menu': acc.accountKey, onclick: toggleMenu }, icon('more')),
   };
 }
 
@@ -122,7 +172,8 @@ export function chaseGroupView(accounts, handle) {
   const balance = accounts.reduce((sum, account) => sum + (account.points?.balance ?? 0), 0);
   const capturedAt = accounts.map((account) => account.pointsCapturedAt ?? account.capturedAt).filter(Boolean).sort()[0];
   return h('article', { class: 'card account', 'data-key': first.accountKey },
-    h('div', { class: 'acc-head' }, handle, brandIcon(first.program, 28), h('span', { class: 'acc-title' }, first.programName)),
+    h('div', { class: 'acc-head' }, handle, brandIcon(first.program, 28), h('span', { class: 'acc-title' }, first.programName),
+      updatedView(accounts.map((account) => account.capturedAt).filter(Boolean).sort().at(-1))),
     statsGrid([balanceStat({ points: { balance }, capturedAt }, programById(first.program), '积分合计')]),
     h('ul', { class: 'chase-cards', 'aria-label': 'Chase 卡片明细' }, accounts.map((account) => {
       const suffix = `··${shownMember(account.account.memberLast4)}`;
@@ -130,9 +181,25 @@ export function chaseGroupView(accounts, handle) {
       return h('li', null,
         h('div', { class: 'chase-card-line' }, h('span', { class: 'chase-card-number' }, suffix,
           staleMark(account.pointsCapturedAt ?? account.capturedAt)),
-          h('span', { class: 'chase-card-points' }, shownNumber(account.points?.balance)), actions.button),
-        actions.footer);
+          h('span', { class: 'chase-card-points' }, shownNumber(account.points?.balance)), actions.button));
     })));
+}
+
+// When the card's data was last read ("3 分钟前更新"), every time, not just when it is old: a read
+// that found nothing new shows no result, and this is how the user sees it did happen.
+function updatedView(capturedAt) {
+  const ago = capturedAt && agoText(capturedAt, Date.now());
+  if (!ago) return null;
+  return h('span', { class: 'acc-updated', 'data-tip': `上次读取：${new Date(capturedAt).toLocaleString('zh-CN', { hour12: false })}` },
+    ago === '刚刚' ? '刚刚更新' : `${ago}更新`);
+}
+
+// What the stored record still lacks (Bilt: what a background read leaves out): a short warning,
+// the why on hover, and the button that gets it.
+function readHintView(hint) {
+  if (!hint) return null;
+  return h('p', { class: 'read-hint' }, h('span', { class: 'info', 'data-tip': hint.tip }, hint.text),
+    h('button', { type: 'button', class: 'link', disabled: ui.busy, onclick: () => oneClick() }, '一键抓取'));
 }
 
 export function accountView(acc, handle = null) {
@@ -147,16 +214,22 @@ export function accountView(acc, handle = null) {
     h('div', { class: 'acc-head' },
       handle,
       brandIcon(acc.program, 28),
+      // The name has the first line to itself; the member number and the tier share the second, so a
+      // long name ("American Airlines") and a long tier ("Executive Platinum") both fit.
       h('div', { class: 'acc-title' },
         h('span', { class: 'acc-name' }, acc.programName),
-        acc.account?.memberLast4 ? h('span', { class: 'acc-member' }, `··${shownMember(acc.account.memberLast4)}`) : null),
-      acc.account?.tier ? h('span', { class: `chip${tierTone(acc.account.tier) ? ` tier-${tierTone(acc.account.tier)}` : ''}` }, acc.account.tier) : null,
+        acc.account?.memberLast4 || acc.account?.tier ? h('span', { class: 'acc-sub' },
+          acc.account?.memberLast4 ? h('span', { class: 'acc-member' }, `··${shownMember(acc.account.memberLast4)}`) : null,
+          acc.account?.tier ? h('span', { class: `chip${tierTone(acc.account.tier) ? ` tier-${tierTone(acc.account.tier)}` : ''}` }, acc.account.tier) : null)
+          : null),
+      updatedView(acc.capturedAt),
       actions.button,
     ),
     // A record without points is one whose balance the user does not track (United's miles).
     statsGrid([acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
       premier ? premierProgressMetric(premier, acc.account?.tier, staleMark(premier.capturedAt ?? acc.capturedAt)) : null,
       tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)),
+    readHintView(program?.readHint?.(acc)),
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)
       ? h('p', { class: 'awards-head' }, '券列表', staleMark(acc.awardsCapturedAt))
       : null,
@@ -164,6 +237,5 @@ export function accountView(acc, handle = null) {
       ? h('ul', { class: 'awards' }, current.map(awardView))
       : tracksAwards ? h('p', { class: 'muted small' }, acc.awardsCapturedAt ? '账户里没有能用的券。' : '还没读到券的数据。') : null,
     expired ? h('p', { class: 'muted small' }, `另有 ${expired} 项已过期。`) : null,
-    actions.footer,
   );
 }

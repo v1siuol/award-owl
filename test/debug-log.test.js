@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LOG_LIMIT, cleanEnv, cleanEvent, formatLog, sanitizeMessage, trimLog } from '../src/lib/debug-log.js';
+import { LOG_LIMIT, cleanEnv, cleanEvent, formatLog, sanitizeMessage, settingsChanges, trimLog } from '../src/lib/debug-log.js';
+import { normalizeSettings } from '../src/lib/store.js';
 
 const AT = Date.UTC(2026, 10, 21, 2, 30, 0);
 
@@ -54,10 +55,10 @@ test('the copied text: a header about the setup, then one line per event', () =>
     // Stored data is checked again on the way out.
     { at: AT + 2000, type: 'page', program: 'delta', memberLast4: '1234' },
     { at: AT + 3000, type: 'unknown', secret: 'x' },
-  ], { version: '0.2.0', chrome: '131', os: 'mac', programs: ['delta', 'evil'], autoCapture: true, autoRefreshDays: 7 });
+  ], { version: '0.2.0', chrome: '131', os: 'mac', programs: ['delta', 'evil'], autoCapture: true, autoRefreshDays: 7, notifications: false });
   const lines = text.split('\n');
   assert.equal(lines[1], '插件 0.2.0 · Chrome 131 · mac');
-  assert.equal(lines[2], '同步项目：delta · 访问时刷新：开 · 定时刷新：每 7 天');
+  assert.equal(lines[2], '同步项目：delta · 访问时刷新：开 · 定时刷新：每 7 天 · 系统通知：关');
   assert.match(lines[3], /^共 4 条，\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} 起$/);
   assert.match(lines[4], /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} run\.start program=delta source=one-click foreground=true$/);
   assert.match(lines[5], / page program=delta page=overview blocked=awards,tier-progress$/);
@@ -66,5 +67,27 @@ test('the copied text: a header about the setup, then one line per event', () =>
   assert.doesNotMatch(text, /1234|secret|evil/);
   assert.match(formatLog([], {}), /还没有记录。/);
   assert.deepEqual(cleanEnv({ version: '0.2.0; rm', chrome: 'Chrome/131', os: 'Mac OS 14' }),
-    { version: null, chrome: null, os: null, programs: [], autoCapture: false, autoRefreshDays: 0 });
+    { version: null, chrome: null, os: null, programs: [], autoCapture: false, autoRefreshDays: 0, notifications: false });
+});
+
+test('settings and permission changes: what changed and its new value, nothing else', () => {
+  const before = normalizeSettings({ syncPrograms: ['hyatt', 'delta'] });
+  assert.equal(settingsChanges(before, before), null, 'saving the same settings logs nothing');
+  const after = normalizeSettings({ ...before, syncPrograms: ['hyatt', 'marriott'], autoRefreshDays: 7, notifications: false, reminderDays: '30, 7' });
+  const changes = settingsChanges(before, after);
+  assert.deepEqual(changes, { enabled: ['marriott'], disabled: ['delta'], autoRefreshDays: 7, notifications: false, reminderDays: [30, 7] });
+  const line = formatLog([cleanEvent('settings', changes, AT), cleanEvent('permission', { granted: ['hyatt', 'evil'] }, AT)], {}).split('\n');
+  assert.match(line[4], / settings enabled=marriott disabled=delta autoRefreshDays=7 notifications=false reminderDays=30,7$/);
+  assert.match(line[5], / permission granted=hyatt$/);
+});
+
+test('a page line says what the read waited on, what it counted and what the parse found', () => {
+  const event = cleanEvent('page', {
+    program: 'hyatt', page: 'awards', ok: true, found: ['member', 'balance', 'nickname'],
+    checks: { element: false, text: true, 'bad key!': true, signedOut: 'no' },
+    anchors: { ready: 0, 'open-1': 2, points: -1, 'Jane Doe': 3 },
+  }, AT);
+  assert.deepEqual([event.found, event.checks, event.anchors], [['member', 'balance'], { element: false, text: true }, { ready: 0, 'open-1': 2 }]);
+  assert.match(formatLog([event], {}), / page program=hyatt page=awards ok=true found=member,balance checks=element:false,text:true anchors=ready:0,open-1:2$/);
+  assert.equal(cleanEvent('visit', { program: 'hyatt', checks: {}, anchors: {} }, AT).checks, undefined, 'empty maps are left out');
 });

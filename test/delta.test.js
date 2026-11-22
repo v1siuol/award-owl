@@ -91,3 +91,20 @@ test('Delta travel rewards participate in reminders and exports', () => {
   assert.match(csv, /Delta eCredit CA\$175\.50/);
   assert.doesNotMatch(toCSV(maskRecords(records), today), /175\.50|5678|28640/);
 });
+
+test('with no status in the banner (November 2026), the tier comes from the header account panel', () => {
+  // The header's account panel, as an outline of the real page showed it (text replaced).
+  const header = `<idp-header><dialog class="pop-up"><section id="mach-core-account-summary-header">
+    <div id="mach-core-account-summary-greeting">Hi Traveler</div>
+    <div id="mach-core-account-summary-status">
+      <span id="mach-core-account-summary-current-status-label">Current Status:</span>
+      <span id="mach-core-account-summary-status-value">SkyMiles® Member</span>
+      <span class="sr-only">Current Status: SkyMiles® Member</span>
+    </div></section></dialog></idp-header>`;
+  const overview = read('overview').replace(/<div>CURRENT STATUS:[^\n]*<\/div>\n/, '');
+  assert.doesNotMatch(overview, /CURRENT STATUS/, 'the banner has no status line');
+  assert.equal(parse(overview, DELTA.overviewUrl).record.account.tier, null, 'nothing else on the page says it');
+  const { record } = parse(header + overview, DELTA.overviewUrl);
+  assert.deepEqual(record.account, { memberLast4: '5678', tier: 'SkyMiles Member', status: null });
+  assert.equal(record.points.balance, 28640, 'member number and miles still come from the banner');
+});

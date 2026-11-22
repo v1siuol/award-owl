@@ -131,6 +131,8 @@ button.nav-back svg { width: 20px; height: 20px; stroke-width: 2.5; margin-right
 .brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 .brand img { border-radius: 5px; }
 .top-actions { gap: 0; }
+.refresh-button { margin-right: 4px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 500;
+  background: var(--accent-tint); color: var(--accent); }
 button.icon-button { display: inline-flex; align-items: center; justify-content: center; padding: 4px 6px; }
 button.icon-button svg { display: block; }
 button.ghost.on { background: var(--accent-tint); }
@@ -217,6 +219,10 @@ button.row-button:hover { background: var(--fill); }
 .notify-steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .notify-check .row { gap: 12px; }
 
+/* Where to get a page's structure: the pages AwardOwl reads, as links. */
+.outline-help > div { display: grid; gap: 6px; }
+.outline-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+
 /* The start card: numbered steps, the site switches under the first. */
 .step-note { display: block; margin-top: 2px; line-height: 1.4; }
 .step { justify-content: flex-start; gap: 10px; }
@@ -279,8 +285,15 @@ button.expiry-summary-item:hover { background: var(--fill); }
 .status-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .status-head p { font-weight: 600; }
 .status ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; display: grid; gap: 3px; }
+.status details summary { cursor: pointer; list-style: none; }
+.status details summary::-webkit-details-marker { display: none; }
+.status details summary::after { content: '›'; margin-left: 6px; color: var(--muted); display: inline-block; transition: transform 0.15s; }
+.status details[open] summary::after { transform: rotate(90deg); }
 .status .status-items { margin: 2px 0 0; padding-left: 12px; font-weight: normal; color: var(--muted); gap: 1px; }
 .status .row { margin-top: 10px; }
+.status-actions > p { margin-top: 10px; }
+.status-actions > p + .row { margin-top: 6px; }
+.status .row button.small { padding: 4px 10px; font-size: 12px; }
 .status-close {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 20px; height: 20px; margin: -1px -4px 0 0; padding: 0; border-radius: 50%;
@@ -340,6 +353,11 @@ button.expiry-summary-item:hover { background: var(--fill); }
 .acc-title { flex: 1; display: flex; flex-direction: column; min-width: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
 .acc-member { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .acc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.read-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--soon); }
+.read-hint button.link { font-size: 12px; flex: none; }
+.acc-updated { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.acc-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; margin-top: 3px; }
+.acc-sub .chip { font-size: 10px; padding-block: 1px; }
 button.more { margin-right: -6px; color: var(--muted); }
 button.more[aria-expanded="true"] { color: var(--accent); background: var(--accent-tint); }
 /* Drag handle: in the card's left margin, hidden until the card is hovered or it has focus. */
@@ -450,9 +468,15 @@ button.more[aria-expanded="true"] { color: var(--accent); background: var(--acce
 .award.expired .award-label { text-decoration: line-through; }
 .awards + .muted { margin-top: -4px; }
 
-.acc-foot { display: flex; justify-content: flex-end; margin: -2px 0 0; padding-top: 8px; border-top: 0.5px solid var(--separator); }
-.awards + .acc-foot, .awards ~ .acc-foot { border-top: 0; }
-.acc-foot button.link { font-size: 12px; }
+/* The "…" menu: floats under its button, over the page. */
+.account-menu {
+  position: fixed; z-index: 20; min-width: 140px; padding: 4px; border-radius: 10px;
+  background: light-dark(#ffffff, #2c2c2e); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18), 0 0 0 0.5px var(--separator);
+  display: grid;
+}
+.account-menu button { text-align: left; padding: 7px 10px; border-radius: 6px; font-size: 13px; }
+.account-menu button:hover, .account-menu button:focus-visible { background: var(--fill-strong); }
+.account-menu button.destructive { color: var(--critical); }
 .account > .muted.small { color: var(--muted); }
 
 .chase-cards { list-style: none; margin: 0; padding: 0; border-top: 0.5px solid var(--separator); }
@@ -461,7 +485,6 @@ button.more[aria-expanded="true"] { color: var(--accent); background: var(--acce
 .chase-card-number { color: var(--muted); }
 .chase-card-points { margin-left: auto; font-weight: 600; }
 .chase-card-line .more { margin-right: 0; }
-.chase-cards .acc-foot { margin: 0; padding: 0 0 6px; border-top: 0; }
 
 /* Hover hint (see dom.js). */
 .tip {

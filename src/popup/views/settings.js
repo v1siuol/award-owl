@@ -1,12 +1,12 @@
 // The settings page: which sites to sync, automatic refresh, reminders, appearance, the debug log
 // and the data. Every change is saved as it is made; there is no save button.
 
-import { ALL_ORIGINS, PROGRAMS, selectedPrograms } from '../../lib/programs.js';
+import { ALL_ORIGINS, PROGRAMS, programById, selectedPrograms } from '../../lib/programs.js';
 import { refreshPaused } from '../../lib/schedule.js';
 import { clearAll, exportAs, revokePermissions, saveSettings, startLogin } from '../actions.js';
 import { group, h } from '../dom.js';
-import { siteNames } from '../permissions.js';
-import { THEMES, applyTheme, render, report, savedTheme, send, showError, ui, writePref } from '../ui.js';
+import { requestHostPermission, siteNames } from '../permissions.js';
+import { THEMES, applyTheme, refresh, render, report, savedTheme, send, showError, ui, writePref } from '../ui.js';
 import { notifySettingsRows } from './notifications.js';
 import { programSwitches } from './programs.js';
 
@@ -82,7 +82,47 @@ function debugLogView() {
     }
     render();
   };
-  return group({ title: '诊断信息', note: [noticeView('debug'), '记录抓取步骤和 Hilton 券的处理、展示数量。日志只存在这个浏览器里，最多保留 7 天。'] },
+  // The page structure: shown in full first, copied only from there, so the user sees what leaves.
+  // Also where to look: the pages AwardOwl reads, or the permissions it lacks (outlineHelp).
+  const toggleOutline = async () => {
+    ui.outlineHelp = null;
+    try {
+      if (ui.pageOutline != null) ui.pageOutline = null;
+      else {
+        const res = await send({ type: 'pageOutline' });
+        ui.outlineHelp = res?.pages || res?.grant ? { note: res.note, pages: res.pages, grant: res.grant } : null;
+        if (!res?.ok) throw new Error(res?.error || '读不到页面结构。');
+        ui.pageOutline = res.text;
+        ui.notice = null;
+      }
+    } catch (err) {
+      showError(err, 'debug');
+    }
+    render();
+  };
+  const grantForOutline = async (programs) => {
+    // The request must be the first thing awaited, while the click still counts as the user's.
+    const granted = await requestHostPermission(programs).catch(() => false);
+    ui.outlineHelp = null;
+    report(granted ? 'ok' : 'warn', granted ? '已授予权限。再点一次「查看当前页面结构」。' : '没有授予权限。', 'debug');
+    await refresh().catch(() => render());
+  };
+  const help = ui.outlineHelp;
+  const grantPrograms = (help?.grant || []).map(programById).filter(Boolean);
+  const helpView = help && h('div', { class: 'list-row outline-help' }, h('div', null,
+    help.note ? h('p', { class: 'muted small' }, help.note) : null,
+    help.pages?.length ? h('div', { class: 'outline-pages' }, help.pages.map((page) =>
+      h('button', { type: 'button', class: 'link', onclick: () => chrome.tabs.create({ url: page.url }) }, `打开 ${page.label}`))) : null,
+    grantPrograms.length
+      ? h('button', { type: 'button', class: 'secondary', onclick: () => grantForOutline(grantPrograms) }, `授予 ${siteNames(grantPrograms)} 的读取权限`)
+      : null));
+  const copyOutline = async () => {
+    if (await copyText(ui.pageOutline)) report('ok', '已复制页面结构。', 'debug');
+    else report('warn', '没能直接复制。请在框里全选后按 ⌘C（Windows 上按 Ctrl+C）复制。', 'debug');
+    render();
+  };
+  return group({ title: '诊断信息', note: [noticeView('debug'), '记录抓取步骤，券的替换、增减和显示数量，以及你改过的设置和网站权限。日志只存在这个浏览器里，最多保留 7 天。',
+    '数据读错或读不到时：登录网站，在出问题的那一页（例如 Hyatt 的 My Awards）点开插件，再点「查看当前页面结构」。内容只有标签和几种属性，文字只保留形状（字母变 a、数字变 9），给开发者修改版后的读取用。'] },
     h('div', { class: 'list-row' },
       h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.debugLog != null), onclick: toggle },
         ui.debugLog == null ? '查看调试日志' : '收起'),
@@ -94,6 +134,15 @@ function debugLogView() {
     ui.debugLog != null
       ? h('div', { class: 'list-row' },
         h('textarea', { class: 'debug-log', readonly: true, rows: 10, 'aria-label': '调试日志', spellcheck: 'false' }, ui.debugLog))
+      : null,
+    h('div', { class: 'list-row' },
+      h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.pageOutline != null), onclick: toggleOutline },
+        ui.pageOutline == null ? '查看当前页面结构' : '收起页面结构'),
+      ui.pageOutline != null ? h('button', { type: 'button', class: 'link', onclick: copyOutline }, '复制') : null),
+    helpView,
+    ui.pageOutline != null
+      ? h('div', { class: 'list-row' },
+        h('textarea', { class: 'debug-log page-outline', readonly: true, rows: 12, 'aria-label': '页面结构', spellcheck: 'false' }, ui.pageOutline))
       : null,
   );
 }

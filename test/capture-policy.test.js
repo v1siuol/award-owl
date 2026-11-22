@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { balanceChanges, entriesCoverBalance, extraBalances } from '../src/lib/balances.js';
 import {
-  CAPTURE_TIMEOUT_ERROR, capturedRecord, offPageStep, oneClickTitle, programSummary, runResult, stepTiming, syncDisabled,
+  awardsApplied, isSignInUrl, leftForSignIn, listsAwards, recordFound, CAPTURE_TIMEOUT_ERROR, capturedRecord, offPageStep, oneClickTitle, programSummary, runResult, stepTiming, syncDisabled,
   timeoutDetail, timeoutStep, withOpenTabBalance,
 } from '../src/lib/capture-policy.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
@@ -197,4 +197,74 @@ test('an award list a passive read saw only in part keeps the stored list, witho
   assert.deepEqual([result.ok, result.record.sourcePage, result.record.awards, result.partial, result.blocked],
     [true, 'overview', [], ['awards'], []]);
   assert.equal(result.record.points.balance, 5, 'what was read outside the list is kept');
+});
+
+test('which pages decide the stored award list, and what the debug log says a read did to it', () => {
+  const hyatt = programById('hyatt');
+  assert.equal(listsAwards(hyatt, 'https://www.hyatt.com/profile/en-US/awards'), true);
+  assert.equal(listsAwards(hyatt, 'https://www.hyatt.com/profile/en-US/account-activity'), false);
+  assert.equal(listsAwards(programById('hilton'), 'https://www.hilton.com/en/hilton-honors/guest/my-account/'), true, 'one page shows it all');
+  assert.equal(listsAwards(programById('ihg'), programById('ihg').pages[0].url), false, 'IHG lists them on Free Nights');
+  assert.equal(listsAwards(programById('ihg'), programById('ihg').pages[1].url), true);
+  assert.equal(listsAwards(united, united.openUrl), false, 'United keeps no award list');
+
+  const saved = { before: { awards: [{}, {}] }, after: { awards: [{}, {}] } };
+  const applied = (outcome, after = saved) => awardsApplied({ program: hyatt, source: 'auto-visit', outcome, incoming: 1, saved: after });
+  const record = (sourcePage, awards = []) => ({ sourcePage, awards });
+  assert.deepEqual(applied({ record: record('awards', [{}]) }, { before: saved.before, after: { awards: [{}] } }),
+    { program: 'hyatt', source: 'auto-visit', action: 'replace', reason: 'current-list', incoming: 1, before: 2, after: 1 });
+  assert.equal(applied({ record: record('awards') }).reason, 'confirmed-empty');
+  assert.equal(applied({ record: record('overview'), blocked: ['awards'] }).reason, 'blocked-by-dialog');
+  assert.equal(applied({ record: record('overview'), partial: ['awards'] }).reason, 'partial');
+  assert.equal(applied({ record: record('overview') }).reason, 'incomplete');
+});
+
+test('what a parsed record holds, as codes for the debug log', () => {
+  assert.deepEqual(recordFound(null), []);
+  assert.deepEqual(recordFound({ account: { memberLast4: '1234', tier: null }, points: { balance: 0, expiresAt: null }, sourcePage: 'overview' }),
+    ['member', 'balance']);
+  assert.deepEqual(recordFound({
+    account: { memberLast4: '1', tier: 'Gold' }, points: { balance: 5, expiresAt: '2027-01-01', lastActivity: '2025-01-01' },
+    tierProgress: { nights: 3 }, sourcePage: 'awards', credits: { travelBank: {} },
+  }), ['member', 'tier', 'balance', 'expiry', 'activity', 'progress', 'awards', 'credits']);
+});
+
+test('sites skipped as signed out share one line and one row of short buttons; only names are bold', () => {
+  const skipped = (id) => programSummary(programById(id), { result: 'login-needed', steps: [{ page: 'overview', ok: false, reason: 'login-needed' }], changes: [] });
+  const bilt = { programId: 'bilt', programName: 'Bilt Rewards', ok: true, result: 'ok', text: 'Bilt Rewards：积分 +10 · Bilt Cash $1.00',
+    changes: ['积分 +10', 'Bilt Cash $1.00'], steps: [{ page: 'wallet', ok: true }] };
+  const one = { programId: 'delta', programName: 'Delta Air Lines', ok: true, result: 'ok', text: 'Delta Air Lines：里程 +5', changes: ['里程 +5'], steps: [] };
+  const status = oneClickStatus({ ok: true, results: [skipped('hyatt'), skipped('marriott'), bilt, one, skipped('chase')] });
+  assert.deepEqual(status.details, [
+    { name: 'Bilt Rewards', items: ['积分 +10', 'Bilt Cash $1.00'], open: true },
+    { name: 'Delta Air Lines', text: '里程 +5' },
+    { name: '没登录', text: 'World of Hyatt、Marriott Bonvoy、Chase Ultimate Rewards' },
+  ]);
+  assert.deepEqual(status.actions.map(({ type, label }) => [type, label]),
+    [['login', 'hyatt.com'], ['login', 'marriott.com'], ['chase-login', 'chase.com']], 'Chase looks like the others');
+  assert.deepEqual(status.actions.map(({ detail }) => detail).filter(Boolean), ['点网站去登录，登录后会自动读取：'], 'said once');
+});
+
+test('a sign-in page by its address, and a tab on its way there', () => {
+  for (const url of ['https://www.hyatt.com/en-US/member/sign-in', 'https://www.marriott.com/signIn.mi',
+    'https://www.hilton.com/en/auth2/guest/login/', 'https://www.united.com/en/us/united-mileageplus-signin/',
+    'https://www.ihg.com/rewardsclub/us/en/sign-in/?fwdest=x']) assert.equal(isSignInUrl(url), true, url);
+  for (const url of ['https://www.hilton.com/en/hilton-honors/guest/my-account/', 'https://www.hyatt.com/?next=/sign-in',
+    'https://www.aa.com/aadvantage-program/profile/account-summary', 'https://www.example.com/logins-and-more', 'not a url', undefined]) {
+    assert.equal(isSignInUrl(url), false, String(url));
+  }
+  assert.equal(leftForSignIn({ status: 'loading', url: 'https://www.hilton.com/en/hilton-honors/guest/my-account/',
+    pendingUrl: 'https://www.hilton.com/en/auth2/guest/login/' }), true, 'heading there is enough');
+  assert.equal(leftForSignIn({ status: 'loading' }), false, 'a host AwardOwl may not see may be a single sign-on hop');
+});
+
+test("each site's changes fold into one line; the site just read after a sign-in stays unfolded", () => {
+  const read = (programId, programName, n) => ({ programId, programName, ok: true, result: 'ok', steps: [],
+    changes: Array.from({ length: n }, (_, i) => `变化 ${i + 1}`), text: `${programName}：…` });
+  const results = [read('hilton', 'Hilton Honors', 6), read('marriott', 'Marriott Bonvoy', 6), read('hyatt', 'World of Hyatt', 3)];
+  const status = oneClickStatus({ ok: true, results, resumedLogin: 'Hilton Honors', resumedProgramId: 'hilton' });
+  assert.deepEqual(status.details.map(({ name, open }) => [name, open]),
+    [['Hilton Honors', true], ['Marriott Bonvoy', false], ['World of Hyatt', false]]);
+  assert.deepEqual(oneClickStatus({ ok: true, results }).details.map(({ open }) => open), [false, false, false],
+    'a run of several sites folds them all');
 });

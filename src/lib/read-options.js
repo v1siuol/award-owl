@@ -6,6 +6,8 @@
 // Patterns are strings, compiled with new RegExp(pattern, 'i') inside the page.
 //
 // readyMs          ms to wait for `ready` (the worker passes 20000)
+// backgroundReady  `ready` for a tab in the background, when the site shows less there (the
+//                  worker swaps it in; readPage never sees it)
 // ready            { selector?, text?, selectorText?, shadowHost?, all? }: the page is ready when `selector`
 //                  matches (and its text matches `selectorText`), or the page text matches
 //                  `text`; with `all`, both must hold
@@ -27,7 +29,10 @@
 // snapshotSelector return only these elements' HTML instead of the whole body
 // snapshotHeadings [{ id, title, content }]: also return the text of the sections under matching headings
 // snapshotReadyText return only the visible text matched by ready.text, omitting the page HTML
+// deepText         the page text (ready.text, snapshotReadyText) also takes in open shadow roots
 // readOnly         set by the worker for a balance-only read: nothing is opened or clicked
+// anchors          [{ id, selector }]: more elements to count for the debug log, besides the
+//                  selectors above (e.g. the markers a parser looks for)
 // passive          set by the worker for a read in the user's own tab: nothing is clicked or scrolled
 //                  (the worker also turns `open` and `expand` off); a list with a "Show more"
 //                  still on the page comes back as `partial: [expandField]`
@@ -64,9 +69,11 @@ const POINTS = {
   selector: isString, text: isPattern, fallbackSelector: isString, fallbackText: isPattern, openFallback: isString, closeFallback: isString,
 };
 const HEADING = { id: isString, title: isPattern, content: isPattern };
+const ANCHOR = { id: (v) => isString(v) && /^[a-z]+(?:-[a-z0-9]+)*$/.test(v), selector: isString };
 const OPTIONS = {
   readyMs: isNumber,
   ready: shape(READY),
+  backgroundReady: shape(READY),
   signedOut: isString,
   open: list(shape(OPEN)),
   expand: isBool,
@@ -77,8 +84,10 @@ const OPTIONS = {
   snapshotSelector: isString,
   snapshotHeadings: list(shape(HEADING)),
   snapshotReadyText: isBool,
+  deepText: isBool,
   readOnly: isBool,
   passive: isBool,
+  anchors: list(shape(ANCHOR)),
 };
 const REQUIRED = { open: ['selector', 'text'], pointsBalance: Object.keys(POINTS), snapshotHeadings: Object.keys(HEADING) };
 

@@ -441,3 +441,15 @@ test('each piece remembers when it was last read', () => {
   assert.equal(staleAge(r2.awardsCapturedAt, '2026-11-21', 30), 81);
   assert.equal(staleAge(null, '2026-11-21', 30), null, 'never read is not "stale"');
 });
+
+test("a URL under a program's host permission, any page of the site", async () => {
+  const { matchesOrigins, programForOrigin } = await import('../src/lib/programs.js');
+  assert.equal(programForOrigin('https://ultimaterewardspoints.chase.com/travel')?.id, 'chase');
+  assert.equal(programForOrigin('https://secure01ea.chase.com/web/auth/'), null);
+  assert.equal(programForOrigin('https://world.hyatt.com/loyalty/en-US')?.id, 'hyatt');
+  assert.equal(programForOrigin('https://hyatt.com/')?.id, 'hyatt');
+  assert.equal(programForOrigin('https://evilhyatt.com/'), null);
+  assert.equal(programForOrigin('http://www.hyatt.com/'), null);
+  assert.equal(programForOrigin('https://bilt.com/'), null, 'Bilt is www.bilt.com only');
+  assert.equal(matchesOrigins('not a url', ['https://*.hyatt.com/*']), false);
+});

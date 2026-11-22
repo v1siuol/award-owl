@@ -7,9 +7,12 @@
 import { CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { progressStatus } from '../lib/one-click-status.js';
-import { reportHiltonRender } from './diagnostics.js';
+import { syncablePrograms } from '../lib/programs.js';
+import { oneClick } from './actions.js';
+import { reportAwardsRender } from './diagnostics.js';
 import { h, hideTip, icon } from './dom.js';
 import { applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showError, statusForDisplay, ui } from './ui.js';
+import { placeAccountMenu } from './views/account.js';
 import { accountsView } from './views/accounts.js';
 import { expirySummaryView } from './views/expiry-summary.js';
 import { nextStepView } from './views/next-step.js';
@@ -22,6 +25,8 @@ applyTheme(savedTheme());
 function go(page) {
   ui.page = page;
   ui.debugLog = null;
+  ui.pageOutline = null;
+  ui.outlineHelp = null;
   ui.notice = null;
   ui.notifyCheck = null;
   render();
@@ -36,9 +41,15 @@ function headerView() {
       h('h1', { class: 'nav-title' }, '设置'),
       h('span', { class: 'nav-spacer', 'aria-hidden': 'true' }));
   }
+  // One-click always has its place at the top once there is something to refresh, whatever the
+  // line under it offers (a question, a sign-in): hints on the page can point to it by name.
+  const canRefresh = ui.dashboard && (ui.dashboard.accounts.length || ui.dashboard.hasSavedAccounts) &&
+    syncablePrograms(ui.dashboard.settings).length > 0;
   return h('header', { class: 'top' },
     h('div', { class: 'brand' }, h('img', { src: '../../icons/icon-32.png', alt: '', width: 20, height: 20 }), 'AwardOwl'),
     h('div', { class: 'row top-actions' },
+      canRefresh ? h('button', { type: 'button', class: 'refresh-button', disabled: ui.busy || ui.savingPrograms, onclick: () => oneClick() },
+        ui.busy ? '抓取中…' : '一键抓取') : null,
       ui.masked ? h('button', { type: 'button', class: 'masked-chip', onclick: () => setMasked(false) }, '已隐藏数字') : null,
       h('button', {
         class: `ghost icon-button${ui.masked ? ' on' : ''}`, 'aria-pressed': String(ui.masked), onclick: () => setMasked(!ui.masked),
@@ -58,7 +69,8 @@ setRenderer(() => {
     ? [headerView(), settingsView()]
     : [headerView(), nextStepView(status), status ? statusView(status) : null, expirySummaryView(), accountsView()];
   app.replaceChildren(...page.filter(Boolean));
-  if (ui.page === 'main') reportHiltonRender(app, ui.dashboard, status);
+  placeAccountMenu();
+  if (ui.page === 'main') reportAwardsRender(app, ui.dashboard, status);
 });
 
 // Progress comes from the background through session storage, so it also shows in a popup
@@ -75,9 +87,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
     ui.busy = true;
     ui.status = progressStatus(progress);
     render();
-  } else if (finished && (ui.busy || finished.resumedLogin)) {
+  } else if (finished && (ui.busy || finished.resumedLogin || finished.background)) {
     ui.status = { captureResult: finished };
-    if (!finished.resumedLogin) ui.busy = false;
+    ui.statusOpen = {}; // a new result unfolds as it says
+    if (!finished.resumedLogin && !finished.background) ui.busy = false;
     refresh().catch((err) => { showError(err); render(); });
   } else if (progress?.reset && ui.busy && !ui.ownRun) {
     // The worker was stopped mid-run and has started again: the run this popup was showing will
@@ -96,6 +109,8 @@ async function init() {
     .get(['progress', 'lastOneClick', CHASE_LOGIN_KEY, LOGIN_WAIT_KEY]).catch(() => ({}));
   ui.chaseLogin = chaseLogin;
   ui.loginWaits = loginWaits ?? null;
+  // Whether the user is already on the tab a sign-in waits on ("回到 …" would do nothing there).
+  ui.activeTabId = (await chrome.tabs?.query?.({ active: true, currentWindow: true }).catch(() => []))?.[0]?.id ?? null;
   if (progress?.running) {
     ui.busy = true;
     ui.status = progressStatus(progress);

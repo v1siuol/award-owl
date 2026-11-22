@@ -3,7 +3,7 @@
 // group when a scope is given, else in the main page's status box.
 
 import { CHASE } from '../lib/chase.js';
-import { programById, syncablePrograms } from '../lib/programs.js';
+import { PROGRAMS, programById, syncablePrograms } from '../lib/programs.js';
 import { programsWithoutPermission, requestHostPermission, siteNames } from './permissions.js';
 import { refresh, render, report, send, showError, ui } from './ui.js';
 
@@ -29,6 +29,7 @@ export async function oneClick() {
     const res = await send({ type: 'oneClick' });
     if (res?.dashboard) ui.dashboard = res.dashboard;
     ui.status = { captureResult: res || {} };
+    ui.statusOpen = {};
   } catch (err) {
     showError(err);
   } finally {
@@ -54,20 +55,47 @@ export async function startLogin(programId, currentPage = false) {
         throw new Error(`需要读取 ${siteNames(missing)} 的权限才能继续读取 ${program.id === CHASE.id ? 'Chase 积分' : program.name}。`);
       }
     }
+    // Reading the page in front can take a while (up to a minute): say so, with the time so far,
+    // until it answers.
+    if (currentPage) {
+      const startedAt = Date.now();
+      const show = () => {
+        const seconds = Math.round((Date.now() - startedAt) / 1000);
+        ui.status = { kind: 'ok', text: `正在读取当前页…${seconds ? `（${seconds} 秒，最多约 1 分钟）` : ''}`, reading: true };
+        render();
+      };
+      show();
+      ticking = setInterval(() => (ui.status?.reading ? show() : clearInterval(ticking)), 1000);
+    }
     const res = await send({ type: 'startLogin', programId, currentPage });
     if (!res?.ok) throw new Error(res?.error || `无法打开 ${program.site}。`);
+    // Done: the result box shows the read (the worker saves it as the last result).
+    if (ui.status?.reading) ui.status = null;
   } catch (err) {
     showError(err);
   }
+  clearInterval(ticking);
   if (missing.length) await refresh().catch(() => {});
   render();
 }
+let ticking = null;
 export const startChaseLogin = (currentPage = false) => startLogin(CHASE.id, currentPage);
 
+// The popup is redrawn whole after a change. Redrawn while a switch's knob is still sliding
+// (0.2 s in popup.css), the new switch would appear at the end at once, a visible jump: so a
+// change waits that long before the redraw.
+const SWITCH_MS = 220;
+const switchSettled = () => new Promise((resolve) => setTimeout(resolve, SWITCH_MS));
+
 // scope: the settings group to report in (see report in ui.js); none on the main page.
+// While one is saved the switches take no other change (programs.js), with no redraw meanwhile.
 export async function setSyncProgram(programId, enabled, scope = null) {
+  if (ui.savingPrograms) {
+    render(); // puts the switch just flipped back to what is saved
+    return;
+  }
   ui.savingPrograms = true;
-  render();
+  const settled = switchSettled();
   try {
     const res = await send({ type: 'setSyncProgram', programId, enabled });
     if (!res?.ok) throw new Error(res?.error || '无法保存同步项目。');
@@ -75,9 +103,26 @@ export async function setSyncProgram(programId, enabled, scope = null) {
   } catch (err) {
     showError(err, scope);
   } finally {
+    await settled;
     ui.savingPrograms = false;
     render();
     document.getElementById(`sync-${programId}`)?.focus();
+  }
+}
+
+// All sites on, or all off, in one save.
+export async function setAllPrograms(enabled, scope = null) {
+  if (ui.savingPrograms) return;
+  ui.savingPrograms = true;
+  try {
+    const res = await send({ type: 'setSyncPrograms', programIds: enabled ? PROGRAMS.map((program) => program.id) : [] });
+    if (!res?.ok) throw new Error(res?.error || '无法保存同步项目。');
+    ui.dashboard = res.dashboard;
+  } catch (err) {
+    showError(err, scope);
+  } finally {
+    ui.savingPrograms = false;
+    render();
   }
 }
 
@@ -88,6 +133,7 @@ const turnsAutoOn = (current, patch) => (patch.autoCapture === true && current.a
 
 // Only the changed settings are sent, so two changes in quick succession don't undo each other.
 export async function saveSettings(patch, scope = null) {
+  const settled = switchSettled();
   const current = ui.dashboard?.settings || {};
   const saving = send({ type: 'saveSettings', settings: patch }).catch((err) => ({ ok: false, error: err?.message || String(err) }));
   const missing = programsWithoutPermission(syncablePrograms(current));
@@ -100,6 +146,7 @@ export async function saveSettings(patch, scope = null) {
   const res = await saving;
   if (!res?.ok) report('error', res?.error || '保存失败。', scope);
   else if (!granted) report('warn', `自动刷新需要读取 ${siteNames(missing)} 的权限。`, scope);
+  await settled;
   await refresh();
   return Boolean(res?.ok);
 }

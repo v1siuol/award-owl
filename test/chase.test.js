@@ -61,6 +61,48 @@ test('Chase reads all visible card balances from the selector without a selectio
     ['chase:0075', 'chase:6004'], 'a suffix with conflicting values may not overwrite an existing balance');
 });
 
+test('Chase reads the account list in its November 2026 layout ("Available Points: N pts" under each card)', () => {
+  const url = CHASE.selectorUrl;
+  const html = readFileSync(new URL('./fixtures/chase-account-selector-2026-11.html', import.meta.url), 'utf8');
+  const textMatches = htmlToLines(html).join('\n').match(new RegExp(chaseReadOptions(url).ready.text, 'gi'));
+  const { records } = parseChasePage({ url, textMatches });
+  assert.deepEqual(records.map((r) => [r.accountKey, r.points.balance]), [
+    ['chase:0075', 1_250], ['chase:6004', 0], ['chase:2468', 36_842],
+  ], 'the screen-reader text and the visible label agree on each card');
+
+  // The home page's card chooser lists its rows the same way.
+  const { id, text } = chaseReadOptions(CHASE.overviewUrl).open[0].snapshot;
+  const rows = ['Chase Freedom Flex Credit Card, Freedom Flex (...0075), Available Points: 1,250 pts'];
+  assert.deepEqual(rows.flatMap((row) => row.match(new RegExp(text, 'gi'))), ['...0075), Available Points: 1,250 pts']);
+  const home = parseChasePage({ url: CHASE.overviewUrl, textMatches: [], sectionMatches: { [id]: rows.flatMap((row) => row.match(new RegExp(text, 'gi'))) } });
+  assert.deepEqual(home.records.map((r) => [r.accountKey, r.points.balance]), [['chase:0075', 1_250]]);
+  assert.equal(parseChasePage({ url, textMatches: ['...0075), Available Points: 1,250 pts pending'] }).ok, false, 'pending points are not available points');
+});
+
+test('Chase reads the card list inside its web components, which body.innerText leaves out', async (t) => {
+  const row = { innerText: 'Freedom Flex (...0075)\nAvailable Points: 1,250 pts' };
+  const inner = { children: [row], querySelectorAll: () => [] };
+  const list = { shadowRoot: { children: [{ innerText: 'Sapphire Preferred (...2468)\nAvailable Points: 36,842 pts' }],
+    querySelectorAll: () => [{ shadowRoot: inner }] } };
+  const document = {
+    body: { innerText: 'Welcome!\nSelect the card you would like to use.', outerHTML: '', querySelectorAll: (selector) => (selector === '*' ? [list] : []) },
+    title: 'Ultimate Rewards',
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  const previous = { document: globalThis.document, location: globalThis.location };
+  Object.assign(globalThis, { document, location: new URL(CHASE.selectorUrl) });
+  t.after(() => Object.assign(globalThis, previous));
+
+  const options = { ...chaseReadOptions(CHASE.selectorUrl), readOnly: true };
+  assert.equal(options.deepText, true);
+  const read = await readPage(options);
+  assert.equal(read.checks.text, true, 'the wait sees the list too');
+  const { records } = parseChasePage(read);
+  assert.deepEqual(records.map((r) => [r.accountKey, r.points.balance]), [['chase:2468', 36_842], ['chase:0075', 1_250]]);
+  assert.equal(await readPage({ ...options, deepText: false }).then((r) => r.textMatches.length), 0, 'without it, nothing');
+});
+
 test('Chase combines the home balance and chooser balances without picking a card', () => {
   const url = CHASE.overviewUrl;
   const options = chaseReadOptions(url);

@@ -169,7 +169,11 @@ export function parseDeltaPage({ html, url, capturedAt = new Date().toISOString(
   const source = stripNonContent(html);
   const lines = htmlToLines(source);
   const banner = htmlWithinClass(source, 'skymiles-medallion-banner__details__container');
-  const account = accountFrom(banner ? htmlToLines(banner) : lines);
+  // The banner has the member number and miles. Its status line is gone since November 2026 (for
+  // a SkyMiles Member, at least); the header's account panel still says "Current Status: SkyMiles®
+  // Member", so the tier falls back to the whole page.
+  const fromBanner = banner ? accountFrom(htmlToLines(banner)) : null;
+  const account = fromBanner ? { ...fromBanner, tier: fromBanner.tier ?? accountFrom(lines).tier } : accountFrom(lines);
   const tierProgress = onCertificates ? null : progressFrom(source, lines, today);
   if (overviewMember && account.memberLast4 && overviewMember !== account.memberLast4) {
     return { ok: false, reason: 'member-mismatch', error: 'Delta 页面上的会员号与本次抓取的账户不同，已跳过。' };

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { readPage } from '../src/page/read-page.js';
+import { pageOutline, readPage } from '../src/page/read-page.js';
 
 const PAGE = 'https://www.hyatt.com/profile/en-US/awards';
 
@@ -105,4 +105,52 @@ test('a passive read of a list with no "Show more" left is complete', async (t) 
   useFakePage(t, page);
   const read = await readPage({ passive: true, expand: false, open: [], readyMs: 0, expandField: 'awards', expectedPage: PAGE });
   assert.equal(read.partial, undefined);
+});
+
+test('a read says which conditions it waited on held, and how many elements each selector found', async (t) => {
+  const page = fakePage();
+  const balance = { textContent: '12,345 points' };
+  const found = { '.points': [balance, balance], '#login': [] };
+  page.document.querySelector = (selector) => (selector === 'main' ? null : found[selector]?.[0] ?? null);
+  page.document.querySelectorAll = (selector) => found[selector] || [];
+  page.document.body.innerText = 'Welcome back';
+  useFakePage(t, page);
+  const read = await readPage({
+    readOnly: true, expand: false, expectedPage: PAGE, signedOut: '#login',
+    ready: { selector: '.points', selectorText: '^\\d', text: 'no awards' }, anchors: [{ id: 'gone', selector: '.renamed' }],
+  });
+  assert.deepEqual(read.checks, { element: true, elementText: true, text: false, signedOut: false });
+  assert.deepEqual(read.anchors, { ready: 2, 'signed-out': 0, gone: 0 });
+});
+
+test('the page outline keeps tags and the parsers\' attributes, and only the shape of any text', (t) => {
+  const el = (localName, attrs = {}, ...childNodes) => ({
+    nodeType: 1, localName, childNodes, shadowRoot: null, getAttribute: (name) => attrs[name] ?? null,
+  });
+  const text = (textContent) => ({ nodeType: 3, textContent });
+  const card = el('div', { 'data-locator': 'expiration', class: 'card-12345', 'aria-label': 'Jane Doe 1234', title: 'secret' },
+    text('Expires Dec 3, 2026'), text('  '));
+  const host = el('award-list', { 'data-testid': 'rewards' });
+  host.shadowRoot = { childNodes: [el('span', {}, text('Member ••••1234 Jane'))] };
+  const body = el('body', {}, el('main', { role: 'main' }, card, host,
+    el('a', { href: '/profile/12345678/awards?token=abc#x' }, text('会员 12')), el('script', {}, text('var token = 1')),
+    el('svg', {}, el('path', { d: 'M0' }))));
+  const saved = { document: globalThis.document, location: globalThis.location };
+  Object.assign(globalThis, { document: { body }, location: new URL('https://www.hyatt.com/profile/12345678/awards?x=1') });
+  t.after(() => Object.assign(globalThis, saved));
+  const outline = pageOutline();
+  assert.equal(outline, [
+    'https://www.hyatt.com/profile/#/awards',
+    '<main role="main">',
+    '  <div class="card-#" data-locator="expiration">',
+    '    "Aaaaaaa Aaa 9, 9999"',
+    '  <award-list data-testid="rewards">',
+    '    #shadow-root',
+    '      <span>',
+    '        "Aaaaaa ••••9999 Aaaa"',
+    '  <a href="/profile/#/awards">',
+    '    "字字 99"',
+    '  <svg>',
+  ].join('\n'));
+  assert.doesNotMatch(outline, /Jane|1234|secret|token|Dec|Expires/);
 });

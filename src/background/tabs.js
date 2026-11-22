@@ -74,6 +74,14 @@ export function trackRefreshTab(tabId, open) {
 export const normalWindowId = () =>
   chrome.windows.getLastFocused({ windowTypes: ['normal'] }).then((window) => window?.id ?? null, () => null);
 
+// Brings a tab to the front: selects it and focuses its window (selecting alone does nothing
+// visible when the tab is in another window). The tab, or null when it is gone.
+export async function showTab(tabId) {
+  const tab = await chrome.tabs.update(tabId, { active: true }).catch(() => null);
+  if (tab?.windowId != null) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  return tab;
+}
+
 export async function closeInactiveTab(tabId) {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (tab && !tab.active) await chrome.tabs.remove(tabId).catch(() => {});
@@ -91,16 +99,18 @@ export async function closeOrphanTabs() {
 // Waits until the tab has finished loading a page other than `fromUrl` (the page it was on
 // before we navigated it), so a stale "complete" from the previous page does not count.
 // allowReturn: the site may send the tab back to `fromUrl`, which then counts as loaded.
-export async function waitForTabLoad(tabId, deadline, fromUrl, allowReturn = false) {
+// stopEarly(tab): the load is as good as over (it is heading for a sign-in page): return at once.
+export async function waitForTabLoad(tabId, deadline, fromUrl, allowReturn = false, stopEarly = null) {
   const startedAt = Date.now();
   let wasLoading = false;
   while (true) {
     checkCaptureDeadline(deadline);
     const tab = await chrome.tabs.get(tabId);
     checkCaptureDeadline(deadline);
+    if (stopEarly?.(tab)) return tab;
     if (tab.status === 'loading') wasLoading = true;
     const returned = allowReturn && !tab.pendingUrl && (wasLoading || Date.now() - startedAt >= 2000);
     if (tab.status === 'complete' && (!fromUrl || tab.url !== fromUrl || returned)) return tab;
-    await new Promise((resolve) => setTimeout(resolve, Math.min(1000, deadline - Date.now())));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(250, deadline - Date.now())));
   }
 }

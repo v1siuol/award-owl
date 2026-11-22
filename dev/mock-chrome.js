@@ -10,11 +10,14 @@
 //   /dev/preview.html?paused=1        -> scheduled refresh found Hyatt signed out twice and paused
 //   &notify=denied                    -> Chrome blocks AwardOwl's notifications
 //   &os=win                           -> the system the notification steps are for (default mac)
+//   &chaseread=fail                   -> "读取当前页" on Chase finds no balance
+//   &here=1                           -> the popup is over the Chase tab a sign-in waits on
 
 import { trackCapture } from '../src/lib/capture-changes.js';
 import { runChanges } from '../src/lib/capture-policy.js';
 import { formatLog } from '../src/lib/debug-log.js';
 import { toCSV, toJSON } from '../src/lib/export.js';
+import { loginAction } from '../src/lib/login-wait.js';
 import { maskRecords } from '../src/lib/mask.js';
 import { todayISO } from '../src/lib/dates.js';
 import { ALASKA } from '../src/lib/alaska.js';
@@ -115,7 +118,7 @@ async function programResult(program, onPage) {
     return {
       ...base, ok: false, skipped: true, result: 'login-needed', steps: [],
       text: `${program.name}：没登录，已跳过。登录 ${program.site} 后再点「一键抓取」。`,
-      action: { label: `登录 ${program.site}`, url: program.openUrl },
+      action: loginAction(program, `登录 ${program.site}`),
     };
   }
   const updates = new Map();
@@ -184,6 +187,10 @@ const handlers = {
     state.settings = normalizeSettings({ ...state.settings, ...msg.settings });
     return { ok: true, settings: state.settings };
   },
+  setSyncPrograms: ({ programIds }) => {
+    state.settings = normalizeSettings({ ...state.settings, syncPrograms: programIds });
+    return { ok: true, dashboard: dashboard() };
+  },
   setSyncProgram: ({ programId, enabled }) => {
     const ids = new Set(state.settings.syncPrograms);
     if (enabled) ids.add(programId);
@@ -197,19 +204,48 @@ const handlers = {
     { at: Date.now() - 5000, type: 'timeout', program: 'delta', page: 'overview', phase: 'loading', phaseMs: 48210, tab: 'loading' },
   ], { version: '0.2.0', chrome: '131', os: 'mac', programs: state.settings.syncPrograms }) }),
   clearDebugLog: () => ({ ok: true }),
+  // The preview has no site tab behind it: a short sample of what the outline looks like.
+  // ?outline=other: the tab is not a supported site; ?outline=hidden: no permission to see it.
+  pageOutline: () => params.get('outline') === 'other'
+    ? { ok: false, error: '当前标签页不是插件读取的网站。先打开出问题的那一页（下面是插件读取的页面），再点开插件试一次。',
+      pages: PROGRAMS.filter((p) => state.settings.syncPrograms.includes(p.id))
+        .flatMap((p) => p.pages.map((page) => ({ program: p.id, label: `${p.name} · ${page.label}`, url: page.url }))) }
+    : params.get('outline') === 'hidden'
+      ? { ok: false, grant: ['hyatt'], error: '插件看不到这个标签页是哪个网站：还没有读取这些网站的权限。授予权限后，再点一次「查看当前页面结构」。' }
+      : { ok: true, program: 'hyatt', text: [
+    'AwardOwl 页面结构（不含文字内容） · hyatt · 版本 0.2.0',
+    'https://www.hyatt.com/profile/en-US/awards',
+    '<main>',
+    '  <div data-locator="points-balance">',
+    '    "9,999"',
+    '  <div class="award-card" data-locator="description">',
+    '    "Aaaa Aaaaa Aaaaa"',
+    '  <div data-locator="expiration">',
+    '    "Aaaaaaa Aaa 9, 9999"',
+  ].join('\n') },
+  popupDiagnostic: (msg) => {
+    console.log('[mock] diagnostic', msg.event, JSON.stringify(msg.fields));
+    return { ok: true };
+  },
   deleteAccount: (msg) => {
     delete state.records[msg.accountKey];
     return { ok: true };
   },
   // The preview has no Chase tab to wait on: it only checks what the worker checks first.
   // Signing in again: the preview has no site tab, so a wait just shows until it is cancelled.
-  startLogin: async ({ programId }) => {
+  startLogin: async ({ programId, currentPage }) => {
     const program = PROGRAMS.find((p) => p.id === programId);
     if (!state.settings.syncPrograms.includes(programId)) return { ok: false, error: `请先在「设置 › 网站」开启 ${program.name}。` };
     if (!program.origins.every((origin) => grantedOrigins.has(origin))) return { ok: false, error: `请授予读取 ${program.site} 的权限。` };
     console.log('[mock] sign-in started', programId);
     if (programId !== CHASE.id) {
       await sessionSet({ loginWaits: { ...session.loginWaits, [programId]: { status: 'waiting', tabId: 99, expiresAt: Date.now() + 600000 } } });
+    } else if (currentPage && params.get('chaseread') === 'fail') {
+      await sleep(800);
+      return { ok: false, error: 'Chase 积分页面还没显示可用积分。 如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。' };
+    } else {
+      // "读取当前页" finishes the wait at once; otherwise Chase waits like the real one.
+      await sessionSet({ chaseLogin: currentPage ? null : { status: 'waiting', tabId: 98, expiresAt: Date.now() + 600000 } });
     }
     return { ok: true };
   },
@@ -218,6 +254,10 @@ const handlers = {
     return { ok: true };
   },
   cancelChaseLogin: () => ({ ok: true }),
+  loginReadNow: async () => {
+    await sessionSet({ loginWaits: undefined });
+    return { ok: true };
+  },
   testNotification: () => {
     console.log('[mock] test notification');
     return { ok: true, level: params.get('notify') === 'denied' ? 'denied' : 'granted', os: params.get('os') || 'mac' };
@@ -258,6 +298,8 @@ globalThis.chrome = {
     },
   },
   tabs: {
+    // ?here=1: the popup sits over the tab a sign-in waits on (the mock waits use tabs 98 and 99).
+    query: async () => [{ id: params.get('here') === '1' ? 98 : 1 }],
     update: async (id, props) => console.log('[mock] tabs.update', id, props),
     create: async (props) => { window.__opened = props.url; console.log('[mock] tabs.create', props); },
   },

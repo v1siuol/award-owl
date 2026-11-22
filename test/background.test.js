@@ -16,6 +16,7 @@ import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
+import { nextStep } from '../src/lib/next-step.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS } from '../src/lib/programs.js';
 import { htmlToLines } from '../src/lib/text.js';
@@ -85,6 +86,8 @@ const injections = [];
 let windowOpen = true;
 let hostGranted = true;
 let signedIn = async () => true; // what the sign-in probe finds in a tab
+let probes = 0; // sign-in probes run
+const slowPages = new Set(); // urls that never finish loading
 
 globalThis.chrome = {
   runtime: {
@@ -104,14 +107,18 @@ globalThis.chrome = {
       return { ...tabs.get(id) };
     },
     create: async ({ url, active = false }) => {
-      const tab = { id: nextTab++, url: REDIRECTS[url] || url, status: 'complete', active: false };
+      const landed = REDIRECTS[url] || url;
+      const tab = { id: nextTab++, url: landed, status: slowPages.has(landed) ? 'loading' : 'complete', active: false };
       tabs.set(tab.id, tab);
       if (active) activate(tab.id);
       return { ...tab };
     },
     update: async (id, { url, active }) => {
       const tab = tabs.get(id);
-      if (url) tab.url = REDIRECTS[url] || url;
+      if (url) {
+        tab.url = REDIRECTS[url] || url;
+        tab.status = slowPages.has(tab.url) ? 'loading' : 'complete';
+      }
       if (active) activate(id);
       return { ...tab };
     },
@@ -123,9 +130,14 @@ globalThis.chrome = {
   scripting: {
     executeScript: async ({ target, func, args }) => {
       const { url } = tabs.get(target.tabId);
-      if (func.name === 'isSignedIn') return [{ result: await signedIn(target.tabId) }];
+      if (func.name === 'isSignedIn') {
+        probes += 1;
+        return [{ result: await signedIn(target.tabId) }];
+      }
+      if (func.name === 'pageOutline') return [{ result: `${url}\n<main>` }];
       if (func.name !== 'readPage') return [{ result: true }];
-      injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage, passive: args[0].passive, expand: args[0].expand });
+      injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage, passive: args[0].passive, expand: args[0].expand,
+        anchors: args[0].anchors?.map(({ id }) => id), readyText: args[0].ready?.text });
       const blocked = blockedOn.get(url);
       const html = PAGES[url] || '';
       const snapshot = args[0].snapshotReadyText
@@ -141,7 +153,7 @@ globalThis.chrome = {
         ...(args[0].passive && partialOn.has(url) && { partial: [args[0].expandField] }) } }];
     },
   },
-  windows: { getLastFocused: async () => (windowOpen ? { id: 1, type: 'normal' } : Promise.reject(new Error('No last-focused window'))) },
+  windows: { update: async (id) => ({ id, focused: true }), getLastFocused: async () => (windowOpen ? { id: 1, type: 'normal' } : Promise.reject(new Error('No last-focused window'))) },
   permissions: { contains: async () => hostGranted, onAdded: event(), onRemoved: event() },
   notifications: {
     create: async (id, options) => { notifications.push({ id, ...options }); cleared.delete(id); return id; },
@@ -281,7 +293,7 @@ test('Chase resumes on the account selector and saves every card with visit refr
     assert.equal(resumed.ok, true);
     assert.deepEqual(resumed.changes, ['··0075 读到积分余额 1,250', '··6004 读到积分余额 0']);
     assert.equal(session.dump().lastOneClick.results.length, PROGRAMS.length);
-    assert.ok(notifications.some((item) => item.id === 'chase-captured'));
+    assert.ok(!notifications.some((item) => item.id === 'chase-captured'), 'the popup shows the result; no notification');
   } finally {
     await send({ type: 'cancelChaseLogin' });
     await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
@@ -450,6 +462,11 @@ test('the debug log describes the runs without anything personal', async () => {
   assert.match(text, / run\.start program=delta source=one-click foreground=true\n/);
   assert.match(text, / page program=marriott page=awards ok=true reason=blocked-by-dialog .*blocked=awards/);
   assert.match(text, / run\.end program=hyatt result=ok ms=\d+ changes=\d+/);
+  assert.match(text, / page program=hyatt page=awards ok=true .*found=member,tier,balance.*awards/, 'what the parse found');
+  assert.ok(injections.find(({ url }) => url === HYATT.awardsUrl).anchors.includes('description'), 'the parser markers are counted on the page');
+  assert.match(text, / awards\.apply program=hyatt source=one-click action=replace reason=current-list /, 'every program with awards, not just Hilton');
+  assert.match(text, / awards\.apply program=marriott /);
+  assert.doesNotMatch(text, / awards\.apply program=(?:united|bilt|chase) /, 'programs without an award list log none');
 
   // Log lines carry today's timestamp, so dates are only a leak when they are not today.
   const stamps = new Set(text.match(/\d{4}-\d{2}-\d{2}(?= \d{2}:)/g));
@@ -460,7 +477,7 @@ test('the debug log describes the runs without anything personal', async () => {
   assert.doesNotMatch(text, /https?:|www\./);
 });
 
-test('Hilton diagnostics distinguish keeping old awards from clearing them', async () => {
+test('award diagnostics distinguish keeping old awards from clearing them (Hilton)', async () => {
   await send({ type: 'setSyncProgram', programId: 'hilton', enabled: true });
   const original = PAGES[HILTON.overviewUrl];
   const future = addMonths(todayISO(), 2);
@@ -471,7 +488,7 @@ test('Hilton diagnostics distinguish keeping old awards from clearing them', asy
     PAGES[HILTON.overviewUrl] = active.slice(0, active.indexOf('<div role="dialog">'));
     const incomplete = await send({ type: 'oneClick' });
     const pending = oneClickStatus(incomplete);
-    assert.deepEqual(pending.hilton, { result: 'ok', layout: 'inline', changes: 0, extra: 1 });
+    assert.deepEqual(pending.awards.hilton, { result: 'ok', layout: 'inline', changes: 0, extra: 1 });
     assert.equal(incomplete.dashboard.accounts.find((r) => r.program === 'hilton').awards.length, 3);
 
     const used = `<section data-testid="rewards-used"><div data-testid="award-card-used">Free Night Reward</div></section>`;
@@ -479,11 +496,11 @@ test('Hilton diagnostics distinguish keeping old awards from clearing them', asy
     const cleared = await send({ type: 'oneClick' });
     const status = oneClickStatus(cleared);
     assert.equal(cleared.dashboard.accounts.find((r) => r.program === 'hilton').awards.length, 0);
-    assert.equal(status.hilton.layout, 'list');
-    assert.equal(status.details.find((detail) => detail.text === HILTON.name).items.filter((line) => line.startsWith('移除')).length, 3);
+    assert.equal(status.awards.hilton.layout, 'list');
+    assert.equal(status.details.find((detail) => detail.name === HILTON.name).items.filter((line) => line.startsWith('移除')).length, 3);
 
-    await send({ type: 'popupDiagnostic', event: 'awards.view', fields: { cards: 1, stored: 0, shown: 0 } });
-    await send({ type: 'popupDiagnostic', event: 'awards.status', fields: { ...status.hilton, accountKey: 'hilton:4321', expiresAt: future } });
+    await send({ type: 'popupDiagnostic', event: 'awards.view', fields: { program: 'hilton', cards: 1, stored: 0, shown: 0 } });
+    await send({ type: 'popupDiagnostic', event: 'awards.status', fields: { ...status.awards.hilton, program: 'hilton', accountKey: 'hilton:4321', expiresAt: future } });
     assert.equal((await send({ type: 'popupDiagnostic', event: 'run.end', fields: {} })).ok, false);
     const { text } = await send({ type: 'debugLog' });
     assert.match(text, / awards\.apply program=hilton source=one-click action=keep reason=incomplete incoming=0 before=3 after=3\n/);
@@ -497,6 +514,48 @@ test('Hilton diagnostics distinguish keeping old awards from clearing them', asy
   }
 });
 
+test('the page outline comes from the supported site the user is looking at', async () => {
+  activate(USER_TAB.id);
+  const other = await send({ type: 'pageOutline' });
+  assert.match(other.error, /不是插件读取的网站/);
+  assert.ok(other.pages.some(({ label, url }) => label === 'World of Hyatt · My Awards' && url === HYATT.awardsUrl), 'it lists the pages to open');
+
+  const tab = { id: nextTab++, url: HYATT.awardsUrl, status: 'complete', active: false };
+  tabs.set(tab.id, tab);
+  activate(tab.id);
+  try {
+    const res = await send({ type: 'pageOutline' });
+    assert.deepEqual([res.ok, res.program, res.note], [true, 'hyatt', undefined]);
+    assert.match(res.text, /^AwardOwl 页面结构（不含文字内容） · hyatt · 版本 0\.2\.0\n/);
+
+    // Another Hyatt page: the outline, and which pages the reads use.
+    tab.url = 'https://www.hyatt.com/loyalty/en-US';
+    const loyalty = await send({ type: 'pageOutline' });
+    assert.equal(loyalty.ok, true);
+    assert.match(loyalty.note, /这一页不是插件读取的页面/);
+    assert.deepEqual(loyalty.pages.map(({ label }) => label), ['World of Hyatt · My Awards', 'World of Hyatt · Account Activity', 'World of Hyatt · Account Overview']);
+
+    // Chase: any page of its rewards site gives an outline; its sign-in host asks to sign in first.
+    tab.url = 'https://ultimaterewardspoints.chase.com/travel';
+    const chase = await send({ type: 'pageOutline' });
+    assert.deepEqual([chase.ok, chase.program], [true, 'chase']);
+    assert.deepEqual(chase.pages.map(({ url }) => url), [CHASE.selectorUrl]);
+    tab.url = 'https://secure01ea.chase.com/web/auth/';
+    assert.match((await send({ type: 'pageOutline' })).error, /先登录/);
+
+    // Without the permission Chrome hides the tab's address: say so, and which permissions to grant.
+    tab.url = undefined;
+    hostGranted = false;
+    const hidden = await send({ type: 'pageOutline' });
+    assert.match(hidden.error, /还没有读取这些网站的权限/);
+    assert.ok(hidden.grant.includes('hyatt'));
+  } finally {
+    hostGranted = true;
+    tabs.delete(tab.id);
+    activate(USER_TAB.id);
+  }
+});
+
 test('a settings change keeps the other settings, even when sent from an older copy', async () => {
   await send({ type: 'saveSettings', settings: { autoRefreshDays: 7 } });
   const { settings } = await send({ type: 'saveSettings', settings: { autoCapture: true } });
@@ -505,6 +564,27 @@ test('a settings change keeps the other settings, even when sent from an older c
   const next = await send({ type: 'saveSettings', settings: { autoRefreshDays: 0, syncPrograms: [] } });
   assert.equal(next.settings.autoCapture, true);
   assert.equal(next.settings.syncPrograms.length, PROGRAMS.length, 'only the four refresh and reminder settings are taken');
+
+  await send({ type: 'setSyncProgram', programId: 'bilt', enabled: false });
+  await send({ type: 'setSyncProgram', programId: 'bilt', enabled: true });
+  chrome.permissions.onRemoved.listeners[0]({ origins: [...CHASE.origins] });
+  const { text } = await send({ type: 'debugLog' });
+  assert.match(text, / settings autoRefreshDays=7\n/);
+  assert.match(text, / settings autoCapture=true\n/);
+  assert.match(text, / settings disabled=bilt\n.* settings enabled=bilt\n/s);
+  assert.match(text, / permission revoked=chase/);
+  assert.match(text, / · 系统通知：开\n/);
+});
+
+test('全选 / 全不选 sets every site in one save', async () => {
+  const none = await send({ type: 'setSyncPrograms', programIds: [] });
+  assert.deepEqual(none.dashboard.settings.syncPrograms, []);
+  assert.deepEqual(none.dashboard.accounts, [], 'every site is hidden; the records stay');
+  assert.ok(Object.keys(local.dump().records).length > 0);
+  const all = await send({ type: 'setSyncPrograms', programIds: [...PROGRAMS.map((p) => p.id), 'unknown'] });
+  assert.deepEqual(all.dashboard.settings.syncPrograms, PROGRAMS.map((p) => p.id));
+  const { text } = await send({ type: 'debugLog' });
+  assert.match(text, / settings disabled=hyatt,marriott,.*,chase\n.* settings enabled=hyatt,marriott,.*,chase/s);
 });
 
 test("a run's new tab is not read again as a visit, even when its first event comes early", async () => {
@@ -599,6 +679,41 @@ test('a visit refresh waits for the sign-in, and runs as soon as the user has si
   }
 });
 
+test('Bilt read in a background tab waits only for what Bilt shows there', async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const walletReads = () => injections.filter(({ url }) => url === BILT.walletUrl);
+  const foreground = walletReads().at(-1);
+  assert.match(foreground.readyText, /redeem your bilt cash/, 'one-click reads Bilt in front and waits for Bilt Cash');
+  const long = '2019-06-01T00:00:00.000Z';
+  const { records, autoRefresh } = local.dump();
+  // A fresh Bilt read (the stored one dropped), so the read has something new to say.
+  for (const [key, record] of Object.entries(records)) if (record.program === 'bilt') delete records[key];
+  await local.set({ records, autoRefresh: { ...autoRefresh, bilt: { lastAttemptAt: long, lastResult: 'ok' } } });
+  await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  const home = { id: nextTab++, url: 'https://www.bilt.com/', status: 'complete', active: true };
+  tabs.set(home.id, home);
+  activate(home.id);
+  const before = walletReads().length;
+  try {
+    await onUpdated(home.id, { status: 'complete' }, { ...home });
+    for (let i = 0; i < 200 && walletReads().length === before; i += 1) await new Promise(setImmediate);
+    assert.equal(walletReads().length, before + 1, 'a visit refresh read Wallet in a background tab');
+    assert.equal(walletReads().at(-1).readyText, undefined, 'no waiting for Bilt Cash there');
+    for (let i = 0; i < 100 && !session.dump().lastOneClick?.background; i += 1) await new Promise(setImmediate);
+    const shown = session.dump().lastOneClick;
+    assert.deepEqual([shown.background, shown.latestProgramId, shown.results[0].programId], [true, 'bilt', 'bilt'],
+      "the popup's result box gets the read the user did not start");
+    assert.equal(notifications.filter(({ id }) => id.includes('bilt')).length, 0, 'and no notification');
+    const status = oneClickStatus(shown, local.dump().settings);
+    assert.match(status.text, /^后台/);
+  } finally {
+    tabs.delete(home.id);
+    await chrome.tabs.onRemoved.listeners[0](home.id);
+    activate(USER_TAB.id);
+    await send({ type: 'saveSettings', settings: { autoCapture: false } });
+  }
+});
+
 test('the scheduled refresh waits while no browser window is open', async () => {
   const onAlarm = chrome.alarms.onAlarm.listeners[0];
   await send({ type: 'saveSettings', settings: { autoRefreshDays: 1 } });
@@ -640,7 +755,8 @@ test('a visit to My Awards reads the page passively and leaves a partly shown li
     await onUpdated(mine.id, { status: 'complete' }, { ...mine });
     await settle(() => local.dump().records[hyatt().accountKey].awardsCapturedAt !== long);
     const reads = injections.slice(before);
-    assert.deepEqual(reads[0], { id: mine.id, url: HYATT.awardsUrl, expectedPage: HYATT.awardsUrl, passive: true, expand: false },
+    const { anchors: _, readyText: __, ...first } = reads[0];
+    assert.deepEqual(first, { id: mine.id, url: HYATT.awardsUrl, expectedPage: HYATT.awardsUrl, passive: true, expand: false },
       "the user's own tab: nothing is clicked or scrolled");
     assert.ok(reads.slice(1).some(({ id, url, passive }) => id !== mine.id && url === HYATT.awardsUrl && !passive),
       'the full list is read in a background tab');
@@ -649,6 +765,136 @@ test('a visit to My Awards reads the page passively and leaves a partly shown li
     partialOn.delete(HYATT.awardsUrl);
     tabs.delete(mine.id);
     await chrome.tabs.onRemoved.listeners[0](mine.id);
+    activate(USER_TAB.id);
+  }
+});
+
+test('signing in in another tab ends the wait: read by refresh on visit, or on request', async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const opened = [];
+  REDIRECTS[CHASE.selectorUrl] = 'https://secure01ea.chase.com/web/auth/';
+  REDIRECTS[HYATT.awardsUrl] = 'https://www.hyatt.com/en-US/member/sign-in';
+  try {
+    // Chase: waiting on the tab AwardOwl opened; the user signs in in a tab of their own instead.
+    await send({ type: 'saveSettings', settings: { autoCapture: true } });
+    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+    await settle(() => session.dump()[CHASE_LOGIN_KEY]?.status === 'waiting');
+    opened.push(session.dump()[CHASE_LOGIN_KEY].tabId);
+    const own = { id: nextTab++, url: CHASE.selectorUrl, status: 'complete', active: true };
+    tabs.set(own.id, own);
+    opened.push(own.id);
+    activate(own.id);
+    await onUpdated(own.id, { status: 'complete' }, { ...own });
+    await settle(() => session.dump()[CHASE_LOGIN_KEY] === null);
+    assert.equal(session.dump()[CHASE_LOGIN_KEY], null, 'refresh on visit read Chase, so the wait is over');
+    assert.equal(alarmSettings.has('chase-login'), false);
+
+    // With refresh on visit off, "读取当前页" reads the Chase page in front.
+    await send({ type: 'saveSettings', settings: { autoCapture: false } });
+    assert.equal((await send({ type: 'startChaseLogin' })).ok, true, 'brings back the waiting tab or opens one');
+    await settle(() => session.dump()[CHASE_LOGIN_KEY]?.status === 'waiting');
+    opened.push(session.dump()[CHASE_LOGIN_KEY].tabId);
+    activate(own.id);
+    const before = local.dump().records['chase:2468'].capturedAt;
+    const readNow = await send({ type: 'startChaseLogin', currentPage: true });
+    assert.equal(readNow.ok, true, readNow.error);
+    await settle(() => session.dump()[CHASE_LOGIN_KEY] === null);
+    assert.notEqual(local.dump().records['chase:2468'].capturedAt, before);
+
+    // Any other site: "我已登录" reads it without waiting for the tab AwardOwl opened.
+    await chrome.notifications.onClicked.listeners[0]('relogin|hyatt');
+    await settle(() => session.dump().loginWaits?.hyatt);
+    opened.push(session.dump().loginWaits.hyatt.tabId);
+    delete REDIRECTS[HYATT.awardsUrl];
+    assert.equal((await send({ type: 'loginReadNow', programId: 'hyatt' })).ok, true);
+    assert.equal(session.dump().loginWaits, undefined);
+    assert.equal(session.dump().lastOneClick.resumedLogin, HYATT.name);
+    assert.deepEqual(await send({ type: 'loginReadNow', programId: 'hyatt' }), { ok: false, error: '没有在等这个网站的登录。' });
+  } finally {
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+    delete REDIRECTS[HYATT.awardsUrl];
+    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
+    for (const id of opened) tabs.delete(id);
+    activate(USER_TAB.id);
+  }
+});
+
+test('reading the Chase page in front answers with why nothing was read, and logs what it saw', async () => {
+  const page = 'https://ultimaterewardspoints.chase.com/home';
+  const original = PAGES[CHASE.overviewUrl];
+  const mine = { id: nextTab++, url: page, status: 'complete', active: true };
+  tabs.set(mine.id, mine);
+  activate(mine.id);
+  PAGES[page] = '<main><h1>Ultimate Rewards</h1><p>Book travel</p></main>';
+  try {
+    const res = await send({ type: 'startChaseLogin', currentPage: true });
+    assert.equal(res.ok, false);
+    assert.match(res.error, /Chase 积分页面还没显示可用积分/);
+    assert.match(res.error, /复制调试日志和当前页面结构/);
+    const { text } = await send({ type: 'debugLog' });
+    assert.match(text, / page program=chase page=overview ok=false reason=balance-unavailable .*source=login-resume/);
+    assert.match(text, / run\.start program=chase source=read-now\n.* run\.end program=chase result=balance-unavailable ms=\d+/s);
+  } finally {
+    delete PAGES[page];
+    PAGES[CHASE.overviewUrl] = original;
+    await send({ type: 'cancelChaseLogin' });
+    tabs.delete(mine.id);
+    activate(USER_TAB.id);
+  }
+});
+
+test('a visit that reads Chase signed in clears the earlier "需要重新登录"', async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const { autoRefresh } = local.dump();
+  await local.set({ autoRefresh: { ...autoRefresh, chase: { lastAttemptAt: '2026-11-21T13:41:03.000Z', lastResult: 'login-needed' } } });
+  await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  const mine = { id: nextTab++, url: CHASE.selectorUrl, status: 'complete', active: true };
+  tabs.set(mine.id, mine);
+  activate(mine.id);
+  try {
+    assert.equal(nextStep({ dashboard: (await send({ type: 'dashboard' })).dashboard, autoPromptDone: true, notifyPromptDone: true }).action.label,
+      '前往 Chase 官网');
+    await onUpdated(mine.id, { status: 'complete' }, { ...mine });
+    for (let i = 0; i < 50 && local.dump().autoRefresh.chase.lastResult !== 'ok'; i += 1) await new Promise(setImmediate);
+    assert.equal(local.dump().autoRefresh.chase.lastResult, 'ok');
+    assert.notEqual(nextStep({ dashboard: (await send({ type: 'dashboard' })).dashboard, autoPromptDone: true, notifyPromptDone: true }).kind,
+      'attention', 'the popup no longer asks to sign in');
+  } finally {
+    await send({ type: 'saveSettings', settings: { autoCapture: false } });
+    tabs.delete(mine.id);
+    await chrome.tabs.onRemoved.listeners[0](mine.id);
+    activate(USER_TAB.id);
+  }
+});
+
+test('the half-minute check stops re-reading a Chase page that keeps showing no balance', async () => {
+  const onAlarm = chrome.alarms.onAlarm.listeners[0];
+  const page = 'https://ultimaterewardspoints.chase.com/account-selector?empty';
+  const mine = { id: nextTab++, url: page, status: 'complete', active: true };
+  tabs.set(mine.id, mine);
+  activate(mine.id);
+  PAGES[page] = '<main><h1>Welcome!</h1></main>';
+  const reads = () => injections.filter(({ id }) => id === mine.id).length;
+  try {
+    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, false);
+    for (let i = 0; i < 4; i += 1) await onAlarm({ name: 'chase-login' });
+    assert.equal(reads(), 3, 'the read on request and two checks; then the checks stop');
+    assert.equal(session.dump()[CHASE_LOGIN_KEY].misses, 3);
+    await chrome.tabs.onUpdated.listeners[0](mine.id, { status: 'complete' }, { ...mine });
+    assert.equal(reads(), 4, 'a page load still reads it');
+
+    await send({ type: 'cancelChaseLogin' });
+    await onAlarm({ name: 'chase-login' });
+    await chrome.tabs.onUpdated.listeners[0](mine.id, { status: 'complete' }, { ...mine });
+    assert.equal(reads(), 4, 'after 取消等待 nothing reads it for the wait');
+  } finally {
+    delete PAGES[page];
+    await send({ type: 'cancelChaseLogin' });
+    tabs.delete(mine.id);
     activate(USER_TAB.id);
   }
 });
@@ -713,7 +959,7 @@ test('scheduled refreshes that keep finding Hyatt signed out pause, and signing 
     assert.deepEqual([hyattStatus().lastResult, hyattStatus().loginFailures], ['ok', 0], 'and scheduled refreshes go on');
     assert.equal(session.dump().lastOneClick.resumedLogin, HYATT.name);
     assert.equal(oneClickStatus(session.dump().lastOneClick, local.dump().settings).text, `${HYATT.name} 登录后已完成抓取`);
-    assert.deepEqual(notifications.slice(before).map(({ id }) => id), ['login-read-hyatt']);
+    assert.deepEqual(notifications.slice(before), [], 'the popup shows the result; no notification');
 
     // Closing the tab opened for signing in ends that wait.
     await chrome.notifications.onClicked.listeners[0]('relogin|marriott');
@@ -726,6 +972,54 @@ test('scheduled refreshes that keep finding Hyatt signed out pause, and signing 
   } finally {
     delete REDIRECTS[HYATT.awardsUrl];
     signedIn = async () => true;
+    await send({ type: 'cancelLogins' });
+    for (const tab of [...tabs.values()]) if (tab.id !== USER_TAB.id) tabs.delete(tab.id);
+    activate(USER_TAB.id);
+  }
+});
+
+test('a run sent to a sign-in page stops at once, without waiting for that page to load', async () => {
+  const signIn = 'https://www.hilton.com/en/auth2/guest/login/';
+  REDIRECTS[HILTON.overviewUrl] = signIn;
+  slowPages.add(signIn);
+  await send({ type: 'setSyncPrograms', programIds: ['hilton'] });
+  try {
+    const started = Date.now();
+    const res = await send({ type: 'oneClick' });
+    assert.equal(res.results[0].result, 'login-needed');
+    assert.match(res.results[0].steps[0].error, /要求重新登录/);
+    assert.ok(Date.now() - started < 5000, 'the sign-in page never finished loading, and that did not matter');
+  } finally {
+    delete REDIRECTS[HILTON.overviewUrl];
+    slowPages.delete(signIn);
+    await send({ type: 'setSyncPrograms', programIds: PROGRAMS.map((p) => p.id) });
+  }
+});
+
+test('a waiting sign-in tab is watched by one probe at a time; a page load starts a fresh one', async () => {
+  const onAlarm = chrome.alarms.onAlarm.listeners[0];
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done = () => false) => {
+    for (let i = 0; i < 100 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  let answer;
+  signedIn = () => new Promise((resolve) => { answer = resolve; });
+  try {
+    await chrome.notifications.onClicked.listeners[0]('relogin|ihg');
+    await settle(() => session.dump().loginWaits?.ihg);
+    const before = probes;
+    await onAlarm({ name: 'login-wait' });
+    await onAlarm({ name: 'login-wait' });
+    await settle();
+    assert.equal(probes - before, 1, 'the half-minute checks leave a watched page alone');
+    const { tabId } = session.dump().loginWaits.ihg;
+    onUpdated(tabId, { status: 'complete' }, { ...tabs.get(tabId) });
+    await settle();
+    assert.equal(probes - before, 2, 'a new page gets its own probe');
+    answer(false);
+  } finally {
+    signedIn = async () => true;
+    answer?.(false);
     await send({ type: 'cancelLogins' });
     for (const tab of [...tabs.values()]) if (tab.id !== USER_TAB.id) tabs.delete(tab.id);
     activate(USER_TAB.id);

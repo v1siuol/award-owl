@@ -1,15 +1,21 @@
 // A switch per program: which sites to sync. In the start card and in settings.
 
 import { PROGRAMS, selectedPrograms } from '../../lib/programs.js';
-import { setSyncProgram } from '../actions.js';
+import { setAllPrograms, setSyncProgram } from '../actions.js';
 import { h } from '../dom.js';
 import { ui } from '../ui.js';
 import { brandIcon } from './brand.js';
 
 export function programSwitches({ indent = false, scope = null } = {}) {
   const programs = selectedPrograms(ui.dashboard?.settings);
-  return h('fieldset', { class: `sync-programs${indent ? ' sub-list' : ''}`, disabled: !ui.dashboard || ui.busy || ui.savingPrograms },
+  // Not disabled while a change is saved: a dimmed list for that fraction of a second only flickers.
+  return h('fieldset', { class: `sync-programs${indent ? ' sub-list' : ''}`, disabled: !ui.dashboard || ui.busy, 'aria-busy': String(ui.savingPrograms) },
     h('legend', { class: 'visually-hidden' }, '显示和同步的网站'),
+    // Turning sites on one by one takes a click each: one row does all of them, or none.
+    h('div', { class: 'list-row select-all' },
+      h('span', { class: 'muted small' }, `已选 ${programs.length} / ${PROGRAMS.length} 个网站`),
+      h('button', { type: 'button', class: 'link', onclick: () => setAllPrograms(programs.length < PROGRAMS.length, scope) },
+        programs.length < PROGRAMS.length ? '全选' : '全不选')),
     PROGRAMS.map((program) => h('label', { class: 'list-row check' },
       h('span', { class: 'site-name' }, brandIcon(program.id, 24), program.name),
       h('input', {

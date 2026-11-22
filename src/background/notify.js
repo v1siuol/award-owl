@@ -49,10 +49,7 @@ export const notifyRelogin = (program) => notify(`relogin|${program.id}`, `${pro
   program.id === CHASE.id ? `点这里打开 ${program.site}。在 Chase 官网登录后，AwardOwl 会继续本次抓取。`
     : `后台刷新时发现 ${program.name} 登录已失效。点这里打开 ${program.site}，登录后会自动读取。`, 1);
 
-export const notifyChaseCaptured = () => notify('chase-captured', 'AwardOwl：Chase 积分已更新', '打开 AwardOwl 查看可用积分。');
 
-// The read after a sign-in (login-wait.js). These ids carry no "|program", so a click only closes them.
-export const notifyLoginRead = (program, summary) => notify(`login-read-${program.id}`, `${program.name}：登录后已读取`, summary.text);
 // A sign-in started from a permission grant, after the popup had closed, could not start.
 export const notifyLoginFailed = (program, error) => notify(`login-failed-${program.id}`, `AwardOwl：没能继续读取 ${program.name}`, error);
 

@@ -50,7 +50,10 @@ test('a site that needs the user comes first, worst problem first', () => {
   assert.equal(dialog.text, 'Marriott Bonvoy 有网页弹窗挡住了');
   assert.equal(dialog.action.url, programById('marriott').pages[0].url);
   const timeouts = step({ settings, accounts, auto: { delta: { lastResult: 'timeout' }, hyatt: { lastResult: 'timeout' } } });
-  assert.deepEqual([timeouts.text, timeouts.action.type], ['World of Hyatt 上次抓取超时，另有 1 个网站也是', 'one-click']);
+  assert.deepEqual([timeouts.text, timeouts.detail, timeouts.action.type], ['2 个网站上次抓取超时', 'World of Hyatt、Delta Air Lines', 'one-click']);
+  const signedOut = step({ settings, accounts, auto: { hyatt: { lastResult: 'login-needed' }, marriott: { lastResult: 'login-needed' } } });
+  assert.deepEqual([signedOut.text, signedOut.detail, signedOut.action.label, signedOut.action.programId],
+    ['2 个网站需要重新登录', 'World of Hyatt、Marriott Bonvoy', '先登录 hyatt.com', 'hyatt'], 'the button says which site it is for');
   assert.notEqual(step({ settings: { syncPrograms: ['marriott'] }, accounts, auto }).text, 'World of Hyatt 需要重新登录',
     'a site the user no longer syncs is not their problem');
 });
@@ -82,9 +85,7 @@ test('after the first capture the question about notifications, once', () => {
 test('then the offer of automatic refresh, once; then when the data was read', () => {
   const done = { notifyPromptDone: true };
   assert.equal(step({}, done).kind, 'auto-prompt');
-  assert.deepEqual(step({}, { ...done, autoPromptDone: true }), {
-    kind: 'fresh', text: '2 小时前更新过', action: { type: 'one-click', label: '立即刷新' },
-  });
+  assert.deepEqual(step({}, { ...done, autoPromptDone: true }), { kind: 'fresh', text: '2 小时前更新过' });
   const auto = step({ settings: { autoRefreshDays: 7 }, auto: { hyatt: { lastSuccessAt: hoursAgo(0.25), lastResult: 'ok' } } }, done);
   assert.equal(auto.text, '定时刷新已开启，15 分钟前更新过');
 });

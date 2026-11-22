@@ -23,6 +23,17 @@ const ms = (v) => (Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined);
 const count = (v) => (Number.isInteger(v) && v >= 0 ? Math.min(v, 1_000_000) : undefined);
 const bool = (v) => (typeof v === 'boolean' ? v : undefined);
 const fields = (v) => (Array.isArray(v) ? v.filter((field) => FIELDS.includes(field)) : undefined);
+const isMap = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+const key = (k) => k.length <= 40 && /^[a-z]+(?:-[a-z0-9]+)*$/i.test(k);
+// { code: boolean } and { code: count }: readPage's wait conditions and element counts.
+const flags = (v) => (isMap(v) ? Object.fromEntries(Object.entries(v).filter(([k, x]) => key(k) && typeof x === 'boolean')) : undefined);
+const counts = (v) => (isMap(v)
+  ? Object.fromEntries(Object.entries(v).filter(([k, x]) => key(k) && count(x) !== undefined).map(([k, x]) => [k, count(x)]))
+  : undefined);
+const FOUND = ['member', 'tier', 'balance', 'expiry', 'activity', 'progress', 'awards', 'credits'];
+const found = (v) => (Array.isArray(v) ? v.filter((item) => FOUND.includes(item)) : undefined);
+const programs = (v) => (Array.isArray(v) ? v.filter((id) => PROGRAM_IDS.has(id)) : undefined);
+const days = (v) => (Array.isArray(v) ? v.filter((d) => Number.isInteger(d) && d >= 0 && d <= 3650) : undefined);
 const oneOf = (...values) => (v) => (values.includes(v) ? v : undefined);
 
 // An exception's message, without what could identify the user: URLs keep only their origin,
@@ -49,16 +60,18 @@ const EVENTS = {
   'worker.start': { orphanTabs: count },
   'run.start': { program, source: code, foreground: bool },
   // One account page of a run: how long it took and what came of it.
+  // checks: the conditions the read waited on (element, elementText, text, signedOut) as last seen;
+  // anchors: how many elements each selector it relies on found; found: what the parse got.
   page: {
     program, page, ok: bool, reason: code, loadMs: ms, readMs: ms, dataAfterMs: ms, waitedMs: ms, ready: bool,
-    blocked: fields, balance: bool, awards: count, warnings: count,
+    blocked: fields, balance: bool, awards: count, warnings: count, found, checks: flags, anchors: counts, source: code,
   },
   // Where a run stood when its time ran out (see capture-policy.js timeoutDetail).
-  timeout: { program, page, phase: code, phaseMs: ms, tab: code, stage: code, dataSeen: bool, signedOut: bool },
+  timeout: { program, page, phase: code, phaseMs: ms, tab: code, stage: code, dataSeen: bool, signedOut: bool, checks: flags },
   'run.end': { program, result: code, ms, changes: count },
   'awards.apply': {
     program, source: code, action: oneOf('replace', 'keep'),
-    reason: oneOf('current-list', 'confirmed-empty', 'incomplete', 'blocked-by-dialog'),
+    reason: oneOf('current-list', 'confirmed-empty', 'incomplete', 'blocked-by-dialog', 'partial'),
     incoming: count, before: count, after: count,
   },
   'awards.diff': { program, source: code, added: count, removed: count, changes: count },
@@ -68,18 +81,41 @@ const EVENTS = {
     layout: oneOf('inline', 'list'), changes: count, extra: count,
   },
   // An account page read in place when the user opened it.
-  visit: { program, ok: bool, reason: code },
+  visit: { program, ok: bool, reason: code, found, checks: flags, anchors: counts },
+  // A setting the user changed: only what changed, with its new value (sites switched on or off,
+  // switches, day counts).
+  settings: {
+    enabled: programs, disabled: programs, autoCapture: bool, autoRefreshDays: count, notifications: bool,
+    staleDays: count, reminderDays: days,
+  },
+  // Site permissions granted or taken back, in the popup or in Chrome's own extension menu.
+  permission: { granted: programs, revoked: programs },
   error: { where: code, program, request: code, message: sanitizeMessage },
 };
+
+// The fields of a `settings` event for a change from `before` to `after` (normalized settings),
+// or null when nothing changed.
+export function settingsChanges(before, after) {
+  const changes = {
+    enabled: after.syncPrograms.filter((id) => !before.syncPrograms.includes(id)),
+    disabled: before.syncPrograms.filter((id) => !after.syncPrograms.includes(id)),
+  };
+  for (const key of ['autoCapture', 'autoRefreshDays', 'notifications', 'staleDays']) {
+    if (before[key] !== after[key]) changes[key] = after[key];
+  }
+  if (before.reminderDays.join() !== after.reminderDays.join()) changes.reminderDays = after.reminderDays;
+  return Object.values(changes).some((v) => !Array.isArray(v) || v.length) ? changes : null;
+}
 
 // The event as stored: { at, type, ...the fields that passed }, or null for an unknown type.
 export function cleanEvent(type, values, at) {
   const schema = EVENTS[type];
   if (!schema) return null;
   const event = { at, type };
-  for (const [key, check] of Object.entries(schema)) {
-    const value = check(values?.[key]);
-    if (value !== undefined && !(Array.isArray(value) && !value.length)) event[key] = value;
+  for (const [field, check] of Object.entries(schema)) {
+    const value = check(values?.[field]);
+    const empty = (Array.isArray(value) && !value.length) || (isMap(value) && !Object.keys(value).length);
+    if (value !== undefined && !empty) event[field] = value;
   }
   return event;
 }
@@ -99,6 +135,7 @@ export function cleanEnv(env) {
     programs: (env?.programs || []).filter((id) => PROGRAM_IDS.has(id)),
     autoCapture: env?.autoCapture === true,
     autoRefreshDays: count(env?.autoRefreshDays) ?? 0,
+    notifications: env?.notifications === true,
   };
 }
 
@@ -108,7 +145,8 @@ const timeText = (at) => {
   const d = new Date(at);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 };
-const valueText = (value) => (Array.isArray(value) ? value.join(',') : String(value));
+const valueText = (value) => (Array.isArray(value) ? value.join(',')
+  : isMap(value) ? Object.entries(value).map(([k, v]) => `${k}:${v}`).join(',') : String(value));
 
 // The text the settings page shows and copies.
 export function formatLog(events, rawEnv) {
@@ -116,7 +154,7 @@ export function formatLog(events, rawEnv) {
   const lines = [
     'AwardOwl 调试日志（不含会员号、余额、券和网址）',
     `插件 ${env.version ?? '?'} · Chrome ${env.chrome ?? '?'} · ${env.os ?? '?'}`,
-    `同步项目：${env.programs.join(', ') || '无'} · 访问时刷新：${env.autoCapture ? '开' : '关'} · 定时刷新：${env.autoRefreshDays ? `每 ${env.autoRefreshDays} 天` : '关'}`,
+    `同步项目：${env.programs.join(', ') || '无'} · 访问时刷新：${env.autoCapture ? '开' : '关'} · 定时刷新：${env.autoRefreshDays ? `每 ${env.autoRefreshDays} 天` : '关'} · 系统通知：${env.notifications ? '开' : '关'}`,
     events.length ? `共 ${events.length} 条，${timeText(events[0].at)} 起` : '还没有记录。',
   ];
   for (const { at, type, ...rest } of events) {

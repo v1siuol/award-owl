@@ -135,3 +135,13 @@ test('an activity page that never rendered is a warning, not a failed capture', 
   state = applyCapture(state.records, state.history, res.record);
   assert.equal(state.records['bilt:default'].points.expiresAt, '2028-05-17', 'the stored inference is kept');
 });
+
+test('the card says what a background read left out, and how to get it', () => {
+  const hint = (record) => programById('bilt').readHint(record);
+  assert.equal(hint({ credits: { biltCash: { balance: { amount: 1, currency: 'USD' } } }, points: { lastActivity: '2026-11-20' } }), null);
+  assert.equal(hint({ points: { balance: 10 } }).text, '未读到 Bilt Cash、最近消费');
+  assert.equal(hint({ points: { lastActivity: '2026-11-20' } }).text, '未读到 Bilt Cash');
+  assert.match(hint({ points: {} }).tip, /后台刷新读不到.*一键抓取/);
+  const wallet = programById('bilt').readOptions(BILT.walletUrl);
+  assert.deepEqual(wallet.backgroundReady, { selector: wallet.ready.selector, selectorText: wallet.ready.selectorText });
+});

@@ -9,6 +9,7 @@ export const CHASE = {
 };
 
 export const CHASE_LOGIN_KEY = 'chaseLogin';
+export const CHASE_LOGIN_ALARM = 'chase-login';
 export const CHASE_LOGIN_ACTION = { type: 'chase-login', label: '前往 Chase 官网', detail: '打开 ultimaterewardspoints.chase.com，完成登录后自动读取可用积分。' };
 
 function chasePath(url) {
@@ -25,13 +26,16 @@ export const isChaseAccountPage = (url) => ['/account-selector', '/home'].includ
 // Older captures already share a timestamp across the cards saved from one list.
 export const chaseAccountGroup = (record) => record.program === CHASE.id ? record.chaseGroupAt ?? record.capturedAt : null;
 
-// The selector shows one "pts" balance per masked card. Home shows the active card's
-// "Available points" near its heading and also lists pending points and transactions.
+// The selector shows one "pts" balance per masked card: "Freedom Flex (...0075)" then "1,250 pts",
+// or (the list Chase shows since November 2026) "Available Points: 1,250 pts" under the card, and
+// "…, Freedom Flex (...0075), Available Points: 1,250 pts" in the row's screen-reader text. Home
+// shows the active card's "Available points" near its heading and also lists pending points and
+// transactions.
 const MASKED_CARD = String.raw`(?:\.{2,}|…|[•●*x]{2,}|ending in)\s*(\d{4})(?!\d)\s*\)?`;
 const AMOUNT = String.raw`[-−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?![\d,.])`;
 const AVAILABLE = String.raw`available\s+points`;
 const SUMMARY = String.raw`${MASKED_CARD}\s+(?:(${AMOUNT})\s+${AVAILABLE}\b|${AVAILABLE}\s*:?\s+(${AMOUNT})(?!\s+pending\s+points\b))`;
-const SELECTOR = String.raw`${MASKED_CARD}\s*(?:[,|]\s*)?(${AMOUNT})\s*(?:pts|(?:available\s+)?points)\b(?!\s+pending\b)`;
+const SELECTOR = String.raw`${MASKED_CARD}\s*(?:[,|]\s*)?(?:${AVAILABLE}\s*:?\s*)?(${AMOUNT})\s*(?:pts|(?:available\s+)?points)\b(?!\s+pending\b)`;
 
 const CHOOSE_ACCOUNT = 'card-selector button.card-selector-button[wa_lnk="cc_cardselector_open"]';
 const NAV_HEADER = 'ur-nav-header nav-header';
@@ -41,7 +45,9 @@ export const chaseSignedIn = { selector: 'ur-nav-header[data-displayed-balance]'
 
 export function chaseReadOptions(url) {
   const path = chasePath(url);
-  const options = { ready: { text: path === '/account-selector' ? SELECTOR : SUMMARY }, snapshotReadyText: true, expand: false };
+  // Chase draws its card list inside web components (open shadow roots), which body.innerText
+  // leaves out: deepText adds their text.
+  const options = { ready: { text: path === '/account-selector' ? SELECTOR : SUMMARY }, snapshotReadyText: true, deepText: true, expand: false };
   if (path !== '/home') return options;
   return {
     ...options,

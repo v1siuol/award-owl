@@ -14,10 +14,14 @@ export const ui = {
   ownRun: false, // this popup is waiting for the one-click run it started
   chaseLogin: null,
   loginWaits: null, // session `loginWaits`: sites opened for signing in again (lib/login-wait.js)
+  activeTabId: null, // the tab behind the popup (its id only: AwardOwl may not see its address)
   savingPrograms: false,
   masked: false,
   debugLog: null, // the debug log text while it is shown in settings
+  pageOutline: null, // the current page's structure while it is shown in settings (views/settings.js)
+  outlineHelp: null, // { note?, pages?, grant? }: where to look for it, from the same request
   openMenu: null, // account key whose "…" menu is open
+  statusOpen: {}, // program name -> whether the user unfolded its changes in the result box
   notice: null, // { scope, kind, text }: feedback shown under the settings group it belongs to
   notifyCheck: null, // { scope, stage, os?, error? }: the notification check in progress (views/notifications.js)
 };

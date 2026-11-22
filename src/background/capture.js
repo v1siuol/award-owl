@@ -3,7 +3,8 @@
 
 import { trackCapture } from '../lib/capture-changes.js';
 import {
-  capturedRecord, offPageStep, runChanges, runResult, stepTiming, syncDisabled, timeoutStep, withOpenTabBalance,
+  awardsApplied, capturedRecord, leftForSignIn, listsAwards, recordFound, offPageStep, runChanges, runResult, stepTiming, syncDisabled, timeoutStep,
+  withOpenTabBalance,
 } from '../lib/capture-policy.js';
 import { todayISO } from '../lib/dates.js';
 import { stepSummary } from '../lib/dialog-block.js';
@@ -12,7 +13,7 @@ import { applyCapture } from '../lib/store.js';
 import { readPage, readProgress } from '../page/read-page.js';
 import { notifyCaptureTimeout, notifyDialogBlock, runChecksUnlocked } from './notify.js';
 import { flushLog, logEvent } from './debug.js';
-import { dashboardData, exclusive, loadSettings, loadState, updateAuto } from './state.js';
+import { dashboardData, endLoginWait, exclusive, loadSettings, loadState, updateAuto } from './state.js';
 import {
   CaptureTimeout, checkCaptureDeadline, closeInactiveTab, isRefreshTab, normalWindowId, trackRefreshTab, waitForTabLoad,
   withCaptureTimeout,
@@ -43,6 +44,10 @@ async function capture(tabId, source, deadline,
 
   // A page the user is looking at is already loaded; a page we just opened may still be rendering.
   const options = { readyMs: 20000, expand: true, maxClicks: 8, ...program.readOptions(tab.url, settings) };
+  if (program.anchors) options.anchors = [...(options.anchors || []), ...program.anchors];
+  // A tab in the background may never show what the foreground shows: wait for what it does show.
+  if (options.backgroundReady && !tab.active) options.ready = options.backgroundReady;
+  delete options.backgroundReady;
   if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [] });
   // The user's own tab: read what is shown, click and scroll nothing.
   if (passive) Object.assign(options, { passive: true, expand: false, open: [] });
@@ -83,17 +88,18 @@ async function capture(tabId, source, deadline,
       saves.push(applied.saved);
     }
     checkCaptureDeadline(deadline);
-    await chrome.storage.local.set({ records, history });
-    if (program.id === 'hilton') {
-      const { record, blocked } = outcome;
-      const [saved] = saves;
-      const replaced = record.sourcePage === 'awards';
-      const replaceReason = record.noAwards ? 'confirmed-empty' : 'current-list';
-      const keepReason = blocked.includes('awards') ? 'blocked-by-dialog' : 'incomplete';
-      logEvent('awards.apply', {
-        program: program.id, source, action: replaced ? 'replace' : 'keep', reason: replaced ? replaceReason : keepReason,
-        incoming: parsed.record.awards.length, before: saved.before?.awards?.length ?? 0, after: saved.after.awards.length,
-      });
+    // A read that worked means the user is signed in: a "需要重新登录" left by an earlier run (and a
+    // paused scheduled refresh) no longer holds, however this read came about (a visit, Chase's
+    // sign-in, an open tab). A run that is going writes its own status when it ends.
+    const status = state.auto[program.id];
+    const signedInAgain = status && (status.lastResult === 'login-needed' || status.loginFailures > 0);
+    const autoRefresh = signedInAgain && {
+      ...state.auto, [program.id]: { ...status, lastResult: 'ok', lastSuccessAt: new Date().toISOString(), loginFailures: 0 },
+    };
+    await chrome.storage.local.set({ records, history, ...(autoRefresh && { autoRefresh }) });
+    if (source !== 'login-resume') await endLoginWait(program.id);
+    if (listsAwards(program, read.url)) {
+      logEvent('awards.apply', awardsApplied({ program, source, outcome, incoming: parsed.record?.awards?.length ?? 0, saved: saves[0] }));
     }
     await runChecksUnlocked();
     return { ...outcome, saves, dashboard: await dashboardData() };
@@ -152,16 +158,16 @@ async function timeoutDiagnostics(tabId, phase, phaseMs) {
 }
 
 // One debug log line per step of a run (a timeout step gets its own kind of line).
-function logSteps(program, steps, found) {
+function logSteps(program, steps, seen) {
   for (const step of steps) {
     if (step.reason === 'timeout') {
       const { phase, phaseMs, tabStatus, read } = step.diagnostics || {};
       logEvent('timeout', { program: program.id, page: step.page, phase, phaseMs, tab: tabStatus, stage: read?.stage,
-        dataSeen: read ? read.dataAt != null : undefined, signedOut: read?.signedOut });
+        dataSeen: read ? read.dataAt != null : undefined, signedOut: read?.signedOut, checks: read?.checks ?? undefined });
       continue;
     }
     logEvent('page', { program: program.id, page: step.page, ok: step.ok, reason: step.reason, ...step.timing,
-      blocked: step.blocked, warnings: step.warnings?.length, ...found.get(step) });
+      blocked: step.blocked, warnings: step.warnings?.length, ...seen.get(step) });
   }
 }
 
@@ -169,7 +175,7 @@ async function readAccountPagesOnce(program, source, onPage) {
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
   const steps = [];
-  const found = new WeakMap(); // step -> { balance, awards }: what a captured page held, for the debug log
+  const seen = new WeakMap(); // step -> what the page held and how the read went, for the debug log
   const updates = new Map();
   let previous;
   let tabId = null;
@@ -191,7 +197,10 @@ async function readAccountPagesOnce(program, source, onPage) {
   const recordStep = (res, timing) => {
     for (const saved of res.saves || []) trackCapture(updates, saved);
     const step = { ...stepSummary(currentPage, res), timing: stepTiming(timing, res.diagnostics) };
-    if (res.record) found.set(step, { balance: res.record.points?.balance != null, awards: res.record.awards?.length });
+    seen.set(step, {
+      ...(res.record && { balance: res.record.points?.balance != null, awards: res.record.awards?.length, found: recordFound(res.record) }),
+      checks: res.diagnostics?.checks, anchors: res.diagnostics?.anchors,
+    });
     steps.push(step);
   };
   try {
@@ -253,10 +262,13 @@ async function readAccountPagesOnce(program, source, onPage) {
         }
         enter('loading');
         const loadStarted = phaseAt;
-        const loaded = await waitForTabLoad(tabId, deadline, fromUrl, Boolean(page.returnsToAccount));
+        // Sent to a sign-in page: known as soon as the tab heads there, without waiting for that
+        // (often slow) page to load.
+        const loaded = await waitForTabLoad(tabId, deadline, fromUrl, Boolean(page.returnsToAccount), leftForSignIn);
         const loadMs = Date.now() - loadStarted;
-        if (!matches(loaded.url || '')) {
-          const { step, stop } = offPageStep(page, program, loaded.url);
+        const landed = loaded.pendingUrl || loaded.url || '';
+        if (!matches(landed)) {
+          const { step, stop } = offPageStep(page, program, landed);
           steps.push(step);
           if (stop) break;
           continue;
@@ -303,7 +315,7 @@ async function readAccountPagesOnce(program, source, onPage) {
     }
   }
 
-  logSteps(program, steps, found);
+  logSteps(program, steps, seen);
   const end = (result, changes) => {
     logEvent('run.end', { program: program.id, result, ms: Date.now() - startedMs, changes: changes.length });
     flushLog().catch(() => {});
@@ -331,7 +343,7 @@ async function readAccountPagesOnce(program, source, onPage) {
     if (blocker && previous?.lastBlockedPage !== blocker.page) notifyDialogBlock(program, blocker);
   }
   const { changes, added, removed } = runChanges(updates, todayISO(), settings);
-  if (program.id === 'hilton' && updates.size) {
+  if (program.tracksAwards !== false && updates.size) {
     logEvent('awards.diff', { program: program.id, source, added, removed, changes: changes.length });
   }
   end(result, changes);

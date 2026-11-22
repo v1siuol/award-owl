@@ -2,6 +2,8 @@
 // `exclusive`, one at a time.
 
 import { todayISO } from '../lib/dates.js';
+import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY } from '../lib/chase.js';
+import { LOGIN_WAIT_ALARM, LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { PROGRAMS } from '../lib/programs.js';
 import { buildDashboard, normalizeSettings } from '../lib/store.js';
 import { checkCaptureDeadline } from './tabs.js';
@@ -30,10 +32,12 @@ export async function loadSettings() {
   return normalizeSettings(settings);
 }
 
+// Returns { previous, settings }: the settings before and after the edit.
 export const updateSettings = (edit) => exclusive(async () => {
-  const settings = normalizeSettings(edit(await loadSettings()));
+  const previous = await loadSettings();
+  const settings = normalizeSettings(edit(previous));
   await chrome.storage.local.set({ settings });
-  return settings;
+  return { previous, settings };
 });
 
 // Returns the program's status before the patch. ifPresent: only update a status that is still
@@ -64,17 +68,43 @@ export async function dashboardData() {
   };
 }
 
+// The program was just read signed in, some other way than the read a sign-in wait would start
+// (the user signed in in another tab, and refresh on visit or one-click read it): the wait for
+// that sign-in is over. Call inside `exclusive`.
+export async function endLoginWait(programId) {
+  if (programId === CHASE.id) {
+    const { [CHASE_LOGIN_KEY]: pending } = await chrome.storage.session.get(CHASE_LOGIN_KEY);
+    if (pending?.status !== 'waiting') return;
+    await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: null });
+    await chrome.alarms.clear(CHASE_LOGIN_ALARM);
+    return;
+  }
+  const { [LOGIN_WAIT_KEY]: waits } = await chrome.storage.session.get(LOGIN_WAIT_KEY);
+  if (!waits?.[programId]) return;
+  delete waits[programId];
+  if (Object.keys(waits).length) await chrome.storage.session.set({ [LOGIN_WAIT_KEY]: waits });
+  else {
+    await chrome.storage.session.remove(LOGIN_WAIT_KEY);
+    await chrome.alarms.clear(LOGIN_WAIT_ALARM);
+  }
+}
+
 // A read that finished after a sign-in joins the last run's results (from the last 10 minutes),
 // so a popup opened now shows it. `name` is how the status box names the program.
 const RESUMED_JOINS_MS = 10 * 60 * 1000;
-export async function saveResumedResult(entry, program, name = program.name) {
+export const saveResumedResult = (entry, program, name = program.name) =>
+  saveRecentResult(entry, program, { resumedLogin: name, resumedProgramId: program.id });
+
+// Any read's result into that box: `flags` say what kind (resumedLogin, background). The program
+// just read is `latestProgramId`, so the box unfolds its changes.
+export async function saveRecentResult(entry, program, flags = {}) {
   const finishedAt = new Date().toISOString();
   const { lastOneClick } = await chrome.storage.session.get('lastOneClick');
   const recent = Date.now() - Date.parse(lastOneClick?.finishedAt) < RESUMED_JOINS_MS;
   const results = recent ? (lastOneClick.results || []).filter((item) => item.programId !== program.id) : [];
   results.unshift(entry);
   await chrome.storage.session.set({
-    lastOneClick: { ok: results.some((item) => item.ok), results, finishedAt, resumedLogin: name, resumedProgramId: program.id },
+    lastOneClick: { ok: results.some((item) => item.ok), results, finishedAt, latestProgramId: program.id, ...flags },
   });
 }
 

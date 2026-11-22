@@ -2,15 +2,17 @@
 
 import { todayISO } from '../lib/dates.js';
 import { CHASE } from '../lib/chase.js';
-import { formatLog } from '../lib/debug-log.js';
+import { formatLog, settingsChanges } from '../lib/debug-log.js';
+import { programForOrigin, syncablePrograms } from '../lib/programs.js';
+import { pageOutline } from '../page/read-page.js';
 import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
 import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
-import { armLogin, cancelLogins, disarmLogin, pruneLogins, startLogin } from './login-wait.js';
+import { armLogin, cancelLogins, disarmLogin, pruneLogins, readLoginNow, startLogin } from './login-wait.js';
 import { clearLog, logEvent, readLog } from './debug.js';
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
-import { clearStorage, dashboardData, exclusive, loadSettings, loadState, updateSettings } from './state.js';
+import { clearStorage, dashboardData, exclusive, hasHostPermission, loadSettings, loadState, updateSettings } from './state.js';
 
 const SETTING_KEYS = ['reminderDays', 'staleDays', 'autoCapture', 'autoRefreshDays', 'notifications'];
 
@@ -41,7 +43,55 @@ async function debugEnv() {
     programs: settings.syncPrograms,
     autoCapture: settings.autoCapture,
     autoRefreshDays: settings.autoRefreshDays,
+    notifications: settings.notifications,
   };
+}
+
+// The pages AwardOwl reads for these programs, for "open the page to check" links.
+const readPages = (programs) => programs.flatMap((program) =>
+  program.pages.map((page) => ({ program: program.id, label: `${program.name} · ${page.label}`, url: page.url })));
+
+// The structure of the supported site's page the user is looking at (the tab behind the popup),
+// without its text: for fixing a parser after the site changed (read-page.js pageOutline).
+// Besides the outline (or why there is none) it says where to look: the pages AwardOwl reads
+// (`pages`), and which site permissions are missing (`grant`), since Chrome hides the address of
+// a tab on a site AwardOwl may not read.
+async function outlineOfCurrentPage() {
+  const synced = syncablePrograms(await loadSettings());
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const program = programForOrigin(tab?.url);
+  if (!program) {
+    const missing = [];
+    for (const p of synced) if (!(await hasHostPermission(p.origins))) missing.push(p.id);
+    if (tab && tab.url == null && missing.length) {
+      return { ok: false, grant: missing,
+        error: '插件看不到这个标签页是哪个网站：还没有读取这些网站的权限。授予权限后，再点一次「查看当前页面结构」。' };
+    }
+    // A sign-in page is usually on another host of the site (Chase's secure.chase.com): it cannot
+    // be read, and would not help either; the structure that matters is the signed-in page.
+    return { ok: false, pages: readPages(synced),
+      error: '当前标签页不是插件读取的网站。网站要你登录的话，先登录，等页面显示出账户数据，再在那一页点开插件（登录页读不了，也用不上）。下面是插件读取的页面。' };
+  }
+  const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pageOutline }).catch(() => []);
+  const outline = injection?.result;
+  if (typeof outline !== 'string') return { ok: false, error: '读不到这个页面的结构，刷新页面后再试。' };
+  const title = `AwardOwl 页面结构（不含文字内容） · ${program.id} · 版本 ${chrome.runtime.getManifest().version}`;
+  const onReadPage = program.pages.some(({ matches }) => matches(tab.url));
+  return {
+    ok: true, program: program.id, text: `${title}\n${outline}`,
+    ...(!onReadPage && {
+      note: `这一页不是插件读取的页面。${program.name} 读的是下面几页；数据不对时，登录后到出问题的那一页再复制。`,
+      pages: readPages([program]),
+    }),
+  };
+}
+
+// Saves a settings edit and notes in the debug log what changed.
+async function changeSettings(edit) {
+  const { previous, settings } = await updateSettings(edit);
+  const changes = settingsChanges(previous, settings);
+  if (changes) logEvent('settings', changes);
+  return settings;
 }
 
 const handlers = {
@@ -68,6 +118,7 @@ const handlers = {
   // Sign in again, then read: any program (Chase through its own flow).
   startLogin: (msg) => startLogin(String(msg.programId), msg.currentPage === true),
   startChaseLogin: (msg) => startChaseLogin(msg.currentPage === true),
+  loginReadNow: (msg) => readLoginNow(String(msg.programId)),
   async cancelChaseLogin() {
     await cancelChaseLogin();
     return { ok: true };
@@ -83,13 +134,13 @@ const handlers = {
   async saveSettings(msg) {
     const input = msg.settings && typeof msg.settings === 'object' ? msg.settings : {};
     const patch = Object.fromEntries(SETTING_KEYS.filter((key) => Object.hasOwn(input, key)).map((key) => [key, input[key]]));
-    const settings = await updateSettings((current) => ({ ...current, ...patch }));
+    const settings = await changeSettings((current) => ({ ...current, ...patch }));
     await runChecks();
     return { ok: true, settings };
   },
   async setSyncProgram(msg) {
     await disarmOneClick();
-    await updateSettings((current) => ({
+    await changeSettings((current) => ({
       ...current,
       syncPrograms: msg.enabled === true
         ? [...current.syncPrograms, msg.programId]
@@ -97,6 +148,16 @@ const handlers = {
     }));
     if (msg.programId === CHASE.id && msg.enabled !== true) await cancelChaseLogin();
     if (msg.enabled !== true) await pruneLogins();
+    await runChecks();
+    return { ok: true, dashboard: await dashboardData() };
+  },
+  // Several sites at once (the list's 全选 / 全不选): programIds is the whole new selection.
+  async setSyncPrograms(msg) {
+    await disarmOneClick();
+    const ids = Array.isArray(msg.programIds) ? msg.programIds.map(String) : [];
+    const settings = await changeSettings((current) => ({ ...current, syncPrograms: ids }));
+    if (!settings.syncPrograms.includes(CHASE.id)) await cancelChaseLogin();
+    await pruneLogins();
     await runChecks();
     return { ok: true, dashboard: await dashboardData() };
   },
@@ -113,11 +174,13 @@ const handlers = {
     const events = await readLog();
     return { ok: true, count: events.length, text: formatLog(events, await debugEnv()) };
   },
+  // The popup's own counts (fields.program says whose); cleanEvent keeps only what its schema allows.
   async popupDiagnostic({ event, fields }) {
     if (event !== 'awards.view' && event !== 'awards.status') return { ok: false };
-    logEvent(event, { ...fields, program: 'hilton' });
+    logEvent(event, { ...fields });
     return { ok: true };
   },
+  pageOutline: () => outlineOfCurrentPage(),
   async clearDebugLog() {
     await clearLog();
     return { ok: true };

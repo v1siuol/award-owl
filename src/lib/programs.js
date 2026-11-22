@@ -16,6 +16,10 @@
 // openTabBalance: read the points balance from an account page the user already has open when
 //                 the background tab could not ({ note, replacesWarning }).
 // preferOpenTab: for a single-page program, try an already open account page first.
+// readHint(record): { text, tip } for the card when the stored record still lacks something (the way
+//                 to get it in the tip), or null.
+// anchors:        [{ id, selector }]: the page markers the parser reads, counted on every page for the
+//                 debug log (read-options.js), so a renamed marker shows up as a count of 0.
 
 import { ALASKA, alaskaReadOptions, alaskaSignedIn, isAlaskaOverview, isAlaskaUrl, isAlaskaWallet, parseAlaskaPage } from './alaska.js';
 import { AMERICAN, americanReadOptions, americanSignedIn, isAmericanOverview, isAmericanTravelCredits,
@@ -68,6 +72,9 @@ const hyatt = {
     return { ready: { selector: '[data-locator="points-balance"], [data-locator="type"]' } };
   },
   signedIn: { selector: '[data-locator="points-balance"], [data-locator="account-panel"]' },
+  anchors: ['points-balance', 'type', 'description', 'expiration', 'pointBox', 'account-panel']
+    .map((name) => ({ id: name.toLowerCase(), selector: `[data-locator="${name}"]` }))
+    .concat({ id: 'activity-card', selector: '[data-js="past-activity-card"]' }),
   parse: parseHyattPage,
   inferredNote: (lastActivity) => `最后一次赚分或用分 ${lastActivity} + 24 个月。只用免房券、0 积分的入住不算。`,
   inactivityRule: '连续 24 个月没有赚分或用分，积分才会过期',
@@ -96,6 +103,10 @@ const marriott = {
     };
   },
   signedIn: { selector: `${MARRIOTT_POINTS_BALANCE.selector}, [data-testid="common-static-SignInDrawer"]` },
+  anchors: [
+    { id: 'wallet', selector: '[data-testid="account-WalletWidget"]' },
+    { id: 'ribbon', selector: '[data-testid^="membersnapshotribbon"]' },
+  ],
   parse: parseMarriottPage,
   openTabBalance: { note: '本次积分来自你已打开的 Marriott 账户页。', replacesWarning: MARRIOTT_BALANCE_MISSING },
   pointsNote: 'Marriott 的 My Account 页面会直接显示积分过期日；点「一键抓取」读一次。',
@@ -113,6 +124,8 @@ const hilton = {
   pages: [{ page: 'overview', label: 'My Account', url: HILTON.overviewUrl, matches: isHiltonAccountPage }],
   readOptions: hiltonReadOptions,
   signedIn: hiltonSignedIn,
+  anchors: [['member', 'memberInfoBlock'], ['points', 'honorsPointsBlock'], ['tier-tracker', 'newTierTrackerWrap'],
+    ['rewards', 'rewards-available']].map(([id, testId]) => ({ id, selector: `[data-testid="${testId}"]` })),
   parse: parseHiltonPage,
   inferredNote: (lastActivity) => `最近一次可确认的合格活动 ${lastActivity} + 24 个月。`,
   inactivityRule: '连续 24 个月没有合格活动，积分才会过期',
@@ -163,6 +176,9 @@ const united = {
   readOptions: unitedReadOptions,
   // Account pages can be refreshed directly. The homepage requires a confirmed signed-in header.
   signedIn: { selector: UNITED_SIGNED_IN_SELECTOR },
+  anchors: [['miles', 'MileageBalance__totalMiles--'], ['member', 'accountSummary__mpNumber--'],
+    ['status', 'accountSummary__statusLevelMobile--'], ['badge', 'AccountSummaryDetails-Badge-badge__badge--']]
+    .map(([id, cls]) => ({ id, selector: `[class*="${cls}"]` })),
   parse: parseUnitedPage,
   tracksAwards: false,
   balanceLabel: '里程',
@@ -261,12 +277,25 @@ const bilt = {
     // amount and, when the card panel has a Recent activity list, for its first date.
     const cash = '(?=[\\s\\S]*redeem your bilt cash\\s*\\$\\s?(?!0+(?:\\.0+)?(?![\\d.,]))\\d)';
     const recent = '(?:(?![\\s\\S]*recent activity)|(?=[\\s\\S]*recent activity\\s+view all\\s+[a-z]+ \\d{1,2}, \\d{4}))';
-    return { ready: { ...menu, text: `^${cash}${recent}` }, expand: false };
+    // A background tab never gets Bilt Cash or the card's recent activity: waiting for them there
+    // only ran out the 20 seconds. The menu's points value is all a background read waits for.
+    return { ready: { ...menu, text: `^${cash}${recent}` },
+      backgroundReady: { selector: menu.selector, selectorText: menu.selectorText }, expand: false };
   },
   signedIn: { selector: 'a[href="/rewards/activity"], a[href="/account/status-tracker"]' },
   parse: parseBiltPage,
   tracksAwards: false,
   balances: [{ key: 'biltCash', label: 'Bilt Cash', exportType: 'bilt-cash-balance', money: true }],
+  // What a background read (a scheduled or visit refresh) leaves out: a short warning on the card,
+  // the why in its hover text.
+  readHint(record) {
+    const missing = [!record.credits?.biltCash && 'Bilt Cash', !record.points?.lastActivity && '最近消费'].filter(Boolean);
+    if (!missing.length) return null;
+    return {
+      text: `未读到 ${missing.join('、')}`,
+      tip: 'Bilt 只在打开的页面里显示 Bilt Cash 和消费记录，后台刷新读不到；没有最近消费也就推算不了积分过期日。点「一键抓取」会在前台读。',
+    };
+  },
   inferredNote: (lastActivity) => `最近一次账户活动 ${lastActivity} + 18 个月。只算交房租、Bilt 卡消费、兑换或转出积分、Bilt 抽奖；合作方送的积分不算。`,
   inactivityRule: '连续 18 个月没有账户活动（交房租、Bilt 卡消费、兑换或转出积分），积分才会过期',
   pointsNote: 'Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点「一键抓取」会按最近的消费、转点和兑换推算。',
@@ -297,6 +326,24 @@ export function selectedPrograms(settings) {
   return PROGRAMS.filter((program) => ids.includes(program.id));
 }
 export const programFor = (url) => PROGRAMS.find((p) => p.isSiteUrl(url)) || null;
+
+// Whether `url` falls under one of these host permission patterns ("https://*.hyatt.com/*").
+export function matchesOrigins(url, origins) {
+  let page;
+  try {
+    page = new URL(url);
+  } catch {
+    return false;
+  }
+  return origins.some((origin) => {
+    const [, scheme, host] = origin.match(/^(\w+):\/\/([^/]+)\//) || [];
+    if (!scheme || page.protocol !== `${scheme}:`) return false;
+    return host.startsWith('*.') ? page.hostname === host.slice(2) || page.hostname.endsWith(host.slice(1)) : page.hostname === host;
+  });
+}
+// The program whose site permission covers `url`: any of its pages, not only the ones it reads
+// (Chase's isSiteUrl, say, knows only its two balance pages).
+export const programForOrigin = (url) => PROGRAMS.find((p) => matchesOrigins(url, p.origins)) || null;
 export const programById = (id) => PROGRAMS.find((p) => p.id === id) || null;
 
 export function canSyncProgram(settings, id) {

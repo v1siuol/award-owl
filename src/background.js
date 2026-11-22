@@ -15,10 +15,12 @@ import { cancelChaseLogin, CHASE_LOGIN_ALARM, resumeChaseLogin } from './backgro
 import {
   cancelLogins, LOGIN_WAIT_ALARM, onLoginPermissionAdded, pruneLogins, resumeLogins, startLogin,
 } from './background/login-wait.js';
+import { logEvent } from './background/debug.js';
 import { onMessage } from './background/messages.js';
 import { openFromNotification, runChecks } from './background/notify.js';
 import { onPermissionsAdded } from './background/one-click.js';
 import { CHASE, isChaseAccountPage } from './lib/chase.js';
+import { PROGRAMS } from './lib/programs.js';
 
 const ALARM = 'perk-check';
 const STARTUP_ALARM = 'perk-startup';
@@ -59,12 +61,17 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   cancelLogins({ tabId }).catch(() => {});
   return cancelChaseLogin(tabId).catch(() => {});
 });
+// The programs whose site permission an onAdded / onRemoved event is about, for the debug log.
+const programsOf = (origins = []) => PROGRAMS.filter((p) => p.origins.some((origin) => origins.includes(origin))).map((p) => p.id);
+
 chrome.permissions.onAdded.addListener((added) => {
+  if (programsOf(added.origins).length) logEvent('permission', { granted: programsOf(added.origins) });
   onPermissionsAdded(added).catch(() => {});
   onLoginPermissionAdded(added).catch(() => {});
 });
 // Without the permission a pending sign-in can't finish: end it now instead of at its next check.
 chrome.permissions.onRemoved.addListener((removed) => {
+  if (programsOf(removed.origins).length) logEvent('permission', { revoked: programsOf(removed.origins) });
   if (removed.origins?.some((origin) => CHASE.origins.includes(origin))) cancelChaseLogin().catch(() => {});
   pruneLogins().catch(() => {});
 });

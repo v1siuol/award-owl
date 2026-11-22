@@ -31,7 +31,8 @@ export async function readPage(options = {}) {
   const started = Date.now();
   const deadline = options.deadline ?? Infinity;
   // Stages: ready (waiting for account data), settle, balance, open, expand, lazy, html, done.
-  const progress = { stage: 'ready', startedAt: started, stageAt: started, dataAt: null, signedOut: false };
+  // `checks`: the wait's conditions as last seen (see readyChecks).
+  const progress = { stage: 'ready', startedAt: started, stageAt: started, dataAt: null, signedOut: false, checks: null };
   globalThis.__awardOwlRead = progress;
   const stage = (name) => {
     progress.stage = name;
@@ -64,13 +65,30 @@ export async function readPage(options = {}) {
       capTimer = setTimeout(finish, limitWait(maxMs));
     }).then(checkDeadline);
 
-  const bodyText = () => (document.body ? document.body.innerText : '');
+  // The page's visible text; with `deepText`, also the text inside open shadow roots (innerText
+  // leaves web components' own content out).
+  const shadowTexts = (root) => [...(root.querySelectorAll?.('*') || [])].filter((el) => el.shadowRoot).flatMap((el) =>
+    [...el.shadowRoot.children].map((child) => child.innerText || '').concat(shadowTexts(el.shadowRoot)));
+  const bodyText = () => {
+    if (!document.body) return '';
+    return options.deepText ? [document.body.innerText, ...shadowTexts(document.body)].join('\n') : document.body.innerText;
+  };
   const searchRoot = (host) => host ? document.querySelector(host)?.shadowRoot : document;
-  // Ready when the selector (with its text) or the page text shows up; with `ready.all`, both.
-  const hasAccountData = () => {
+  // Each condition readPage waits on, as found right now (a condition not configured is left out),
+  // so a log can tell a renamed element from a slow page or a sign-in form.
+  const readyChecks = () => {
     const element = searchRoot(options.ready?.shadowHost)?.querySelector(readySelector);
-    const elementReady = Boolean(element && (!readyValue || readyValue.test(element.textContent.trim())));
-    const textReady = Boolean(readyText?.test(bodyText()));
+    const checks = { element: Boolean(element) };
+    if (readyValue) checks.elementText = Boolean(element && readyValue.test(element.textContent.trim()));
+    if (readyText) checks.text = readyText.test(bodyText());
+    if (options.signedOut) checks.signedOut = Boolean(document.querySelector(options.signedOut));
+    return checks;
+  };
+  // Ready when the selector (with its text) or the page text shows up; with `ready.all`, both.
+  const hasAccountData = (checks = readyChecks()) => {
+    progress.checks = checks;
+    const elementReady = checks.element && checks.elementText !== false;
+    const textReady = checks.text === true;
     return options.ready?.all ? elementReady && textReady : elementReady || textReady;
   };
 
@@ -89,10 +107,11 @@ export async function readPage(options = {}) {
   // Give the wallet time to populate, then verify missing or zero values in the account drawer.
   checkDeadline();
   while (!options.readOnly && Date.now() - started < readyMs) {
-    const hasData = hasAccountData();
+    const checks = readyChecks();
+    const hasData = hasAccountData(checks);
     if (hasData) progress.dataAt ??= Date.now();
     if (hasData && (!points || walletBalance() > 0 || Date.now() - started >= 5000)) break;
-    if (options.signedOut && document.querySelector(options.signedOut)) {
+    if (checks.signedOut) {
       progress.signedOut = true;
       break;
     }
@@ -304,6 +323,22 @@ export async function readPage(options = {}) {
         }
       }
     }
+    // How many elements each selector this read relies on finds now: 0 points at what the site changed.
+    const countOf = (selector, host) => {
+      try {
+        return searchRoot(host)?.querySelectorAll(selector).length ?? 0;
+      } catch {
+        return null;
+      }
+    };
+    const anchors = { ready: countOf(readySelector, options.ready?.shadowHost) };
+    if (options.signedOut) anchors['signed-out'] = countOf(options.signedOut);
+    (options.open || []).forEach((spec, i) => { anchors[`open-${i + 1}`] = countOf(spec.selector, spec.shadowHost); });
+    if (options.expandSelector) anchors.expand = countOf(options.expandSelector);
+    if (points) Object.assign(anchors, { points: countOf(points.selector), 'points-drawer': countOf(points.fallbackSelector) });
+    if (options.snapshotSelector) anchors.snapshot = countOf(options.snapshotSelector);
+    for (const { id, selector } of options.anchors || []) anchors[id] = countOf(selector);
+
     // A passive read leaves "Show more" alone: the list it read is only the part on screen.
     const partial = options.passive && options.expandField && findExpander() ? [options.expandField] : [];
     const result = {
@@ -316,6 +351,8 @@ export async function readPage(options = {}) {
       ...(Object.keys(sectionMatches).length && { sectionMatches }),
       ...(points && { pointsBalance: balance > 0 ? balance : confirmedBalance }),
       ready,
+      checks: readyChecks(),
+      anchors,
       ...(blocked.size && { blocked: [...blocked] }),
       ...(partial.length && { partial }),
       opened,
@@ -364,4 +401,62 @@ export async function isSignedIn(selector, waitMs = 8000, positiveText, attribut
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   return signedIn();
+}
+
+// Runs inside a supported site's tab when the user asks for it (settings › 诊断信息). Returns the
+// page's structure for fixing a parser after the site changed: tags, a few attributes the parsers
+// rely on, and the shape of each text, never the text itself ("Dec 3, 2026" becomes "Aaa 9, 9999",
+// a name "Aaaa Aaaa"). Runs of 3 or more digits in attribute values become "#". Open shadow roots
+// are included. Self-contained for the same reason as readPage.
+export function pageOutline(maxChars = 300000) {
+  const KEEP = ['id', 'class', 'role', 'type', 'name', 'href', 'data-testid', 'data-locator', 'data-js', 'aria-level', 'aria-expanded'];
+  const SKIP = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta']);
+  const value = (v) => v.replace(/\d{3,}/g, '#').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+  // Every digit becomes 9, every CJK character 字, every other letter A or a by its case.
+  const shapeOf = (c) => {
+    if (/\d/.test(c)) return '9';
+    if (CJK.test(c)) return '字';
+    return c !== c.toLowerCase() ? 'A' : 'a';
+  };
+  const shape = (text) => text.replace(/\s+/g, ' ').trim().replace(/[\p{L}\d]/gu, shapeOf).slice(0, 60);
+  const lines = [];
+  let size = 0;
+  const push = (depth, line) => {
+    if (size > maxChars) return false;
+    const text = `${'  '.repeat(depth)}${line}`;
+    lines.push(text);
+    size += text.length + 1;
+    return size <= maxChars;
+  };
+  const walk = (node, depth) => {
+    for (const child of node.childNodes || []) {
+      if (size > maxChars || depth > 80) return;
+      if (child.nodeType === 3) {
+        const text = shape(child.textContent || '');
+        if (text) push(depth, `"${text}"`);
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      const tag = child.localName;
+      if (SKIP.has(tag)) continue;
+      const attrs = KEEP.map((name) => {
+        const v = child.getAttribute(name);
+        if (v == null) return null;
+        // A link keeps only its path's shape: query strings and fragments can carry anything.
+        const shown = name === 'href' ? v.split(/[?#]/)[0] : v;
+        return `${name}="${value(shown)}"`;
+      }).filter(Boolean);
+      push(depth, `<${[tag, ...attrs].join(' ')}>`);
+      if (tag === 'svg') continue;
+      if (child.shadowRoot) {
+        push(depth + 1, '#shadow-root');
+        walk(child.shadowRoot, depth + 2);
+      }
+      walk(child, depth + 1);
+    }
+  };
+  if (document.body) walk(document.body, 0);
+  const header = `${location.origin}${location.pathname.replace(/\d{3,}/g, '#')}`;
+  return [header, ...lines, ...(size > maxChars ? ['…（超出长度，后面省略）'] : [])].join('\n');
 }
