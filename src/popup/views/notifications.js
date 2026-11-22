@@ -101,15 +101,15 @@ export function notifyPromptView(step) {
       button('需要', () => checkNotifications('main'), 'secondary')));
 }
 
-// Settings › 提醒: the switch, a test button, and the check under them.
+// Settings › 提醒: the switch, a test button, and the check under them. The switch only saves;
+// a test notification is sent only when the user asks for one.
 export function notifySettingsRows(settings) {
   const on = settings.notifications !== false;
   const toggle = h('input', { type: 'checkbox', role: 'switch', checked: on });
-  toggle.addEventListener('change', async () => {
-    const enabled = toggle.checked;
+  toggle.addEventListener('change', () => {
     writePref(NOTIFY_PROMPT_DONE, '1');
     ui.notifyCheck = null;
-    if (await saveSettings({ notifications: enabled }, 'reminders') && enabled) await checkNotifications('reminders');
+    saveSettings({ notifications: toggle.checked }, 'reminders');
   });
   const check = ui.notifyCheck?.scope === 'reminders' ? ui.notifyCheck : null;
   return [
