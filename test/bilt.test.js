@@ -93,7 +93,7 @@ test('a Bilt capture merges both pages and reports changes', () => {
   assert.equal(next.records['bilt:default'].points.expiresAt, '2028-05-17', 'Wallet keeps the inferred expiry');
   assert.deepEqual(captureChanges(next.saved, TODAY), ['Bilt Cash $212.40 → $12.40']);
 
-  const view = buildDashboard(next.records, normalizeSettings(), TODAY).accounts[0];
+  const view = buildDashboard(next.records, normalizeSettings({ syncPrograms: ['bilt'] }), TODAY).accounts[0];
   assert.deepEqual(view.awards, [], 'Bilt Cash is a balance, not a dated award');
   assert.match(toCSV(next.records, TODAY), /Bilt Cash \$12\.40/);
 });

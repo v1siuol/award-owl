@@ -3,6 +3,7 @@
 // so a click can open the right site.
 
 import { CAPTURE_TIMEOUT_ERROR } from '../lib/capture-policy.js';
+import { CHASE } from '../lib/chase.js';
 import { todayISO } from '../lib/dates.js';
 import { PROGRAMS } from '../lib/programs.js';
 import { dueReminders } from '../lib/reminders.js';
@@ -37,7 +38,10 @@ export const notifyDialogBlock = (program, step) => notify(`dialog-blocked|${pro
   `${program.name}：网页弹窗挡住了抓取`, `${step.error} 点这里打开账户页，处理弹窗后再抓一次。`);
 
 export const notifyRelogin = (program) => notify(`relogin|${program.id}`, `${program.name}：需要重新登录`,
-  `后台刷新时发现 ${program.name} 登录已失效。点这里打开 ${program.site}，登录后再抓一次。`, 1);
+  program.id === CHASE.id ? `点这里打开 ${program.site}。在 Chase 官网登录后，AwardOwl 会继续本次抓取。`
+    : `后台刷新时发现 ${program.name} 登录已失效。点这里打开 ${program.site}，登录后再抓一次。`, 1);
+
+export const notifyChaseCaptured = () => notify('chase-captured', 'AwardOwl：Chase 积分已更新', '打开 AwardOwl 查看可用积分。');
 
 export const notifyOneClick = (title, message) => notify('one-click', title, message);
 

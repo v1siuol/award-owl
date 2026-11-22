@@ -6,15 +6,18 @@
 // Patterns are strings, compiled with new RegExp(pattern, 'i') inside the page.
 //
 // readyMs          ms to wait for `ready` (the worker passes 20000)
-// ready            { selector?, text?, selectorText?, all? }: the page is ready when `selector`
+// ready            { selector?, text?, selectorText?, shadowHost?, all? }: the page is ready when `selector`
 //                  matches (and its text matches `selectorText`), or the page text matches
 //                  `text`; with `all`, both must hold
 // signedOut        selector that, once present, ends the wait early (a sign-in form)
 // open             [{ selector, text, waitFor?, panelTitle?, titleSelector?, scope?, content?,
-//                  optional?, requireVisible?, field?, close?, closeText? }]: buttons to click
+//                  shadowHost?, optional?, requireVisible?, field?, close?, closeText?, snapshot? }]: buttons to click
 //                  first, for content rendered only on demand. `field` names what the panel holds
 //                  (see FIELDS) so a site dialog covering the button is reported; `close` (and
 //                  `closeText`) is the panel's own close button, clicked after the read
+// open.snapshot    { id, host, row, text }: within the panel, return only matches of `text`
+//                  from the `row` text in each `host` (or its open shadow root)
+// shadowHost       selector of an open shadow root's host containing the ready element or opener
 // expand           click "Show more / Load more" controls (default true)
 // expandSelector   the expand controls, when not the usual buttons inside <main>
 // expandField      what the expanded list holds (see FIELDS)
@@ -23,7 +26,9 @@
 //                  read the balance from a widget, else from the account drawer it opens
 // snapshotSelector return only these elements' HTML instead of the whole body
 // snapshotHeadings [{ id, title, content }]: also return the text of the sections under matching headings
+// snapshotReadyText return only the visible text matched by ready.text, omitting the page HTML
 // readOnly         set by the worker for a balance-only read: nothing is opened or clicked
+// expectedPage     set by the worker to the exact origin and path of a login continuation
 
 export const FIELDS = ['awards', 'points-balance', 'activity', 'tier-progress'];
 
@@ -43,11 +48,13 @@ const isField = (v) => FIELDS.includes(v);
 const shape = (spec) => (v) => v != null && typeof v === 'object' && !Array.isArray(v) && Object.keys(check(v, spec, '')).length === 0;
 const list = (test) => (v) => Array.isArray(v) && v.every(test);
 
-const READY = { selector: isString, text: isPattern, selectorText: isPattern, all: isBool };
+const READY = { selector: isString, text: isPattern, selectorText: isPattern, shadowHost: isString, all: isBool };
 const CONTENT = { selector: isString, text: isPattern };
+const PANEL_SNAPSHOT = { id: isString, host: isString, row: isString, text: isPattern };
 const OPEN = {
-  selector: isString, text: isPattern, waitFor: isString, panelTitle: isPattern, titleSelector: isString, scope: isString,
+  selector: isString, text: isPattern, waitFor: isString, panelTitle: isPattern, titleSelector: isString, scope: isString, shadowHost: isString,
   content: shape(CONTENT), optional: isBool, requireVisible: isBool, field: isField, close: isString, closeText: isPattern,
+  snapshot: (v) => shape(PANEL_SNAPSHOT)(v) && Object.keys(PANEL_SNAPSHOT).every((key) => PANEL_SNAPSHOT[key](v[key])),
 };
 const POINTS = {
   selector: isString, text: isPattern, fallbackSelector: isString, fallbackText: isPattern, openFallback: isString, closeFallback: isString,
@@ -65,6 +72,7 @@ const OPTIONS = {
   pointsBalance: shape(POINTS),
   snapshotSelector: isString,
   snapshotHeadings: list(shape(HEADING)),
+  snapshotReadyText: isBool,
   readOnly: isBool,
 };
 const REQUIRED = { open: ['selector', 'text'], pointsBalance: Object.keys(POINTS), snapshotHeadings: Object.keys(HEADING) };
@@ -95,5 +103,6 @@ export function readOptionsProblems(options) {
     });
   }
   if (options?.ready) Object.assign(problems, check(options.ready, READY, 'ready'));
+  if (options?.snapshotReadyText && !options.ready?.text) problems['ready.text'] = 'missing';
   return Object.entries(problems).map(([key, problem]) => `${key}: ${problem}`);
 }

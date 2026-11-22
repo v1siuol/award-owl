@@ -116,6 +116,20 @@ test('one-click notification title and the not-selected message', () => {
   assert.equal(syncDisabled(marriott).error, '请先选择同步 Marriott Bonvoy。');
 });
 
+test('the completed capture status hides disabled programs and their login actions', () => {
+  const results = [
+    { programId: 'chase', ok: false, skipped: true, result: 'login-needed', text: 'Chase 登录', action: { type: 'chase-login' } },
+    { programId: 'hyatt', ok: true, result: 'ok', text: 'Hyatt 本次无变化', changes: [] },
+  ];
+  const response = { results, ok: true };
+  const visible = oneClickStatus(response, { syncPrograms: ['hyatt'] });
+  assert.equal(visible.text, '本次无变化');
+  assert.deepEqual(visible.details, ['Hyatt 本次无变化']);
+  assert.deepEqual(visible.actions, []);
+  assert.equal(oneClickStatus(response, { syncPrograms: [] }), null);
+  assert.equal(oneClickStatus(response, { syncPrograms: ['chase', 'hyatt'] }).actions[0].type, 'chase-login');
+});
+
 test('declared balances are listed and diffed without knowing the program', () => {
   const bilt = { program: 'bilt', credits: { biltCash: { balance: usd(212.4), capturedAt: 't' } } };
   assert.deepEqual(extraBalances(bilt).map(({ label, balance }) => [label, balance.amount]), [['Bilt Cash', 212.4]]);

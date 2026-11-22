@@ -128,7 +128,7 @@ test('Wallet and TravelBank refresh independently and share display, export and 
   const wallet = applyCapture({}, [], parse(withWallet()).record);
   const bank = applyCapture(wallet.records, wallet.history, parseBank().record);
   assert.equal(bank.saved.after.points.balance, 42750);
-  const settings = normalizeSettings();
+  const settings = normalizeSettings({ syncPrograms: ['united'] });
   const today = '2026-11-20';
   assert.equal(buildDashboard(bank.records, settings, today).accounts[0].awards.length, 4);
   const changes = captureChanges(bank.saved, today);

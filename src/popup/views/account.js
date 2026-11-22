@@ -54,10 +54,10 @@ function expiryLines(p, program, tier) {
 }
 
 // The balance box: the number, and under it how long the points last.
-function balanceStat(acc, program) {
+function balanceStat(acc, program, label = program?.balanceLabel || '积分') {
   const p = acc.points || {};
   return h('div', null,
-    h('dt', null, program?.balanceLabel || '积分', staleMark(acc.pointsCapturedAt ?? acc.capturedAt)),
+    h('dt', null, label, staleMark(acc.pointsCapturedAt ?? acc.capturedAt)),
     h('dd', null, shownNumber(p.balance)),
     h('div', { class: 'expiry' }, expiryLines(p, program, acc.account?.tier)));
 }
@@ -96,26 +96,53 @@ function awardView(a) {
   );
 }
 
-export function accountView(acc, handle = null) {
-  const program = programById(acc.program);
-  const tracksAwards = program?.tracksAwards !== false;
+function accountActions(acc, label = acc.programName) {
   const remove = async () => {
     const who = acc.account?.memberLast4 ? ` ··${acc.account.memberLast4}` : '';
     if (!confirm(`删除 ${acc.programName}${who} 的本地数据？`)) return;
     await send({ type: 'deleteAccount', accountKey: acc.accountKey });
     await refresh();
   };
-  const premier = acc.premierProgress;
-  // Marriott's Awards panel keeps listing certificates after they expire; they can't be used, so hide them.
-  const current = acc.awards.filter((a) => a.daysLeft == null || a.daysLeft >= 0);
-  const expired = acc.awards.length - current.length;
   // Deleting is rare: it waits behind the card's "…" button.
   const menuOpen = ui.openMenu === acc.accountKey;
   const toggleMenu = () => {
     ui.openMenu = menuOpen ? null : acc.accountKey;
     render();
-    document.querySelector(`.account[data-key="${CSS.escape(acc.accountKey)}"] .more`)?.focus();
+    document.querySelector(`button[data-account-menu="${CSS.escape(acc.accountKey)}"]`)?.focus();
   };
+  return {
+    button: h('button', { type: 'button', class: 'ghost icon-button more', 'aria-label': `${label} 的更多操作`,
+      'aria-expanded': String(menuOpen), 'data-account-menu': acc.accountKey, onclick: toggleMenu }, icon('more')),
+    footer: menuOpen ? h('div', { class: 'acc-foot' }, h('button', { class: 'link destructive', onclick: remove }, '删除这条记录')) : null,
+  };
+}
+
+export function chaseGroupView(accounts, handle) {
+  const [first] = accounts;
+  const balance = accounts.reduce((sum, account) => sum + (account.points?.balance ?? 0), 0);
+  const capturedAt = accounts.map((account) => account.pointsCapturedAt ?? account.capturedAt).filter(Boolean).sort()[0];
+  return h('article', { class: 'card account', 'data-key': first.accountKey },
+    h('div', { class: 'acc-head' }, handle, brandIcon(first.program, 28), h('span', { class: 'acc-title' }, first.programName)),
+    statsGrid([balanceStat({ points: { balance }, capturedAt }, programById(first.program), '积分合计')]),
+    h('ul', { class: 'chase-cards', 'aria-label': 'Chase 卡片明细' }, accounts.map((account) => {
+      const suffix = `··${shownMember(account.account.memberLast4)}`;
+      const actions = accountActions(account, `Chase ${suffix}`);
+      return h('li', null,
+        h('div', { class: 'chase-card-line' }, h('span', { class: 'chase-card-number' }, suffix,
+          staleMark(account.pointsCapturedAt ?? account.capturedAt)),
+          h('span', { class: 'chase-card-points' }, shownNumber(account.points?.balance)), actions.button),
+        actions.footer);
+    })));
+}
+
+export function accountView(acc, handle = null) {
+  const program = programById(acc.program);
+  const tracksAwards = program?.tracksAwards !== false;
+  const actions = accountActions(acc);
+  const premier = acc.premierProgress;
+  // Marriott's Awards panel keeps listing certificates after they expire; they can't be used, so hide them.
+  const current = acc.awards.filter((a) => a.daysLeft == null || a.daysLeft >= 0);
+  const expired = acc.awards.length - current.length;
   return h('article', { class: 'card account', 'data-key': acc.accountKey },
     h('div', { class: 'acc-head' },
       handle,
@@ -124,8 +151,7 @@ export function accountView(acc, handle = null) {
         h('span', { class: 'acc-name' }, acc.programName),
         acc.account?.memberLast4 ? h('span', { class: 'acc-member' }, `··${shownMember(acc.account.memberLast4)}`) : null),
       acc.account?.tier ? h('span', { class: `chip${tierTone(acc.account.tier) ? ` tier-${tierTone(acc.account.tier)}` : ''}` }, acc.account.tier) : null,
-      h('button', { type: 'button', class: 'ghost icon-button more', 'aria-label': `${acc.programName} 的更多操作`,
-        'aria-expanded': String(menuOpen), onclick: toggleMenu }, icon('more')),
+      actions.button,
     ),
     // A record without points is one whose balance the user does not track (United's miles).
     statsGrid([acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
@@ -138,6 +164,6 @@ export function accountView(acc, handle = null) {
       ? h('ul', { class: 'awards' }, current.map(awardView))
       : tracksAwards ? h('p', { class: 'muted small' }, acc.awardsCapturedAt ? '账户里没有能用的券。' : '还没读到券的数据。') : null,
     expired ? h('p', { class: 'muted small' }, `另有 ${expired} 项已过期。`) : null,
-    menuOpen ? h('div', { class: 'acc-foot' }, h('button', { class: 'link destructive', onclick: remove }, '删除这条记录')) : null,
+    actions.footer,
   );
 }

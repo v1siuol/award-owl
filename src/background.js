@@ -10,9 +10,11 @@
 // Listeners are registered at the top level so Chrome can wake the worker for them.
 
 import { backgroundRefresh, onTabRemoved, onTabUpdated } from './background/auto.js';
+import { cancelChaseLogin, CHASE_LOGIN_ALARM, resumeChaseLogin, startChaseLogin } from './background/chase-login.js';
 import { onMessage } from './background/messages.js';
 import { openFromNotification, runChecks } from './background/notify.js';
 import { onPermissionsAdded } from './background/one-click.js';
+import { CHASE, isChaseAccountPage } from './lib/chase.js';
 
 const ALARM = 'perk-check';
 const STARTUP_ALARM = 'perk-startup';
@@ -35,13 +37,24 @@ chrome.runtime.onStartup.addListener(() => {
   chrome.alarms.create(STARTUP_ALARM, { delayInMinutes: 2 });
 });
 chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === CHASE_LOGIN_ALARM) return resumeChaseLogin().catch(() => {});
   if (alarm.name !== ALARM && alarm.name !== STARTUP_ALARM) return;
   await runChecks();
   await backgroundRefresh().catch(() => {});
 });
 
-chrome.tabs.onUpdated.addListener(onTabUpdated);
-chrome.tabs.onRemoved.addListener(onTabRemoved);
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  if ((info.status === 'complete' || info.url) && isChaseAccountPage(tab.url) && await resumeChaseLogin(tabId).catch(() => false)) return;
+  onTabUpdated(tabId, info, tab);
+});
+chrome.tabs.onRemoved.addListener((tabId) => {
+  onTabRemoved(tabId);
+  return cancelChaseLogin(tabId).catch(() => {});
+});
 chrome.permissions.onAdded.addListener((added) => { onPermissionsAdded(added).catch(() => {}); });
 chrome.runtime.onMessage.addListener(onMessage);
-chrome.notifications.onClicked.addListener(openFromNotification);
+chrome.notifications.onClicked.addListener((id) => {
+  if (id !== `relogin|${CHASE.id}`) return openFromNotification(id);
+  chrome.notifications.clear(id);
+  return startChaseLogin().catch(() => {});
+});

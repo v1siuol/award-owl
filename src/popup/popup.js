@@ -4,9 +4,10 @@
 // ui.js keeps the shared state, preferences and formatting; views call render() after a change.
 // actions.js sends requests to the background; dom.js builds elements; views/*.js one part each.
 
-import { oneClickStatus, progressStatus } from '../lib/one-click-status.js';
+import { CHASE_LOGIN_KEY } from '../lib/chase.js';
+import { progressStatus } from '../lib/one-click-status.js';
 import { h, hideTip, icon } from './dom.js';
-import { applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showError, ui } from './ui.js';
+import { applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showError, statusForDisplay, ui } from './ui.js';
 import { accountsView } from './views/accounts.js';
 import { expirySummaryView } from './views/expiry-summary.js';
 import { nextStepView } from './views/next-step.js';
@@ -48,10 +49,11 @@ function headerView() {
 
 setRenderer(() => {
   hideTip();
+  const status = statusForDisplay();
   // Settings report under the group that was used (ui.notice); the status box is the main page's.
   const page = ui.page === 'settings'
     ? [headerView(), settingsView()]
-    : [headerView(), nextStepView(), ui.status ? statusView() : null, expirySummaryView(), accountsView()];
+    : [headerView(), nextStepView(status), status ? statusView(status) : null, expirySummaryView(), accountsView()];
   app.replaceChildren(...page.filter(Boolean));
 });
 
@@ -59,26 +61,33 @@ setRenderer(() => {
 // opened while a run (from this popup, a closed one, or the schedule) is going.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'session') return;
+  const login = changes[CHASE_LOGIN_KEY];
+  if (login) ui.chaseLogin = login.newValue;
   const progress = changes.progress?.newValue;
+  const finished = changes.lastOneClick?.newValue;
   if (progress?.running) {
     ui.busy = true;
     ui.status = progressStatus(progress);
     render();
-  } else if (changes.lastOneClick?.newValue && ui.busy) {
-    ui.status = oneClickStatus(changes.lastOneClick.newValue);
-    ui.busy = false;
-    refresh();
+  } else if (finished && (ui.busy || finished.resumedLogin)) {
+    ui.status = { captureResult: finished };
+    if (!finished.resumedLogin) ui.busy = false;
+    refresh().catch((err) => { showError(err); render(); });
+  } else if (login) {
+    render();
   }
 });
 
 async function init() {
   // A run may be going, or may have finished while no popup was open.
-  const { progress, lastOneClick } = await chrome.storage.session.get(['progress', 'lastOneClick']).catch(() => ({}));
+  const { progress, lastOneClick, [CHASE_LOGIN_KEY]: chaseLogin } = await chrome.storage.session
+    .get(['progress', 'lastOneClick', CHASE_LOGIN_KEY]).catch(() => ({}));
+  ui.chaseLogin = chaseLogin;
   if (progress?.running) {
     ui.busy = true;
     ui.status = progressStatus(progress);
   } else if (lastOneClick && Date.now() - Date.parse(lastOneClick.finishedAt) < 10 * 60 * 1000) {
-    ui.status = oneClickStatus(lastOneClick);
+    ui.status = { captureResult: lastOneClick };
   }
   render();
   await refresh();

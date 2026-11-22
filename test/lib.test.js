@@ -15,7 +15,7 @@ import {
 import { htmlToLines } from '../src/lib/text.js';
 
 const TODAY = '2026-11-20';
-const SETTINGS = normalizeSettings();
+const SETTINGS = normalizeSettings({ syncPrograms: ['hyatt', 'alaska'] });
 
 function record(overrides = {}) {
   return {
@@ -239,6 +239,23 @@ test('dashboard sorts awards and counts the ones due within 30 days', () => {
   assert.equal(acc.stale, false);
 });
 
+test('disabled programs are excluded from the dashboard, badge and reminders while their records remain', () => {
+  const { records } = applyCapture({}, [], record({ awards: [award('soon', '2026-11-25')] }));
+  const paused = normalizeSettings();
+  const hidden = buildDashboard(records, paused, TODAY);
+  assert.equal(hidden.hasSavedAccounts, true);
+  assert.equal(hidden.expiringSoon, 0);
+  assert.deepEqual(hidden.accounts, []);
+  const reminders = dueReminders({ records, settings: paused, today: TODAY });
+  assert.deepEqual(reminders.notifications, []);
+  assert.deepEqual(reminders.notified, {});
+
+  const restored = buildDashboard(records, SETTINGS, TODAY);
+  assert.equal(restored.accounts[0].points.balance, 381);
+  assert.equal(restored.expiringSoon, 1);
+  assert.equal(dueReminders({ records, settings: SETTINGS, notified: reminders.notified, today: TODAY }).notifications.length, 1);
+});
+
 test('expiry highlights sort points, awards and tracked credits across accounts', () => {
   const hyatt = record({
     points: { balance: 381, expiresAt: TODAY, expiresInferred: true },
@@ -350,7 +367,7 @@ test('manifest points at files that exist and asks for narrow permissions', () =
   assert.ok(!manifest.permissions.includes('tabs'));
   assert.ok(!manifest.permissions.includes('activeTab'), 'every read goes through the opt-in site permission');
   assert.equal(manifest.host_permissions, undefined, 'no host access until the user opts in');
-  assert.deepEqual(manifest.optional_host_permissions, ['https://*.hyatt.com/*', 'https://*.marriott.com/*', 'https://*.hilton.com/*', 'https://*.ihg.com/*', 'https://www.united.com/*', 'https://www.delta.com/*', 'https://www.aa.com/*', 'https://www.alaskaair.com/*', 'https://www.bilt.com/*']);
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*.hyatt.com/*', 'https://*.marriott.com/*', 'https://*.hilton.com/*', 'https://*.ihg.com/*', 'https://www.united.com/*', 'https://www.delta.com/*', 'https://www.aa.com/*', 'https://www.alaskaair.com/*', 'https://www.bilt.com/*', 'https://ultimaterewardspoints.chase.com/*']);
   assert.equal(manifest.content_scripts, undefined);
 });
 

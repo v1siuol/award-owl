@@ -9,12 +9,14 @@ import { test } from 'node:test';
 import { ALASKA } from '../src/lib/alaska.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
+import { CHASE, CHASE_LOGIN_KEY } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
 import { PROGRAMS } from '../src/lib/programs.js';
+import { htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}.html`, import.meta.url), 'utf8');
@@ -37,9 +39,11 @@ const PAGES = {
   [ALASKA.walletUrl]: fixture('alaska-wallet'),
   [BILT.walletUrl]: fixture('bilt-wallet'),
   [BILT.activityUrl]: fixture('bilt-activity'),
+  [CHASE.selectorUrl]: fixture('chase-account-selector'),
+  [CHASE.overviewUrl]: fixture('chase-overview'),
 };
-// Pages a site sends elsewhere (none for these fixtures; offPageStep is tested in capture-policy).
-const REDIRECTS = {};
+// Chase can land on the active card's home page when a card has already been selected.
+const REDIRECTS = { [CHASE.selectorUrl]: CHASE.overviewUrl };
 
 const event = () => {
   const listeners = [];
@@ -66,10 +70,13 @@ const tabs = new Map([[USER_TAB.id, { ...USER_TAB }]]);
 let nextTab = 2;
 const activate = (id) => { for (const tab of tabs.values()) tab.active = tab.id === id; };
 const blockedOn = new Map(); // url -> fields readPage reports as covered by a site dialog
+const panelsOn = new Map(); // url -> the text of the account selector's individual card labels
 const notifications = [];
 const local = area();
 const session = area();
 const onMessage = event();
+const alarmSettings = new Map();
+const injections = [];
 
 globalThis.chrome = {
   runtime: {
@@ -109,15 +116,30 @@ globalThis.chrome = {
     executeScript: async ({ target, func, args }) => {
       const { url } = tabs.get(target.tabId);
       if (func.name !== 'readPage') return [{ result: true }];
+      injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage });
       const blocked = blockedOn.get(url);
-      return [{ result: { html: PAGES[url] || '', url, title: 'Account', ready: !blocked, opened: [], expandClicks: 0,
+      const html = PAGES[url] || '';
+      const snapshot = args[0].snapshotReadyText
+        ? { textMatches: htmlToLines(html).join('\n').match(new RegExp(args[0].ready.text, 'gi')) || [] }
+        : { html };
+      const panel = args[0].open?.find(({ snapshot }) => snapshot)?.snapshot;
+      const entries = panelsOn.get(url);
+      if (panel && entries) snapshot.sectionMatches = {
+        [panel.id]: entries.flatMap((line) => line.match(new RegExp(panel.text, 'gi')) || []),
+      };
+      return [{ result: { ...snapshot, url, title: 'Account', ready: !blocked, opened: [], expandClicks: 0,
         lazyLoaded: false, waitedMs: 1, ...(blocked && { blocked }), ...(args[0].pointsBalance && { pointsBalance: null }) } }];
     },
   },
   permissions: { contains: async () => true, onAdded: event() },
   notifications: { create: (id, options) => notifications.push({ id, ...options }), clear: () => {}, onClicked: event() },
   action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {} },
-  alarms: { get: async () => null, create: async () => {}, onAlarm: event() },
+  alarms: {
+    get: async (name) => alarmSettings.get(name),
+    create: async (name, settings) => alarmSettings.set(name, settings),
+    clear: async (name) => alarmSettings.delete(name),
+    onAlarm: event(),
+  },
   downloads: { download: async () => {} },
 };
 
@@ -147,6 +169,152 @@ test('one click reads every selected program and saves one account each', async 
   }
   const bilt = res.dashboard.accounts.find((acc) => acc.program === 'bilt');
   assert.ok(bilt.credits.biltCash.balance.amount > 0);
+  const chase = res.dashboard.accounts.find((acc) => acc.program === 'chase');
+  assert.equal(chase.accountKey, 'chase:2468');
+  assert.equal(chase.points.balance, 36_842);
+  assert.equal(chase.points.expiresAt, null);
+});
+
+test('a disabled program disappears from the popup and returns with its saved data when enabled', async () => {
+  const before = local.dump();
+  const hidden = await send({ type: 'setSyncProgram', programId: 'chase', enabled: false });
+  assert.equal(hidden.ok, true);
+  assert.equal(hidden.dashboard.accounts.some((account) => account.program === 'chase'), false);
+  assert.deepEqual(local.dump().records, before.records);
+  assert.deepEqual(local.dump().history, before.history);
+
+  const restored = await send({ type: 'setSyncProgram', programId: 'chase', enabled: true });
+  assert.equal(restored.dashboard.accounts.find((account) => account.program === 'chase').points.balance, 36_842);
+  assert.deepEqual(local.dump().records, before.records);
+});
+
+test('Chase reuses an open rewards tab and keeps each selected card separate', async () => {
+  const url = `${CHASE.overviewUrl}?card=second`;
+  const tab = { id: nextTab++, url, status: 'complete', active: false };
+  tabs.set(tab.id, tab);
+  PAGES[url] = fixture('chase-overview').replaceAll('2468', '0075').replaceAll('36,842', '0');
+  panelsOn.set(url, ['Freedom Flex (...0075), 0 pts', 'Freedom Unlimited (...6004), 1,234 pts']);
+  REDIRECTS[CHASE.selectorUrl] = 'https://secure01ea.chase.com/web/auth/';
+  try {
+    const res = await send({ type: 'oneClick' });
+    assert.equal(res.results.find((r) => r.programId === 'chase').result, 'ok');
+    const { records } = local.dump();
+    assert.equal(records['chase:2468'].points.balance, 36_842);
+    assert.equal(records['chase:0075'].points.balance, 0);
+    assert.equal(records['chase:6004'].points.balance, 1_234, 'one-click reads the chooser on an already open home tab');
+    assert.deepEqual(tabs.get(tab.id), tab);
+  } finally {
+    tabs.delete(tab.id);
+    delete PAGES[url];
+    panelsOn.delete(url);
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
+    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+  }
+});
+
+test('Chase resumes on the account selector and saves every card with visit refresh off', async () => {
+  const loginUrl = 'https://secure01ea.chase.com/web/auth/';
+  const rewardsUrl = `${CHASE.selectorUrl}?from=login`;
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onAlarm = chrome.alarms.onAlarm.listeners[0];
+  REDIRECTS[CHASE.selectorUrl] = loginUrl;
+  const initial = await send({ type: 'oneClick' });
+  const chase = initial.results.find((r) => r.programId === CHASE.id);
+  assert.equal(chase.result, 'login-needed');
+  assert.equal(chase.action.type, 'chase-login');
+  assert.match(chase.action.detail, /ultimaterewardspoints\.chase\.com/);
+  assert.equal(initial.dashboard.settings.autoCapture, false);
+
+  const beforeReads = injections.length;
+  assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+  await new Promise(setImmediate);
+  const { tabId } = session.dump()[CHASE_LOGIN_KEY];
+  assert.equal(tabs.get(tabId).active, true);
+  assert.equal(tabs.get(tabId).url, loginUrl);
+  assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+  assert.equal(session.dump()[CHASE_LOGIN_KEY].tabId, tabId, 'reopening uses the same tab');
+  await new Promise(setImmediate);
+  const other = await chrome.tabs.create({ url: rewardsUrl });
+  try {
+    assert.equal(injections.length, beforeReads, 'the login page was not read');
+    PAGES[rewardsUrl] = fixture('chase-account-selector');
+    await onUpdated(other.id, { status: 'complete' }, other);
+    assert.equal(injections.length, beforeReads, 'a different tab does not consume the continuation');
+
+    PAGES[rewardsUrl] = '<main><h1>Choose a card</h1></main>';
+    const updated = await chrome.tabs.update(tabId, { url: rewardsUrl });
+    await onUpdated(tabId, { status: 'complete' }, updated);
+    assert.equal(session.dump()[CHASE_LOGIN_KEY].status, 'waiting');
+    assert.equal(local.dump().records['chase:0075'], undefined);
+
+    // The card list loads in the same document. No card is selected or confirmed.
+    PAGES[rewardsUrl] = fixture('chase-account-selector');
+    await onAlarm({ name: 'chase-login' });
+    assert.equal(local.dump().records['chase:2468'].captureSource, 'login-resume');
+    assert.equal(local.dump().records['chase:0075'].points.balance, 1_250);
+    assert.equal(local.dump().records['chase:6004'].points.balance, 0);
+    assert.deepEqual(injections.slice(beforeReads).map(({ id, expectedPage }) => [id, expectedPage]), [[tabId, CHASE.selectorUrl], [tabId, CHASE.selectorUrl]]);
+    assert.equal(local.dump().autoRefresh.chase.lastResult, 'ok');
+    assert.equal(session.dump()[CHASE_LOGIN_KEY], null);
+    assert.equal(alarmSettings.has('chase-login'), false);
+    assert.equal(tabs.get(tabId).active, true);
+    const resumed = session.dump().lastOneClick.results.find((r) => r.programId === 'chase');
+    assert.equal(resumed.ok, true);
+    assert.deepEqual(resumed.changes, ['··0075 读到积分余额 1,250', '··6004 读到积分余额 0']);
+    assert.equal(session.dump().lastOneClick.results.length, PROGRAMS.length);
+    assert.ok(notifications.some((item) => item.id === 'chase-captured'));
+  } finally {
+    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
+    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+    tabs.delete(other.id);
+    tabs.delete(tabId);
+    activate(USER_TAB.id);
+    delete PAGES[rewardsUrl];
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+  }
+});
+
+test('Chase reads a card that is already showing without opening another tab', async () => {
+  const tab = await chrome.tabs.create({ url: CHASE.overviewUrl, active: true });
+  try {
+    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+    await new Promise(setImmediate);
+    assert.equal(local.dump().records['chase:2468'].captureSource, 'login-resume');
+    assert.equal(session.dump()[CHASE_LOGIN_KEY], null);
+    assert.deepEqual([...tabs.keys()], [USER_TAB.id, tab.id]);
+  } finally {
+    tabs.delete(tab.id);
+    activate(USER_TAB.id);
+  }
+});
+
+test('Chase one-click reads the account selector without choosing a card', async () => {
+  delete REDIRECTS[CHASE.selectorUrl];
+  try {
+    const res = await send({ type: 'oneClick' });
+    assert.deepEqual(res.dashboard.accounts.filter((r) => r.program === CHASE.id).map((r) => r.points.balance), [1_250, 36_842, 0]);
+    assert.deepEqual([...tabs.values()], [USER_TAB]);
+  } finally {
+    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
+    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+  }
+});
+
+test('Chase rejects an unrelated tab and stops the pending read when its tab closes', async () => {
+  assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, false);
+  REDIRECTS[CHASE.selectorUrl] = 'https://secure01ea.chase.com/web/auth/';
+  assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+  await new Promise(setImmediate);
+  const { tabId } = session.dump()[CHASE_LOGIN_KEY];
+  tabs.delete(tabId);
+  await chrome.tabs.onRemoved.listeners[0](tabId);
+  assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined);
+  assert.equal(alarmSettings.has('chase-login'), false);
+  activate(USER_TAB.id);
+  REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
 });
 
 test('a site dialog over the award list keeps the stored awards and reports the page', async () => {

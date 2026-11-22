@@ -11,12 +11,14 @@
 //      (Marriott's "Awards" panel) and waits for what they reveal;
 //   3. clicks "Show more / View all / Load more" style controls inside <main> until nothing new appears;
 //   4. scrolls to the bottom once to trigger lazy-loaded lists, then restores the scroll position;
-//   5. returns the page HTML, then closes the panels opened for this read.
+//   5. returns the page snapshot, then closes the panels opened for this read.
 // It never follows real links (anchors with an href) and never clicks submit buttons.
 // While it runs it keeps its current stage in globalThis.__awardOwlRead (the extension's
 // isolated world), so a worker whose time ran out can ask readProgress() where it stopped.
 
 export async function readPage(options = {}) {
+  const onExpectedPage = () => !options.expectedPage || location.origin + location.pathname === options.expectedPage;
+  if (!onExpectedPage()) return null;
   const readyMs = options.readyMs ?? 3000;
   const expand = options.expand ?? true;
   const maxClicks = options.maxClicks ?? 8;
@@ -60,9 +62,10 @@ export async function readPage(options = {}) {
     }).then(checkDeadline);
 
   const bodyText = () => (document.body ? document.body.innerText : '');
+  const searchRoot = (host) => host ? document.querySelector(host)?.shadowRoot : document;
   // Ready when the selector (with its text) or the page text shows up; with `ready.all`, both.
   const hasAccountData = () => {
-    const element = document.querySelector(readySelector);
+    const element = searchRoot(options.ready?.shadowHost)?.querySelector(readySelector);
     const elementReady = Boolean(element && (!readyValue || readyValue.test(element.textContent.trim())));
     const textReady = Boolean(readyText?.test(bodyText()));
     return options.ready?.all ? elementReady && textReady : elementReady || textReady;
@@ -177,28 +180,39 @@ export async function readPage(options = {}) {
       }
     }
 
+    const matchingText = () => bodyText().match(new RegExp(readyText, 'gi')) || [];
+    const beforePanels = options.snapshotReadyText && options.open?.length ? matchingText() : null;
+    const sectionMatches = {};
     let opened = 0;
     if (options.open?.length) stage('open');
     for (const spec of options.open || []) {
       const pattern = new RegExp(spec.text || '.', 'i');
       const panelTitle = spec.panelTitle && new RegExp(spec.panelTitle, 'i');
       const contentText = spec.content?.text && new RegExp(spec.content.text, 'i');
-      const hasTitle = (el) => !panelTitle || (el && panelTitle.test(textOf(el.querySelector(spec.titleSelector) || el)));
+      const hasTitle = (el) => !panelTitle || (el && panelTitle.test(textOf(
+        el.querySelector(spec.titleSelector) || el.shadowRoot?.querySelector(spec.titleSelector) || el)));
       const panel = () => [...document.querySelectorAll(spec.waitFor)].find((el) => hasTitle(el) && (!spec.requireVisible || visible(el)));
+      const snapshot = spec.snapshot;
+      const snapshotPattern = snapshot && new RegExp(snapshot.text, 'gi');
+      const matches = (el) => [...(el?.querySelectorAll(snapshot.host) || [])].flatMap((host) =>
+        [...(host.shadowRoot || host).querySelectorAll(snapshot.row)].flatMap((row) => row.textContent.match(snapshotPattern) || []));
       const loaded = () => {
         if (!spec.waitFor) return true;
         const el = panel();
-        return el && (!spec.content || (spec.content.selector && el.querySelector(spec.content.selector)) || contentText?.test(textOf(el)));
+        return el && (!snapshot || matches(el).length > 0) &&
+          (!spec.content || (spec.content.selector && el.querySelector(spec.content.selector)) || contentText?.test(textOf(el)));
       };
       const existing = spec.close && panel();
       if (!existing) {
-        const button = [...document.querySelectorAll(spec.selector)].find((el) =>
+        const button = [...(searchRoot(spec.shadowHost)?.querySelectorAll(spec.selector) || [])].find((el) =>
           (pattern.test(textOf(el)) || pattern.test(el.getAttribute('aria-label') || '')) &&
           (!spec.scope || hasTitle(el.closest(spec.scope))) && clickable(el));
         if (!button) {
           if (!spec.optional) ready = false;
           continue;
         }
+        if (snapshot) sectionMatches[snapshot.id] = [];
+        if (!onExpectedPage()) return null;
         checkDeadline();
         if (blockedByDialog(button)) {
           if (spec.field) blocked.add(spec.field);
@@ -213,6 +227,7 @@ export async function readPage(options = {}) {
       if (!loaded()) ready = false;
       else if (!existing) opened += 1;
       await settle(500, 3000);
+      if (snapshot) sectionMatches[snapshot.id] = matches(panel());
     }
 
     const startUrl = location.href;
@@ -255,6 +270,7 @@ export async function readPage(options = {}) {
 
     checkDeadline();
     stage('html');
+    if (!onExpectedPage()) return null;
     const balance = points ? walletBalance() : null;
     const snapshots = options.snapshotSelector
       ? [...document.querySelectorAll(options.snapshotSelector)].filter((node) => !node.parentElement?.closest(options.snapshotSelector))
@@ -280,8 +296,11 @@ export async function readPage(options = {}) {
     const result = {
       url: location.href,
       title: document.title,
-      html: snapshots.length ? snapshots.map((node) => node.outerHTML).join('\n') : document.body?.outerHTML || '',
+      ...(options.snapshotReadyText
+        ? { textMatches: beforePanels?.length ? beforePanels : matchingText() }
+        : { html: snapshots.length ? snapshots.map((node) => node.outerHTML).join('\n') : document.body?.outerHTML || '' }),
       ...(options.snapshotHeadings?.length && { sections }),
+      ...(Object.keys(sectionMatches).length && { sectionMatches }),
       ...(points && { pointsBalance: balance > 0 ? balance : confirmedBalance }),
       ready,
       ...(blocked.size && { blocked: [...blocked] }),
@@ -297,7 +316,8 @@ export async function readPage(options = {}) {
   } finally {
     for (const { panel, spec } of openedPanels) {
       const label = new RegExp(spec.closeText || '.', 'i');
-      const button = [...(panel()?.querySelectorAll(spec.close) || [])].find((el) =>
+      const activePanel = panel();
+      const button = [...(activePanel?.querySelectorAll(spec.close) || []), ...(activePanel?.shadowRoot?.querySelectorAll(spec.close) || [])].find((el) =>
         (label.test(el.getAttribute('aria-label') || '') || label.test(textOf(el))) && clickable(el));
       button?.click();
     }

@@ -4,12 +4,14 @@
 import { creditAmount } from '../lib/awards.js';
 import { spanText } from '../lib/dates.js';
 import { maskMoney, maskText } from '../lib/mask.js';
+import { oneClickStatus } from '../lib/one-click-status.js';
 
 export const ui = {
   dashboard: null,
-  status: null, // { kind: 'ok' | 'warn' | 'error', text, details?, actions?, progress? }
+  status: null, // A display status or { captureResult } for a completed run.
   page: 'main', // 'main' or 'settings'
   busy: false,
+  chaseLogin: null,
   savingPrograms: false,
   masked: false,
   debugLog: null, // the debug log text while it is shown in settings
@@ -20,6 +22,11 @@ export const ui = {
 let renderer = () => {};
 export const setRenderer = (fn) => { renderer = fn; };
 export const render = () => renderer();
+
+export function statusForDisplay() {
+  if (!ui.status?.captureResult) return ui.status;
+  return ui.dashboard ? oneClickStatus(ui.status.captureResult, ui.dashboard.settings) : null;
+}
 
 export const send = (msg) => chrome.runtime.sendMessage(msg);
 

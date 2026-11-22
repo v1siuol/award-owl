@@ -2,7 +2,7 @@
   "name": "award-owl",
   "version": "0.1.0",
   "private": true,
-  "description": "Local Chrome extension for Hyatt, Marriott, Hilton, IHG, United, Delta, American, Alaska and Bilt rewards.",
+  "description": "Local Chrome extension for Hyatt, Marriott, Hilton, IHG, United, Delta, American, Alaska, Bilt and Chase rewards.",
   "type": "module",
   "scripts": {
     "test": "node --test",

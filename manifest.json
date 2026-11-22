@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AwardOwl",
   "version": "0.2.0",
-  "description": "Track Hyatt, Marriott, Hilton, IHG, United, Delta, American, Alaska and Bilt rewards. Data stays in this browser.",
+  "description": "Track Hyatt, Marriott, Hilton, IHG, United, Delta, American, Alaska, Bilt and Chase rewards. Data stays in this browser.",
   "minimum_chrome_version": "123",
   "permissions": [
     "scripting",
@@ -21,7 +21,8 @@
     "https://www.delta.com/*",
     "https://www.aa.com/*",
     "https://www.alaskaair.com/*",
-    "https://www.bilt.com/*"
+    "https://www.bilt.com/*",
+    "https://ultimaterewardspoints.chase.com/*"
   ],
   "background": {
     "service_worker": "src/background.js",

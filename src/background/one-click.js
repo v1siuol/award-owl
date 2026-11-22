@@ -3,7 +3,7 @@
 // popup, so the popup "arms" the run before asking, and granting the permission starts it here.
 
 import { oneClickTitle, programSummary } from '../lib/capture-policy.js';
-import { selectedPrograms, syncablePrograms } from '../lib/programs.js';
+import { canSyncProgram, selectedPrograms, syncablePrograms } from '../lib/programs.js';
 import { readAccountPages } from './capture.js';
 import { logEvent } from './debug.js';
 import { notifyOneClick } from './notify.js';
@@ -99,8 +99,12 @@ async function runOneClick() {
   const finished = { ok: results.some((r) => r.ok), results, message, finishedAt: new Date().toISOString() };
   // Kept for a popup opened after the run (e.g. the permission prompt closed the one that started it).
   await chrome.storage.session.set({ lastOneClick: finished }).catch(() => {});
-  if (!(await popupIsOpen())) notifyOneClick(oneClickTitle(results), message);
-  return { ...finished, dashboard: await dashboardData() };
+  const dashboard = await dashboardData();
+  if (!(await popupIsOpen())) {
+    const visible = results.filter((item) => canSyncProgram(dashboard.settings, item.programId));
+    if (visible.length) notifyOneClick(oneClickTitle(visible), visible.map((item) => item.text).join('\n'));
+  }
+  return { ...finished, dashboard };
 }
 
 export async function onPermissionsAdded(added) {

@@ -2,9 +2,10 @@
 // Like the theme the order only concerns this popup, so it lives in the popup's localStorage.
 
 import { applyOrder, moveKey, stepKey } from '../../lib/order.js';
+import { accountGroupsForDisplay } from '../../lib/store.js';
 import { h, hideTip } from '../dom.js';
 import { render, ui, writePref } from '../ui.js';
-import { accountView } from './account.js';
+import { accountView, chaseGroupView } from './account.js';
 
 function savedOrder() {
   try {
@@ -14,9 +15,11 @@ function savedOrder() {
     return [];
   }
 }
-const shownKeys = () => applyOrder(ui.dashboard?.accounts || [], savedOrder()).map((acc) => acc.accountKey);
+const shownGroups = () => accountGroupsForDisplay(applyOrder(ui.dashboard?.accounts || [], savedOrder()));
+const shownKeys = () => shownGroups().map(([first]) => first.accountKey);
 function reorder(order, focusKey) {
-  writePref('accountOrder', JSON.stringify(order));
+  const groups = new Map(shownGroups().map((group) => [group[0].accountKey, group]));
+  writePref('accountOrder', JSON.stringify(order.flatMap((key) => groups.get(key).map((acc) => acc.accountKey))));
   render();
   if (focusKey) document.querySelector(`.account[data-key="${CSS.escape(focusKey)}"] .drag-handle`)?.focus();
 }
@@ -90,9 +93,15 @@ function draggable(card, key) {
 }
 
 export function accountsView() {
-  const accounts = applyOrder(ui.dashboard?.accounts || [], savedOrder());
+  const groups = shownGroups();
   // Before the first capture the start card says what to do.
-  if (!accounts.length) return null;
-  return h('section', { class: 'accounts' },
-    accounts.map((acc) => (accounts.length > 1 ? draggable(accountView(acc, dragHandle(acc.accountKey)), acc.accountKey) : accountView(acc))));
+  if (!groups.length) return null;
+  const movable = groups.length > 1;
+  return h('section', { class: 'accounts' }, groups.map((group) => {
+    const [first] = group;
+    const key = first.accountKey;
+    const handle = movable ? dragHandle(key) : null;
+    const card = group.length > 1 ? chaseGroupView(group, handle) : accountView(first, handle);
+    return movable ? draggable(card, key) : card;
+  }));
 }

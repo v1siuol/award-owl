@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { CHASE, chaseReadOptions, isChaseAccountPage, parseChasePage } from '../src/lib/chase.js';
+import { readOptionsProblems } from '../src/lib/read-options.js';
+import { accountGroupsForDisplay, applyCapture } from '../src/lib/store.js';
+import { htmlToLines } from '../src/lib/text.js';
+import { readPage } from '../src/page/read-page.js';
+
+const html = readFileSync(new URL('./fixtures/chase-overview.html', import.meta.url), 'utf8');
+
+test('Chase reads only the visible card suffix and available balance', async (t) => {
+  const document = {
+    body: { innerText: htmlToLines(html).join('\n'), outerHTML: html },
+    title: 'Ultimate Rewards',
+    querySelector: () => null,
+  };
+  const previous = { document: globalThis.document, location: globalThis.location };
+  Object.assign(globalThis, { document, location: new URL(CHASE.overviewUrl) });
+  t.after(() => Object.assign(globalThis, previous));
+
+  const options = { ...chaseReadOptions(CHASE.overviewUrl), readOnly: true, open: [] };
+  assert.equal(await readPage({ ...options, expectedPage: 'https://secure.chase.com/web/auth/' }), null);
+  const read = await readPage({ ...options, expectedPage: CHASE.overviewUrl });
+  assert.equal(read.ready, true);
+  assert.deepEqual(read.textMatches, ['...2468)\n36,842 Available points']);
+  assert.equal(read.html, undefined);
+  const { records: [record] } = parseChasePage(read);
+  assert.equal(record.accountKey, 'chase:2468');
+  assert.equal(record.points.balance, 36_842);
+  assert.equal(record.points.expiresAt, null);
+});
+
+test('Chase keeps zero and negative balances and rejects unconfirmed values', () => {
+  const parse = (...textMatches) => parseChasePage({ url: CHASE.overviewUrl, textMatches });
+  assert.equal(parse('••0075 Available points: 0').records[0].points.balance, 0);
+  assert.equal(parse('ending in 0075\n−1,200 Available points').records[0].points.balance, -1_200);
+  assert.equal(parse('...0075) 12 available points', '...0075) 12 available points').ok, true);
+  assert.equal(parse().ok, false);
+  assert.equal(parse('...0075) Available points\n415 Pending points').ok, false);
+  assert.equal(parse('...0075) 42.50 Available points').ok, false);
+  assert.equal(parse('...0075) 12 Available points', '...1212) 42 Available points').ok, false);
+  assert.equal(parseChasePage({ url: 'https://secure.chase.com/web/auth/', textMatches: ['...0075) 42 Available points'] }).ok, false);
+});
+
+test('Chase reads all visible card balances from the selector without a selection', () => {
+  const url = `${CHASE.selectorUrl}?source=login`;
+  assert.equal(isChaseAccountPage(url), true);
+  assert.equal(isChaseAccountPage('https://ultimaterewardspoints.chase.com.example.com/account-selector'), false);
+  const html = readFileSync(new URL('./fixtures/chase-account-selector.html', import.meta.url), 'utf8');
+  const options = chaseReadOptions(url);
+  const textMatches = htmlToLines(html).join('\n').match(new RegExp(options.ready.text, 'gi'));
+  assert.equal(options.expand, false);
+  assert.equal(options.open, undefined);
+  const { records } = parseChasePage({ url, textMatches });
+  assert.deepEqual(records.map((r) => [r.accountKey, r.points.balance]), [
+    ['chase:2468', 36_842], ['chase:0075', 1_250], ['chase:6004', 0],
+  ]);
+  assert.deepEqual(parseChasePage({ url, textMatches: [...textMatches, '...2468) 22 pts'] }).records.map((r) => r.accountKey),
+    ['chase:0075', 'chase:6004'], 'a suffix with conflicting values may not overwrite an existing balance');
+});
+
+test('Chase combines the home balance and chooser balances without picking a card', () => {
+  const url = CHASE.overviewUrl;
+  const options = chaseReadOptions(url);
+  assert.deepEqual(readOptionsProblems(options), []);
+  assert.equal(options.open[0].shadowHost, 'ur-nav-header nav-header');
+  const { id } = options.open[0].snapshot;
+  const textMatches = ['...2468) 36,842 Available points'];
+  const list = ['...2468), 36,800 pts', '...0075), 1,250 pts', '...6004), 0 pts'];
+  const { records } = parseChasePage({ url, textMatches, sectionMatches: { [id]: list } });
+  assert.deepEqual(records.map((r) => [r.accountKey, r.points.balance]), [
+    ['chase:2468', 36_842], ['chase:0075', 1_250], ['chase:6004', 0],
+  ]);
+  assert.equal(parseChasePage({ url, sectionMatches: { [id]: list } }).records.length, 3, 'the chooser also works when it hides the home content');
+  const partial = parseChasePage({ url, textMatches, sectionMatches: { [id]: [] } });
+  assert.equal(partial.records.length, 1);
+  assert.match(partial.records[0].warnings[0], /账户列表未显示积分/);
+});
+
+test('Chase totals use cards from the same list and survive a single-card refresh', () => {
+  const firstRead = '2026-11-21T12:00:00.000Z';
+  const secondRead = '2026-11-21T13:00:00.000Z';
+  const legacyCards = parseChasePage({ url: CHASE.selectorUrl, capturedAt: firstRead,
+    textMatches: ['...2468) 10,000 pts', '...0075) 250 pts', '...6004) 0 pts'] }).records;
+  assert.ok(legacyCards.every((record) => record.chaseGroupAt === firstRead));
+  for (const record of legacyCards) delete record.chaseGroupAt;
+  const otherLogin = parseChasePage({ url: CHASE.selectorUrl, capturedAt: secondRead,
+    textMatches: ['...0987) 32,000 pts', '...5555) 200 pts'] }).records;
+  let records = Object.fromEntries([...legacyCards, ...otherLogin].map((record) => [record.accountKey, record]));
+  const [partial] = parseChasePage({ url: CHASE.overviewUrl, capturedAt: secondRead,
+    textMatches: ['...2468) 11,000 Available points'] }).records;
+  ({ records } = applyCapture(records, [], partial));
+  const groups = accountGroupsForDisplay(Object.values(records));
+  assert.deepEqual(groups.map((group) => group.map(({ accountKey }) => accountKey)), [
+    ['chase:2468', 'chase:0075', 'chase:6004'], ['chase:0987', 'chase:5555'],
+  ]);
+  assert.deepEqual(groups.map((group) => group.reduce((sum, card) => sum + card.points.balance, 0)), [11_250, 32_200]);
+});

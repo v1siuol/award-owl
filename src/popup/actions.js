@@ -2,7 +2,6 @@
 // Each one updates `ui` and re-renders. Feedback goes through report (ui.js): under the settings
 // group when a scope is given, else in the main page's status box.
 
-import { oneClickStatus } from '../lib/one-click-status.js';
 import { syncablePrograms } from '../lib/programs.js';
 import { autoEnabled, programsWithoutPermission, requestHostPermission, siteNames } from './permissions.js';
 import { refresh, render, report, send, showError, ui } from './ui.js';
@@ -27,11 +26,21 @@ export async function oneClick() {
     render();
     const res = await send({ type: 'oneClick' });
     if (res?.dashboard) ui.dashboard = res.dashboard;
-    ui.status = oneClickStatus(res);
+    ui.status = { captureResult: res || {} };
   } catch (err) {
     showError(err);
   } finally {
     ui.busy = false;
+    render();
+  }
+}
+
+export async function startChaseLogin(currentPage = false) {
+  try {
+    const res = await send({ type: 'startChaseLogin', currentPage });
+    if (!res?.ok) throw new Error(res?.error || '无法继续 Chase 抓取。');
+  } catch (err) {
+    showError(err);
     render();
   }
 }

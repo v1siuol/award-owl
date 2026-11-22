@@ -1,5 +1,6 @@
 // What the top of the popup leads with: one state, and at most one action, picked by priority.
 //   onboarding    no account captured yet: the three-step start
+//   no-programs   saved accounts exist, but all sites are disabled
 //   attention     a site needs signing in again, a dialog blocked it, or its last run timed out
 //   permission    automatic refresh is on but a site's permission is missing
 //   new-program   a site is switched on but was never captured
@@ -9,6 +10,7 @@
 // While a run is going the result box shows its progress, so there is no state (null).
 // Pure: no chrome.* here.
 
+import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
 import { programById, selectedPrograms, syncablePrograms } from './programs.js';
 
 export const AUTO_PROMPT_DAYS = 7;
@@ -29,7 +31,7 @@ export function agoText(iso, now) {
 
 // Problems a site's last run left, worst first.
 const ATTENTION = [
-  ['login-needed', (p) => `${p.name} 需要重新登录`, (p) => ({ type: 'open', label: '去登录', url: p.openUrl })],
+  ['login-needed', (p) => `${p.name} 需要重新登录`, (p) => p.id === CHASE.id ? CHASE_LOGIN_ACTION : { type: 'open', label: '去登录', url: p.openUrl }],
   ['blocked-by-dialog', (p) => `${p.name} 有网页弹窗挡住了`, (p, a) => ({
     type: 'open', label: '打开账户页', url: p.pages.find(({ page }) => page === a.lastBlockedPage)?.url || p.openUrl,
   })],
@@ -42,8 +44,9 @@ const named = (programs, verb) => (programs.length === 1 ? `${programs[0].name} 
 export function nextStep({ dashboard, busy = false, autoPromptDone = false, now = Date.now() }) {
   if (busy || !dashboard) return null;
   const { accounts = [], settings, auto = {}, grantedPrograms = [] } = dashboard;
-  if (!accounts.length) return { kind: 'onboarding' };
+  if (!accounts.length && !dashboard.hasSavedAccounts) return { kind: 'onboarding' };
   const selected = selectedPrograms(settings);
+  if (!selected.length) return { kind: 'no-programs', text: '没有已开启的项目', detail: '在「设置 › 网站」开启项目，已保存的记录会重新显示。' };
 
   for (const [result, text, action] of ATTENTION) {
     const hit = selected.filter((p) => auto[p.id]?.lastResult === result);

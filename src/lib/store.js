@@ -1,8 +1,9 @@
 // Pure functions for merging captures and building the popup view. No chrome.* here.
 
 import { rewardEntries } from './awards.js';
+import { chaseAccountGroup } from './chase.js';
 import { daysBetween, localDateOf } from './dates.js';
-import { lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
+import { canSyncProgram, lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, syncPrograms: [],
@@ -79,6 +80,7 @@ export function mergeRecord(prev, next) {
   const accountExpiryExempt = !hasShownExpiry && (nextPoints.expiryExempt ?? prevPoints.expiryExempt) === true;
   const expiryExempt = pointsExpiryExempt(programById(next.program), tier, { expiryExempt: accountExpiryExempt });
   const credits = { ...prev.credits };
+  const previousChaseGroup = chaseAccountGroup(prev);
   for (const [kind, snapshot] of Object.entries(next.credits || {})) {
     credits[kind] = { ...credits[kind], ...snapshot };
   }
@@ -86,6 +88,8 @@ export function mergeRecord(prev, next) {
     ...prev,
     ...next,
     ...stamped(next, prev),
+    // A partial Chase refresh updates the balance while keeping the last known card group.
+    ...(previousChaseGroup && { chaseGroupAt: next.chaseGroupAt ?? previousChaseGroup }),
     account: {
       memberLast4: next.account?.memberLast4 ?? prev.account?.memberLast4 ?? null,
       tier,
@@ -205,8 +209,21 @@ export const nextExpirationFor = (accounts) =>
 // miss what expires there, so it says so instead of reassuring.
 export const staleAccountsFor = (accounts) => accounts.filter((acc) => acc.stale);
 
+export function accountGroupsForDisplay(accounts) {
+  const groups = new Map();
+  for (const account of accounts) {
+    const chaseGroup = chaseAccountGroup(account);
+    const key = chaseGroup ? `chase@${chaseGroup}` : account.accountKey;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(account);
+  }
+  return [...groups.values()];
+}
+
 export function buildDashboard(records, settings, today) {
-  const accounts = Object.values(records || {})
+  const saved = Object.values(records || {});
+  const accounts = saved
+    .filter((record) => canSyncProgram(settings, record.program))
     .map((r) => {
       const awards = rewardEntries(r)
         .map((a) => {
@@ -227,5 +244,5 @@ export function buildDashboard(records, settings, today) {
     .sort((a, b) => a.accountKey.localeCompare(b.accountKey));
   // The toolbar count: the same items as the summary, points included.
   const expiringSoon = upcomingCount(upcomingExpirationsFor(accounts));
-  return { accounts, expiringSoon, settings, today };
+  return { accounts, hasSavedAccounts: saved.length > 0, expiringSoon, settings, today };
 }

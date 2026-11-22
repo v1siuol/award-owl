@@ -1,11 +1,12 @@
 # AwardOwl
 
-一个只在本地运行的 Chrome 插件。它从已登录的账户页面读取 Hyatt、Marriott、Hilton Honors 和 IHG One Rewards 的会籍、积分和券，United MileagePlus、Delta SkyMiles、American Airlines AAdvantage 和 Alaska Airlines Atmos Rewards 的会籍进度、积分或里程及旅行权益，以及 Bilt Rewards 的积分、等级和 Bilt Cash。适用的权益快到期时会发出系统通知。
+一个只在本地运行的 Chrome 插件。它从已登录的账户页面读取 Hyatt、Marriott、Hilton Honors 和 IHG One Rewards 的会籍、积分和券，United MileagePlus、Delta SkyMiles、American Airlines AAdvantage 和 Alaska Airlines Atmos Rewards 的会籍进度、积分或里程及旅行权益，Bilt Rewards 的积分、等级和 Bilt Cash，以及 Chase Ultimate Rewards 的可用积分。适用的权益快到期时会发出系统通知。
 
 ## 工作方式
 
 1. 在 Chrome 登录要同步的账户。
 2. 第一次点插件图标会看到「开始使用」：打开要同步的网站，在 Chrome 里登录它们，再点「开始抓取」。默认各项都是关闭的，选择会自动保存；以后在右上角齿轮进入的「设置 › 网站」里改。同步多个项目时，弹窗分别显示进度。后台项目可以并行抓取，Delta 和 Bilt 的前台读取会依次进行。
+   关闭网站开关会隐藏该项目的账户卡片和到期条目，并暂停同步和提醒。已抓到的数据保留在本地和导出中，再开启即可恢复显示。
    每个网站各自计时，整次抓取更新最多用 1 分钟。需要重新登录时，弹窗会提供登录按钮。
    抓取完成后，弹窗会突出显示本次积分、到期日、会籍和券的变动。
    抓取期间插件每 20 秒调用一次 Chrome 接口，防止 Chrome 把后台脚本停掉、留下没关的后台标签页；万一还是被停掉，下次启动时会关掉留下的标签页。
@@ -60,6 +61,10 @@
      - 两页读到的日期取较晚的那个。没看到这类记录时沿用上次的日期。
    - Bilt Cash 从 2026 年 10 月起按每笔赚到的月份 + 12 个月到期、先用旧的，但网页上没有分批明细，所以只记余额，不提醒到期。
    - 页面上没有会员号，一个浏览器只记一个 Bilt 账户。
+   **Chase Ultimate Rewards**：在「设置 › 网站」启用 Chase，点「一键抓取」。插件一次读取账户列表（`/account-selector`）中各张卡的积分，按卡尾号分别保存。Chase 直接打开积分首页（`/home`）时，插件会展开 **Choose account**、读取列表余额，然后关闭自己展开的列表。当前所选的卡片保持原样。
+   - 同一个 Chase 账户列表中的卡合并为一张弹窗卡片，顶部显示积分合计，下方保留各卡余额。
+   - 需要登录时，点「前往 Chase 官网」，在 Chrome 标签页完成登录。页面显示余额后会自动接着抓取，即使关掉了访问时自动刷新。续抓最多等待 10 分钟。关闭官网标签页或在弹窗点「取消等待」即可结束。等待结束后，可从已打开的账户列表或积分首页点「从当前积分页读取」。
+   - 网站权限限于 `ultimaterewardspoints.chase.com`。读取脚本只返回卡尾号和可用积分所在的文字。积分在账户正常开放期间不过期。[Chase 积分规则](https://www.chase.com/personal/credit-cards/education/rewards-benefits/best-way-chase-points)
 4. 每个网站的规则写在 `src/lib/programs.js` 里：要打开哪些页面、等什么出现、要点哪个按钮、怎么判断已登录。
 5. 结果存进 `chrome.storage.local`，只存会员号后 4 位。
 6. 后台每 6 小时检查一次，按「提前 180 / 60 / 7 天」发通知（可在设置里改）。错过的提醒会补发，每个档位只发一次。券列表超过 30 天没刷新也会提醒；点通知会打开对应网站的账户页面。
@@ -141,7 +146,7 @@ python3 -m http.server 8765    # 然后打开 http://127.0.0.1:8765/dev/preview.
 | `src/lib/balances.js` | 积分以外的余额（Bilt Cash、TravelBank 等）的显示、变动和导出 |
 | `src/lib/debug-log.js` | 调试日志的字段白名单和复制出来的格式 |
 | `src/lib/schedule.js` | 判断后台刷新该不该跑 |
-| `src/lib/hyatt.js`、`marriott.js`、`hilton.js`、`ihg.js`、`united.js`、`delta.js`、`american.js`、`alaska.js`、`bilt.js` | 各计划的账户页面解析 |
+| `src/lib/hyatt.js`、`marriott.js`、`hilton.js`、`ihg.js`、`united.js`、`delta.js`、`american.js`、`alaska.js`、`bilt.js`、`chase.js` | 各计划的账户页面解析 |
 | `src/lib/awards.js` | 两边共用的券分类、去重 |
 | `src/lib/store.js` | 合并多次抓取、生成弹窗数据 |
 | `src/lib/reminders.js` | 计算该发哪些提醒 |
@@ -157,6 +162,7 @@ python3 -m http.server 8765    # 然后打开 http://127.0.0.1:8765/dev/preview.
 - Marriott：2026 年 11 月对照一个已登录、有免房券的账号核对过积分卡片、页头和 Awards 面板。**没核对过**：退出登录时页头的样子（按显示 "Sign In / Join" 处理）、Nightly Upgrade Award 的具体样子（那个账号是 0 张）、非英文页面。
 - Hilton 在 2026 年 11 月用真实已登录、无券的账户核对过积分余额和总览布局。持券奖励面板用合成页面测试。
 - IHG 在 2026 年 11 月用已登录的精英会员账户核对过账户总览、无券状态和活动字段。持券和 Club 会员的分支使用合成样例测试。
+- 已在真实登录会话中验证从 Chase 积分首页的 **Choose account** 读取三张卡。独立账户列表（`/account-selector`）用合成页面验证。
 - 用页码翻页（1、2、3 / Next）的列表不会自动翻。
 - 后台标签页不渲染画面，所以用 `IntersectionObserver` 做的懒加载在后台刷新时不会触发（监听 scroll 事件的懒加载可以）；打开页面时的自动抓取不受影响。
 - Hyatt 改版后解析可能失效。

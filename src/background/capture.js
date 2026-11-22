@@ -1,7 +1,7 @@
 // Reading account pages: a single tab in place, or a program's pages in a tab the run opens.
 // The decisions about what a read means live in lib/capture-policy.js.
 
-import { captureChanges, trackCapture } from '../lib/capture-changes.js';
+import { trackCapture } from '../lib/capture-changes.js';
 import {
   capturedRecord, offPageStep, runChanges, runResult, stepTiming, syncDisabled, timeoutStep, withOpenTabBalance,
 } from '../lib/capture-policy.js';
@@ -24,10 +24,12 @@ import {
  * onPhase('reading' | 'saving') reports progress for the diagnostics.
  */
 async function capture(tabId, source, deadline,
-  { readOnly = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {} } = {}) {
+  { readOnly = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {},
+    expectedProgram = null, canSave = null } = {}) {
   const tab = await chrome.tabs.get(tabId);
   checkCaptureDeadline(deadline);
   const program = programFor(tab.url);
+  if (expectedProgram && program?.id !== expectedProgram) return { ok: false, reason: 'not-account-page' };
   if (!program) {
     const sites = PROGRAMS.map((p) => p.site).join(' 或 ');
     return { ok: false, reason: 'not-supported', error: `当前标签页不是 ${sites}。` };
@@ -39,6 +41,10 @@ async function capture(tabId, source, deadline,
   // A page the user is looking at is already loaded; a page we just opened may still be rendering.
   const options = { readyMs: 20000, expand: true, maxClicks: 8, ...program.readOptions(tab.url, settings) };
   if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [] });
+  if (expectedProgram) {
+    const page = new URL(tab.url);
+    options.expectedPage = page.origin + page.pathname;
+  }
   let read;
   onPhase('reading');
   try {
@@ -49,45 +55,56 @@ async function capture(tabId, source, deadline,
     return { ok: false, reason: 'inject-failed', error: `读不到页面内容（${err.message}）。刷新页面后重新点开插件再试。` };
   }
   checkCaptureDeadline(deadline);
-  if (!read?.html) return { ok: false, reason: 'empty', error: '页面还没加载出内容，稍等再试。' };
+  if (!read?.html && !read?.textMatches) return { ok: false, reason: 'empty', error: '页面还没加载出内容，稍等再试。' };
 
   const parsed = program.parse({ ...read, capturedAt: new Date().toISOString(), today: todayISO(), overviewMember, overviewTier, settings });
-  const outcome = capturedRecord({ program, read, parsed, source, readOnly, expectedMember });
-  if (!outcome.ok) return outcome;
-  const { record, blocked, diagnostics } = outcome;
+  const results = (parsed.records ? parsed.records.map((record) => ({ ...parsed, record })) : [parsed])
+    .map((item) => capturedRecord({ program, read, parsed: item, source, readOnly, expectedMember }));
+  const failure = results.find((result) => !result.ok);
+  if (failure) return failure;
+  const [outcome] = results;
 
   onPhase('saving');
   return exclusive(async () => {
     const state = await loadState();
+    if (canSave && !(await canSave())) return { ok: false, reason: 'cancelled' };
     checkCaptureDeadline(deadline);
     if (!canSyncProgram(state.settings, program.id)) return syncDisabled(program);
-    const { records, history, saved } = applyCapture(state.records, state.history, record);
+    let { records, history } = state;
+    const saves = [];
+    for (const { record } of results) {
+      const applied = applyCapture(records, history, record);
+      ({ records, history } = applied);
+      saves.push(applied.saved);
+    }
     checkCaptureDeadline(deadline);
     await chrome.storage.local.set({ records, history });
     await runChecksUnlocked();
-    return { ok: true, record, saved, blocked, diagnostics, dashboard: await dashboardData() };
+    return { ...outcome, saves, dashboard: await dashboardData() };
   });
 }
 
-export async function captureCurrentPage(tabId, source) {
+export async function captureCurrentPage(tabId, source, options) {
   try {
-    const { saved, ...result } = await withCaptureTimeout((deadline) => capture(tabId, source, deadline));
-    return saved ? { ...result, changes: captureChanges(saved, todayISO(), result.dashboard.settings) } : result;
+    const { saves, ...result } = await withCaptureTimeout((deadline) => capture(tabId, source, deadline, options));
+    if (!saves) return result;
+    const updates = new Map();
+    for (const saved of saves) trackCapture(updates, saved);
+    return { ...result, changes: runChanges(updates, todayISO(), result.dashboard.settings) };
   } catch (err) {
     if (!(err instanceof CaptureTimeout)) throw err;
     return { ok: false, reason: 'timeout', error: err.message };
   }
 }
 
-// program.openTabBalance: read just the balance from an account tab the user already has open.
-async function captureOpenBalance(program, refreshTabId, source, deadline, expectedMember) {
-  if (!program.openTabBalance) return null;
+// Reuse an account tab the user already has open when the program supports it.
+async function captureOpenAccount(program, refreshTabId, source, deadline, { readOnly = false, expectedMember = null } = {}) {
   const tabs = await chrome.tabs.query({ url: program.origins, status: 'complete' });
   tabs.sort((a, b) => Number(b.active) - Number(a.active));
   for (const tab of tabs) {
     if (tab.id === refreshTabId || isRefreshTab(tab.id) || !program.isAccountPage(tab.url)) continue;
     try {
-      const result = await capture(tab.id, source, deadline, { readOnly: true, expectedMember });
+      const result = await capture(tab.id, source, deadline, { readOnly, expectedMember, expectedProgram: program.id });
       if (result.ok) return result;
       if (result.reason === 'not-selected') return null;
     } catch (err) {
@@ -154,6 +171,12 @@ async function readAccountPagesOnce(program, source, onPage) {
     phase = name;
     phaseAt = Date.now();
   };
+  const recordStep = (res, timing) => {
+    for (const saved of res.saves || []) trackCapture(updates, saved);
+    const step = { ...stepSummary(currentPage, res), timing: stepTiming(timing, res.diagnostics) };
+    if (res.record) found.set(step, { balance: res.record.points?.balance != null, awards: res.record.awards?.length });
+    steps.push(step);
+  };
   try {
     // A program's pages and data updates share one deadline.
     await withCaptureTimeout(async (deadline) => {
@@ -179,6 +202,16 @@ async function readAccountPagesOnce(program, source, onPage) {
         if (tabId == null) {
           previous = await updateAuto(program.id, { lastAttemptAt: startedAt, lastResult: 'running' }, deadline);
           checkCaptureDeadline(deadline);
+          if (program.preferOpenTab && source === 'one-click') {
+            enter('open-tab');
+            const res = await captureOpenAccount(program, null, source, deadline);
+            checkCaptureDeadline(deadline);
+            if (res) {
+              recordStep(res, { loadMs: 0, readMs: Date.now() - phaseAt });
+              return;
+            }
+            enter('opening');
+          }
           let id;
           if (foreground) {
             const [current] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -211,21 +244,19 @@ async function readAccountPagesOnce(program, source, onPage) {
         }
         const overviewTier = requiresOverviewMember ? accountRecord?.account?.tier : null;
         const readStarted = Date.now();
-        const res = await capture(tabId, source, deadline, { overviewMember, overviewTier, onPhase: enter });
+        const res = await capture(tabId, source, deadline, { overviewMember, overviewTier, onPhase: enter, expectedProgram: program.id });
         checkCaptureDeadline(deadline);
         if (index === 0) accountRecord = res.record;
-        if (res.saved) trackCapture(updates, res.saved);
-        const step = { ...stepSummary(page.page, res), timing: stepTiming({ loadMs, readMs: Date.now() - readStarted }, res.diagnostics) };
-        if (res.record) found.set(step, { balance: res.record.points?.balance != null, awards: res.record.awards?.length });
-        steps.push(step);
+        recordStep(res, { loadMs, readMs: Date.now() - readStarted });
         if (steps.length === 1 && !res.ok) break; // the first page carries the account header; no point going on
       }
-      if (steps[0]?.reason !== 'not-selected' && accountRecord?.points?.balance == null) {
+      if (program.openTabBalance && steps[0]?.reason !== 'not-selected' && accountRecord?.points?.balance == null) {
         enter('open-tab');
-        const backup = await captureOpenBalance(program, tabId, source, deadline, accountRecord?.account?.memberLast4);
+        const backup = await captureOpenAccount(program, tabId, source, deadline,
+          { readOnly: true, expectedMember: accountRecord?.account?.memberLast4 });
         checkCaptureDeadline(deadline);
         if (backup) {
-          trackCapture(updates, backup.saved);
+          for (const saved of backup.saves) trackCapture(updates, saved);
           steps.splice(0, steps.length, ...withOpenTabBalance(steps, currentPage, backup, program));
         }
       }
@@ -274,9 +305,12 @@ async function readAccountPagesOnce(program, source, onPage) {
   // Report the timeout even if a storage operation from the capture is still settling.
   if (timedOut) updateStatus.catch(() => {});
   else await updateStatus;
-  if (timedOut && source !== 'one-click') notifyCaptureTimeout(program, timeout);
-  if (blocker && source !== 'one-click' && previous?.lastBlockedPage !== blocker.page) notifyDialogBlock(program, blocker);
-  const changes = runChanges(updates, todayISO(), await loadSettings());
+  const settings = await loadSettings();
+  if (source !== 'one-click' && canSyncProgram(settings, program.id)) {
+    if (timedOut) notifyCaptureTimeout(program, timeout);
+    if (blocker && previous?.lastBlockedPage !== blocker.page) notifyDialogBlock(program, blocker);
+  }
+  const changes = runChanges(updates, todayISO(), settings);
   end(result, changes);
   return { result, steps, changes, previousResult: previous?.lastResult ?? null };
 }

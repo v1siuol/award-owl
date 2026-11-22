@@ -6,7 +6,7 @@
 
 import { rewardEntries, rewardLabel } from './awards.js';
 import { daysBetween, localDateOf, spanText } from './dates.js';
-import { lastRefreshAt, programById } from './programs.js';
+import { canSyncProgram, lastRefreshAt, programById } from './programs.js';
 
 const LOG_RETENTION_DAYS = 400;
 
@@ -28,6 +28,7 @@ export function dueReminders({ records, settings, notified, today }) {
   };
 
   for (const r of Object.values(records || {})) {
+    if (!canSyncProgram(settings, r.program)) continue;
     const program = programById(r.program);
     const who = r.account?.memberLast4 ? ` ··${r.account.memberLast4}` : '';
     const title = `${r.programName}${who}`;

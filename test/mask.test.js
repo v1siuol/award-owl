@@ -8,6 +8,8 @@ import { maskMoney, maskRecords, maskText } from '../src/lib/mask.js';
 test('capture text: money, member numbers and balance lines are masked, dates are not', () => {
   assert.equal(maskText('读到积分余额 87,250'), '读到积分余额 •••');
   assert.equal(maskText('积分 +1,000（381 → 1,381）'), '积分 +•••（••• → •••）');
+  assert.equal(maskText('Chase Ultimate Rewards：··2468 积分 +1,000（381 → 1,381） · ··0075 读到积分余额 250'),
+    'Chase Ultimate Rewards：··•••• 积分 +•••（••• → •••） · ··•••• 读到积分余额 •••');
   assert.equal(maskText('Bilt Cash $212.40 → $12.40'), 'Bilt Cash $••• → $•••');
   assert.equal(maskText('新增 TravelBank $22.45（2027-03-11 到期）'), '新增 TravelBank $•••（2027-03-11 到期）');
   assert.equal(maskText('··3456 会籍 Premier Gold'), '··•••• 会籍 Premier Gold');

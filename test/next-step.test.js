@@ -29,6 +29,11 @@ test('nothing while a run is going or before the data arrives; the start before 
   assert.deepEqual(step({ accounts: [] }), { kind: 'onboarding' });
 });
 
+test('saved records with no enabled sites show a restore hint instead of onboarding', () => {
+  const saved = { ...dashboard({ accounts: [], settings: { syncPrograms: [] } }), hasSavedAccounts: true };
+  assert.equal(nextStep({ dashboard: saved, now: NOW }).kind, 'no-programs');
+});
+
 test('a site that needs the user comes first, worst problem first', () => {
   const settings = { syncPrograms: ['hyatt', 'marriott', 'delta'] };
   const accounts = [account('hyatt'), account('marriott'), account('delta')];

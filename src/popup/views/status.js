@@ -1,5 +1,6 @@
 // The result box: a run's outcome, a save that failed, a permission that was refused.
 
+import { startChaseLogin } from '../actions.js';
 import { h } from '../dom.js';
 import { render, shownText, ui } from '../ui.js';
 
@@ -11,9 +12,11 @@ function closeStatus() {
   render();
 }
 
-export function statusView() {
-  const s = ui.status;
+export function statusView(s) {
   const running = s.progress != null;
+  const waiting = ui.chaseLogin?.status === 'waiting' && ui.chaseLogin.expiresAt > Date.now();
+  const actions = s.actions?.filter((a) => !waiting || a.type !== 'chase-login');
+  if (waiting && s.details?.length === 1 && s.actions?.[0]?.type === 'chase-login') return null;
   return h('section', { class: `status ${s.kind}`, role: 'status' },
     h('div', { class: 'status-head' },
       h('p', null, shownText(s.text)),
@@ -24,9 +27,10 @@ export function statusView() {
         h('strong', null, shownText(detail.text)),
         detail.items ? h('ul', { class: 'status-items' }, detail.items.map((text) => h('li', null, shownText(text)))) : null,
       ))) : null,
-    s.actions?.length
-      ? h('div', { class: 'row' }, s.actions.map((a) =>
-        h('button', { class: 'secondary', onclick: () => chrome.tabs.create({ url: a.url }) }, a.label)))
+    actions?.length
+      ? h('div', null, actions.map((a) => a.detail ? h('p', { class: 'muted small' }, a.detail) : null),
+        h('div', { class: 'row' }, actions.map((a) => h('button', { class: 'secondary',
+          onclick: () => a.type === 'chase-login' ? startChaseLogin() : chrome.tabs.create({ url: a.url }) }, a.label))))
       : null,
   );
 }

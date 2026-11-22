@@ -19,10 +19,11 @@
 
 ## 支持更多计划
 
-目前支持 World of Hyatt、Marriott Bonvoy、Hilton Honors、IHG One Rewards、United MileagePlus、Delta SkyMiles、American Airlines AAdvantage、Alaska Airlines Atmos Rewards 和 Bilt Rewards。新计划在 `src/lib/programs.js` 里加一项，再写一个解析器。
+目前支持 World of Hyatt、Marriott Bonvoy、Hilton Honors、IHG One Rewards、United MileagePlus、Delta SkyMiles、American Airlines AAdvantage、Alaska Airlines Atmos Rewards、Bilt Rewards 和 Chase Ultimate Rewards。新计划在 `src/lib/programs.js` 里加一项，再写一个解析器。
 
 ### 银行
-- [ ] Chase
+- [x] Chase Ultimate Rewards（按卡记录可用积分）
+  - [ ] 用多卡账户首次登录后停留的 `/account-selector` 核对页面结构。
 - [ ] Amex
 - [ ] Capital One
 - [x] Bilt（积分 + Bilt Cash）

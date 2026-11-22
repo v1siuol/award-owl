@@ -82,7 +82,7 @@ test('Delta rejects a login page and a different member during the same refresh'
 test('Delta travel rewards participate in reminders and exports', () => {
   const initial = applyCapture({}, [], parse(read('certificates')).record);
   const { records } = applyCapture(initial.records, initial.history, parse(read('overview'), DELTA.overviewUrl).record);
-  const { notifications } = dueReminders({ records, settings: normalizeSettings(), today });
+  const { notifications } = dueReminders({ records, settings: normalizeSettings({ syncPrograms: ['delta'] }), today });
   assert.ok(notifications.some(({ message }) => /CA\$175\.50.*2027-01-25/.test(message)));
   assert.ok(notifications.some(({ message }) => /Companion Certificate 完成旅行截止 2026-12-08/.test(message)));
   const csv = toCSV(records, today);

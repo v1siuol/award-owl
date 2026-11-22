@@ -1,9 +1,11 @@
 // Requests from the popup: { type, ... } → { ok, ... }.
 
 import { todayISO } from '../lib/dates.js';
+import { CHASE } from '../lib/chase.js';
 import { formatLog } from '../lib/debug-log.js';
 import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
+import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
 import { clearLog, logEvent, readLog } from './debug.js';
 import { runChecks, runChecksUnlocked } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
@@ -50,6 +52,11 @@ const handlers = {
     return { ok: true };
   },
   oneClick: () => oneClick(),
+  startChaseLogin: (msg) => startChaseLogin(msg.currentPage === true),
+  async cancelChaseLogin() {
+    await cancelChaseLogin();
+    return { ok: true };
+  },
   // The host permission is kept after saving even with both automatic options off,
   // because the one-click button needs it too. Settings has a button to give it back.
   async saveSettings(msg) {
@@ -66,6 +73,8 @@ const handlers = {
         ? [...current.syncPrograms, msg.programId]
         : current.syncPrograms.filter((id) => id !== msg.programId),
     }));
+    if (msg.programId === CHASE.id && msg.enabled !== true) await cancelChaseLogin();
+    await runChecks();
     return { ok: true, dashboard: await dashboardData() };
   },
   deleteAccount: (msg) =>
@@ -85,6 +94,7 @@ const handlers = {
     return { ok: true };
   },
   async clearAll() {
+    await cancelChaseLogin();
     await clearLog();
     await clearStorage();
     await chrome.action.setBadgeText({ text: '' });

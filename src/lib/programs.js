@@ -15,11 +15,13 @@
 //                 ({ key, label, changeLabel?, exportType, money?, entriesCoverBalance? }).
 // openTabBalance: read the points balance from an account page the user already has open when
 //                 the background tab could not ({ note, replacesWarning }).
+// preferOpenTab: for a single-page program, try an already open account page first.
 
 import { ALASKA, alaskaReadOptions, alaskaSignedIn, isAlaskaOverview, isAlaskaUrl, isAlaskaWallet, parseAlaskaPage } from './alaska.js';
 import { AMERICAN, americanReadOptions, americanSignedIn, isAmericanOverview, isAmericanTravelCredits,
   isAmericanUrl, parseAmericanPage } from './american.js';
 import { BILT, isBiltActivityPage, isBiltUrl, isBiltWalletPage, parseBiltPage } from './bilt.js';
+import { CHASE, chaseReadOptions, chaseSignedIn, isChaseAccountPage, parseChasePage } from './chase.js';
 import { DELTA, deltaReadOptions, deltaSignedIn, isDeltaCertificates, isDeltaOverview, isDeltaUrl, parseDeltaPage } from './delta.js';
 import { HILTON, hiltonReadOptions, hiltonSignedIn, isHiltonAccountPage, isHiltonUrl, parseHiltonPage } from './hilton.js';
 import { HYATT, isAccountOverviewPage, isActivityPage, isAwardsPage, isHyattUrl, parseHyattPage } from './hyatt.js';
@@ -270,7 +272,25 @@ const bilt = {
   pointsNote: 'Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点「一键抓取」会按最近的消费、转点和兑换推算。',
 };
 
-export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt];
+const chase = {
+  id: CHASE.id,
+  name: CHASE.name,
+  site: 'ultimaterewardspoints.chase.com',
+  origins: CHASE.origins,
+  openUrl: CHASE.selectorUrl,
+  isSiteUrl: isChaseAccountPage,
+  isAccountPage: isChaseAccountPage,
+  pages: [{ page: 'overview', label: 'Ultimate Rewards', url: CHASE.selectorUrl, matches: isChaseAccountPage }],
+  readOptions: chaseReadOptions,
+  signedIn: chaseSignedIn,
+  parse: parseChasePage,
+  preferOpenTab: true,
+  tracksAwards: false,
+  pointsNeverExpire: true,
+  pointsNeverExpireLabel: '账户正常开放期间不过期',
+};
+
+export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt, chase];
 export const ALL_ORIGINS = PROGRAMS.flatMap((p) => p.origins);
 export function selectedPrograms(settings) {
   const ids = Array.isArray(settings?.syncPrograms) ? settings.syncPrograms : [];

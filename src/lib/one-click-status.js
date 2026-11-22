@@ -1,19 +1,24 @@
 // The popup's status box for a one-click run, from the run's result or its live progress.
 // Pure, so the wording can be tested without a popup.
 
-import { programById } from './programs.js';
+import { canSyncProgram, programById } from './programs.js';
 
 const pageName = (programId, page) =>
   programById(programId)?.pages.find((p) => p.page === page)?.label || (page === 'error' ? '出错' : page);
 
 // One line per program, that program's page errors and warnings under it, and a sign-in
 // button for each site that was skipped.
-export function oneClickStatus(res) {
+export function oneClickStatus(res, settings) {
+  const allResults = res?.results || [];
+  const results = settings ? allResults.filter((item) => canSyncProgram(settings, item.programId)) : allResults;
+  if (allResults.length && !results.length) return null;
+  const filtered = results.length < allResults.length;
+  const ok = filtered ? results.some((item) => item.ok) : res?.ok;
   const details = [];
   const actions = [];
-  const changed = res?.results?.some((r) => r.changes?.length);
+  const changed = results.some((r) => r.changes?.length);
   let clean = true;
-  for (const r of res?.results || []) {
+  for (const r of results) {
     const blocked = r.steps?.some((step) => step.reason === 'blocked-by-dialog');
     if (!blocked && r.result !== 'timeout' && r.changes?.length > 1) {
       details.push({ text: r.programName, items: r.changes });
@@ -36,16 +41,19 @@ export function oneClickStatus(res) {
     if (extra.size) clean = false;
     for (const e of extra) details.push(`　${e}`);
   }
-  const allSkipped = res?.results?.length && res.results.every((r) => r.skipped);
-  const timedOut = res?.results?.some((r) => r.result === 'timeout');
-  let text = res?.message || res?.error || '抓取失败。';
-  if (changed) text = '已更新';
+  const allSkipped = results.length > 0 && results.every((r) => r.skipped);
+  const chaseNeedsAction = results.length === 1 && results[0].action?.type === 'chase-login';
+  const timedOut = results.some((r) => r.result === 'timeout');
+  let text = (filtered ? null : res?.message) || res?.error || '抓取失败。';
+  if (res?.resumedLogin && results.some((item) => item.programId === 'chase')) text = 'Chase 登录后已完成抓取';
+  else if (changed) text = '已更新';
   else if (timedOut) text = '抓取超时';
+  else if (chaseNeedsAction) text = '继续读取 Chase 积分';
   else if (allSkipped) text = '都没登录，已跳过';
-  else if (res?.ok) text = clean ? '本次无变化' : '抓取完成';
-  else if (res?.results?.length) text = '没抓到';
+  else if (ok) text = clean ? '本次无变化' : '抓取完成';
+  else if (results.length) text = '没抓到';
   return {
-    kind: res?.ok && clean ? 'ok' : res?.ok || allSkipped ? 'warn' : 'error',
+    kind: ok && clean ? 'ok' : ok || allSkipped ? 'warn' : 'error',
     text,
     details,
     actions,

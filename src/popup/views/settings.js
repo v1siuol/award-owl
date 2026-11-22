@@ -1,7 +1,7 @@
 // The settings page: which sites to sync, automatic refresh, reminders, appearance, the debug log
 // and the data. Every change is saved as it is made; there is no save button.
 
-import { ALL_ORIGINS, PROGRAMS } from '../../lib/programs.js';
+import { ALL_ORIGINS, PROGRAMS, selectedPrograms } from '../../lib/programs.js';
 import { clearAll, exportAs, revokePermissions, saveSettings } from '../actions.js';
 import { group, h } from '../dom.js';
 import { siteNames } from '../permissions.js';
@@ -92,8 +92,8 @@ function debugLogView() {
 }
 
 // "Hyatt 上次刷新：…，成功", with a link to the page a site dialog blocked.
-function lastRunLines(auto) {
-  return PROGRAMS.filter((p) => auto[p.id]?.lastAttemptAt).map((p) => {
+function lastRunLines(auto, settings) {
+  return selectedPrograms(settings).filter((p) => auto[p.id]?.lastAttemptAt).map((p) => {
     const a = auto[p.id];
     const timeout = a.lastResult === 'timeout' && a.lastTimeout?.detail
       ? `（${p.pages.find(({ page }) => page === a.lastTimeout.page)?.label || a.lastTimeout.page}：${a.lastTimeout.detail}）` : '';
@@ -130,14 +130,14 @@ export function settingsView() {
   return h('div', { class: 'settings' },
     group({
       title: '网站',
-      note: [noticeView('sites'), authorized.length
+      note: [noticeView('sites'), '开启后显示并同步。关闭后隐藏项目、暂停提醒，保留本地记录。', authorized.length
         ? h('p', { class: 'group-note' }, `已授予读取 ${siteNames(authorized)} 的权限。`,
           h('button', { class: 'link', onclick: () => revokePermissions(ALL_ORIGINS, siteNames(authorized), 'sites') }, '收回'))
         : null],
     }, programSwitches({ scope: 'sites' })),
     group({
       title: '自动刷新',
-      note: [noticeView('refresh'), '只刷新上面打开的网站。定时刷新只处理抓过的账户。', ...lastRunLines(ui.dashboard?.auto || {})],
+      note: [noticeView('refresh'), '只刷新上面打开的网站。定时刷新只处理抓过的账户。', ...lastRunLines(ui.dashboard?.auto || {}, s)],
     },
     h('label', { class: 'list-row check' }, h('span', null, '访问这些网站时刷新'), autoCapture),
     field('定时刷新间隔（天，0 为关闭）', h('input', { type: 'number', min: 0, max: 90, value: s.autoRefreshDays }),

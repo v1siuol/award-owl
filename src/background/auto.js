@@ -6,7 +6,7 @@ import { isSignedIn } from '../page/read-page.js';
 import { captureCurrentPage, isRunning, readAccountPages } from './capture.js';
 import { logEvent } from './debug.js';
 import { notifyCaptureTimeout, notifyRelogin } from './notify.js';
-import { hasHostPermission, loadState } from './state.js';
+import { hasHostPermission, loadSettings, loadState } from './state.js';
 import { isRefreshTab } from './tabs.js';
 
 const VISIT_DEBOUNCE_MS = 2 * 60 * 1000;
@@ -21,7 +21,7 @@ async function onAccountPageVisit(tabId, program) {
   recentVisits.set(tabId, Date.now());
   const res = await captureCurrentPage(tabId, 'auto-visit');
   logEvent('visit', { program: program.id, ok: Boolean(res.ok), reason: res.reason });
-  if (res.reason === 'timeout') notifyCaptureTimeout(program);
+  if (res.reason === 'timeout' && canSyncProgram(await loadSettings(), program.id)) notifyCaptureTimeout(program);
 }
 
 // Any other page of the site: if the user is signed in and this program was not refreshed
@@ -64,6 +64,6 @@ export async function backgroundRefresh() {
     const plan = shouldAutoRefresh({ records: state.records, settings: state.settings, auto: state.auto[program.id], program: program.id });
     if (!plan.due || !(await hasHostPermission(program.origins))) return;
     const { result, previousResult } = await readAccountPages(program, 'auto-refresh');
-    if (result === 'login-needed' && previousResult !== 'login-needed') notifyRelogin(program);
+    if (result === 'login-needed' && previousResult !== 'login-needed' && canSyncProgram(await loadSettings(), program.id)) notifyRelogin(program);
   }));
 }

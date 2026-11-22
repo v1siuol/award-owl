@@ -8,7 +8,8 @@
 //   &login=0                          -> one-click finds every site signed out
 //   &united=0                         -> one-click finds United signed out
 
-import { captureChanges, trackCapture } from '../src/lib/capture-changes.js';
+import { trackCapture } from '../src/lib/capture-changes.js';
+import { runChanges } from '../src/lib/capture-policy.js';
 import { formatLog } from '../src/lib/debug-log.js';
 import { toCSV, toJSON } from '../src/lib/export.js';
 import { maskRecords } from '../src/lib/mask.js';
@@ -16,6 +17,7 @@ import { todayISO } from '../src/lib/dates.js';
 import { ALASKA } from '../src/lib/alaska.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
+import { CHASE } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
@@ -23,6 +25,7 @@ import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
 import { ALL_ORIGINS, PROGRAMS, programFor, syncablePrograms } from '../src/lib/programs.js';
 import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
+import { htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
 
 const params = new URLSearchParams(location.search);
@@ -34,6 +37,7 @@ const fixtures = {
   [HYATT.overviewUrl]: await (await fetch('../test/fixtures/hyatt-overview.html')).text(),
   [BILT.walletUrl]: await (await fetch('../test/fixtures/bilt-wallet.html')).text(),
   [BILT.activityUrl]: await (await fetch('../test/fixtures/bilt-activity.html')).text(),
+  [CHASE.selectorUrl]: await (await fetch('../test/fixtures/chase-account-selector.html')).text(),
   // One award dated in the past, like Marriott's panel keeps showing after they expire.
   [MARRIOTT.overviewUrl]: (await (await fetch('../test/fixtures/marriott-overview.html')).text()).replace('Expires: Dec 2, 2026', 'Expires: Jul 4, 2026'),
   [HILTON.overviewUrl]: await (await fetch('../test/fixtures/hilton-overview.html')).text(),
@@ -53,15 +57,28 @@ const fixtures = {
 let state = { records: {}, history: [], settings: normalizeSettings() };
 
 function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
-  const parsed = programFor(url).parse({ html: fixtures[url] || '', url, title: 'Account', capturedAt, today: todayISO(),
+  const program = programFor(url);
+  const html = fixtures[url] || '';
+  const options = program.readOptions(url, state.settings);
+  const snapshot = options.snapshotReadyText
+    ? { textMatches: htmlToLines(html).join('\n').match(new RegExp(options.ready.text, 'gi')) || [] }
+    : { html };
+  const parsed = program.parse({ ...snapshot, url, title: 'Account', capturedAt, today: todayISO(),
     overviewMember: overview?.account?.memberLast4, overviewTier: overview?.account?.tier, settings: state.settings });
   if (!parsed.ok) return parsed;
-  const { records, history, saved } = applyCapture(state.records, state.history, parsed.record);
-  Object.assign(state, { records, history });
-  return { ...parsed, saved };
+  const recordsToSave = parsed.records || [parsed.record];
+  const saves = recordsToSave.map((record) => {
+    const { records, history, saved } = applyCapture(state.records, state.history, record);
+    Object.assign(state, { records, history });
+    return saved;
+  });
+  return { ...parsed, record: recordsToSave[0], saves };
 }
 
-if (params.get('empty') !== '1') captureFixture(HYATT.awardsUrl, new Date(Date.now() - 3 * 86400000).toISOString());
+if (params.get('empty') !== '1') {
+  state.settings = normalizeSettings({ syncPrograms: ['hyatt'] });
+  captureFixture(HYATT.awardsUrl, new Date(Date.now() - 3 * 86400000).toISOString());
+}
 
 const grantedOrigins = new Set(params.get('perm') === '0' ? [] : ALL_ORIGINS);
 let auto = params.get('auto') === '1' ? { hyatt: { lastAttemptAt: new Date(Date.now() - 86400000).toISOString(), lastResult: 'ok' } } : {};
@@ -102,10 +119,10 @@ async function programResult(program, onPage) {
     await onPage(label);
     const result = captureFixture(url, undefined, overview);
     if (!steps.length) overview = result.record;
-    if (result.saved) trackCapture(updates, result.saved);
+    for (const saved of result.saves || []) trackCapture(updates, saved);
     steps.push(step(page, result));
   }
-  const changes = [...updates.values()].flatMap((saved) => captureChanges(saved, todayISO(), state.settings));
+  const changes = runChanges(updates, todayISO(), state.settings);
   const text = `${program.name}：${changes.join(' · ') || '本次无变化'}`;
   return { ...base, ok: true, result: 'ok', steps, text, changes };
 }

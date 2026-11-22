@@ -2,6 +2,7 @@
 // Pure: no chrome.* here, so every branch can be tested with plain objects.
 
 import { captureChanges } from './capture-changes.js';
+import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
 import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from './dialog-block.js';
 
 export const CAPTURE_TIMEOUT_ERROR = '抓取超时（1 分钟）。';
@@ -136,6 +137,10 @@ export function programSummary(program, res) {
   const { changes, result, steps } = res;
   const base = { programId: program.id, programName: program.name, result, steps, changes };
   const blocker = steps.find(({ reason }) => reason === 'blocked-by-dialog');
+  const first = steps[0];
+  if (program.id === CHASE.id && (result === 'login-needed' || first?.reason === 'balance-unavailable')) {
+    return { ...base, ok: false, skipped: true, text: 'Chase 尚未显示可用积分。在官网登录后会自动继续。', action: CHASE_LOGIN_ACTION };
+  }
   const login = { label: `登录 ${program.site}`, url: program.openUrl };
   if (result === 'login-needed') {
     return {
@@ -146,7 +151,6 @@ export function programSummary(program, res) {
       action: login,
     };
   }
-  const first = steps[0];
   if (blocker) {
     const summary = [result === 'timeout' && CAPTURE_TIMEOUT_ERROR, blocker.error, ...changes].filter(Boolean).join(' · ');
     return { ...base, ok: Boolean(first?.ok), text: `${program.name}：${summary}`,
