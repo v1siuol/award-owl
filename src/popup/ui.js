@@ -13,6 +13,8 @@ export const ui = {
   savingPrograms: false,
   masked: false,
   debugLog: null, // the debug log text while it is shown in settings
+  openMenu: null, // account key whose "…" menu is open
+  notice: null, // { scope, kind, text }: feedback shown under the settings group it belongs to
 };
 
 let renderer = () => {};
@@ -83,6 +85,11 @@ export function timeLeft(iso) {
   return iso === today ? '今天' : `还有 ${spanText(today, iso)}`;
 }
 
-export const showError = (err) => {
-  ui.status = { kind: 'error', text: err?.message || String(err) };
-};
+// Feedback for an action. With a scope (a settings group: 'sites', 'refresh', 'reminders',
+// 'debug', 'data') it shows under that group, next to what was clicked; without one it goes in
+// the status box at the top of the main page.
+export function report(kind, text, scope = null) {
+  if (scope) ui.notice = { scope, kind, text };
+  else ui.status = { kind, text };
+}
+export const showError = (err, scope = null) => report('error', err?.message || String(err), scope);

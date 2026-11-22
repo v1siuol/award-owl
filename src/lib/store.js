@@ -172,7 +172,7 @@ function datedItems(accounts) {
       });
     }
     for (const item of items) {
-      all.push({ item, accountKey: acc.accountKey, programName: acc.programName, memberLast4: acc.account?.memberLast4 });
+      all.push({ item, accountKey: acc.accountKey, program: acc.program, programName: acc.programName, memberLast4: acc.account?.memberLast4 });
     }
   }
   return all.sort((a, b) => a.item.daysLeft - b.item.daysLeft);

@@ -19,6 +19,7 @@ applyTheme(savedTheme());
 function go(page) {
   ui.page = page;
   ui.debugLog = null;
+  ui.notice = null;
   render();
   window.scrollTo(0, 0);
   document.querySelector(page === 'settings' ? '.nav-back' : '.nav-settings')?.focus();
@@ -47,8 +48,9 @@ function headerView() {
 
 setRenderer(() => {
   hideTip();
+  // Settings report under the group that was used (ui.notice); the status box is the main page's.
   const page = ui.page === 'settings'
-    ? [headerView(), ui.status ? statusView() : null, settingsView()]
+    ? [headerView(), settingsView()]
     : [headerView(), nextStepView(), ui.status ? statusView() : null, expirySummaryView(), accountsView()];
   app.replaceChildren(...page.filter(Boolean));
 });

@@ -8,6 +8,7 @@ import {
   UPCOMING_EXPIRY_DAYS, nextExpirationFor, staleAccountsFor, upcomingCount, upcomingExpirationsFor,
 } from '../../lib/store.js';
 import { group, h } from '../dom.js';
+import { brandIcon } from './brand.js';
 import { spanText } from '../../lib/dates.js';
 import { badgeText, shownMember, shownMoney, shownNumber, ui } from '../ui.js';
 import { revealAccount } from './accounts.js';
@@ -19,25 +20,26 @@ function itemName(item) {
   return { name, value: shown };
 }
 
-// One line: the name, whose it is, and how long is left. The date itself is in the hover hint;
-// the member number only shows when the program has more than one account.
-function itemRow({ item, count, accountKey, programName, memberLast4 }, showMember) {
+// One line: whose it is (the program's icon), the name, and how long is left. The date is in the
+// hover hint; a second line only for a deadline that isn't the expiry ("预订截止"). The member
+// number only shows when the program has more than one account.
+function itemRow({ item, count, accountKey, programName, memberLast4, program }, showMember) {
   const { name, value } = itemName(item);
   const date = `${item.deadlineLabel || '到期'} ${item.expiresAt}${item.expiresInferred ? '（推算）' : ''}`;
   return h('li', null,
     h('button', {
       type: 'button', class: `list-row expiry-summary-item ${item.urgency}`,
       'aria-label': `${name}${value ? ` ${value}` : ''}${count > 1 ? `，${count} 项` : ''}，${programName}，${date}，${badgeText(item)}。查看账户`,
-      'data-tip': date,
+      'data-tip': `${programName}，${date}`,
       onclick: () => revealAccount(accountKey, item.id),
     },
-    h('span', { class: 'dot', 'aria-hidden': 'true' }),
+    brandIcon(program, 24),
     h('span', { class: 'expiry-summary-main' },
       h('span', { class: 'award-label' }, name,
         value ? h('b', { class: 'award-value' }, ` ${value}`) : null,
-        count > 1 ? h('span', { class: 'count' }, ` ×${count}`) : null),
-      h('span', { class: 'expiry-summary-meta' },
-        `${programName}${showMember && memberLast4 ? ` ··${shownMember(memberLast4)}` : ''}${item.deadlineLabel ? `，${item.deadlineLabel}` : ''}`),
+        count > 1 ? h('span', { class: 'count' }, ` ×${count}`) : null,
+        showMember && memberLast4 ? h('span', { class: 'muted' }, ` ··${shownMember(memberLast4)}`) : null),
+      item.deadlineLabel ? h('span', { class: 'expiry-summary-meta' }, item.deadlineLabel) : null,
     ),
     h('span', { class: 'badge' }, badgeText(item))));
 }

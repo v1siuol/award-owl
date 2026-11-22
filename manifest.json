@@ -9,7 +9,8 @@
     "storage",
     "alarms",
     "notifications",
-    "downloads"
+    "downloads",
+    "favicon"
   ],
   "optional_host_permissions": [
     "https://*.hyatt.com/*",

@@ -8,8 +8,9 @@ import { expiryIsFar, firstReminderDays } from '../../lib/expiry.js';
 import { pointsExpiryExempt, programById } from '../../lib/programs.js';
 import { staleAge } from '../../lib/store.js';
 import { tierTone } from '../../lib/tiers.js';
-import { h } from '../dom.js';
-import { badgeText, refresh, send, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
+import { h, icon } from '../dom.js';
+import { badgeText, refresh, render, send, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
+import { brandIcon } from './brand.js';
 import { premierProgressMetric, tierProgressMetric } from './progress.js';
 
 // Nothing to say while data is fresh. A piece not read for the stale period (30 days by default)
@@ -79,17 +80,19 @@ function statsGrid(boxes, ...wide) {
     small, wide.filter(Boolean));
 }
 
+// One line: the name and how long is left; the date is in the badge's hover hint. A second line
+// only when it says something the badge can't: a deadline that isn't the expiry ("预订截止 …"),
+// or the page's own words when it gives no date.
 function awardView(a) {
   const when = a.expiresAt ? `${a.deadlineLabel || '到期'} ${a.expiresAt}` : a.expiresText || '页面没写过期日';
   const { name, value } = rewardParts(a);
   return h('li', { class: `award ${a.urgency}`, 'data-id': a.id },
-    h('span', { class: 'dot', 'aria-hidden': 'true' }),
     h('div', { class: 'award-main' },
       h('span', { class: `award-label${a.details?.length ? ' info' : ''}`, 'data-tip': a.details?.join('\n') || null },
         name, value ? h('b', { class: 'award-value' }, ` ${a.amount != null ? shownMoney(a) : value}`) : null),
-      h('span', { class: 'award-date' }, when),
+      a.deadlineLabel || !a.expiresAt ? h('span', { class: 'award-date' }, when) : null,
     ),
-    h('span', { class: 'badge' }, badgeText(a)),
+    h('span', { class: 'badge', 'data-tip': a.expiresAt ? when : null }, badgeText(a)),
   );
 }
 
@@ -106,13 +109,23 @@ export function accountView(acc, handle = null) {
   // Marriott's Awards panel keeps listing certificates after they expire; they can't be used, so hide them.
   const current = acc.awards.filter((a) => a.daysLeft == null || a.daysLeft >= 0);
   const expired = acc.awards.length - current.length;
+  // Deleting is rare: it waits behind the card's "…" button.
+  const menuOpen = ui.openMenu === acc.accountKey;
+  const toggleMenu = () => {
+    ui.openMenu = menuOpen ? null : acc.accountKey;
+    render();
+    document.querySelector(`.account[data-key="${CSS.escape(acc.accountKey)}"] .more`)?.focus();
+  };
   return h('article', { class: 'card account', 'data-key': acc.accountKey },
     h('div', { class: 'acc-head' },
+      handle,
+      brandIcon(acc.program, 28),
       h('div', { class: 'acc-title' },
-        handle,
-        acc.programName,
-        acc.account?.memberLast4 ? h('span', { class: 'muted' }, ` ··${shownMember(acc.account.memberLast4)}`) : null),
+        h('span', { class: 'acc-name' }, acc.programName),
+        acc.account?.memberLast4 ? h('span', { class: 'acc-member' }, `··${shownMember(acc.account.memberLast4)}`) : null),
       acc.account?.tier ? h('span', { class: `chip${tierTone(acc.account.tier) ? ` tier-${tierTone(acc.account.tier)}` : ''}` }, acc.account.tier) : null,
+      h('button', { type: 'button', class: 'ghost icon-button more', 'aria-label': `${acc.programName} 的更多操作`,
+        'aria-expanded': String(menuOpen), onclick: toggleMenu }, icon('more')),
     ),
     // A record without points is one whose balance the user does not track (United's miles).
     statsGrid([acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
@@ -125,6 +138,6 @@ export function accountView(acc, handle = null) {
       ? h('ul', { class: 'awards' }, current.map(awardView))
       : tracksAwards ? h('p', { class: 'muted small' }, acc.awardsCapturedAt ? '账户里没有能用的券。' : '还没读到券的数据。') : null,
     expired ? h('p', { class: 'muted small' }, `另有 ${expired} 项已过期。`) : null,
-    h('div', { class: 'acc-foot' }, h('button', { class: 'link destructive', onclick: remove }, '删除这条记录')),
+    menuOpen ? h('div', { class: 'acc-foot' }, h('button', { class: 'link destructive', onclick: remove }, '删除这条记录')) : null,
   );
 }

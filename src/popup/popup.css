@@ -31,6 +31,7 @@
   --segment-on: light-dark(#ffffff, #636366);
   --tip-bg: light-dark(rgb(30 30 32 / 0.92), rgb(242 242 247 / 0.94));
   --tip-text: light-dark(#ffffff, #000000);
+  --tile-edge: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.18));
   --radius-group: 12px;
   --radius-inner: 8px;
   --row-x: 14px;
@@ -142,6 +143,10 @@ button.ghost.on { background: var(--accent-tint); }
 .group-note { padding: 0 var(--row-x); font-size: 12px; line-height: 1.4; color: var(--muted); }
 .group-note + .group-note { margin-top: -2px; }
 .group-note button.link { margin-left: 6px; font-size: 12px; }
+.group-note.notice { font-weight: 500; }
+.group-note.notice.ok { color: var(--ok); }
+.group-note.notice.warn { color: var(--soon); }
+.group-note.notice.error { color: var(--critical); }
 
 .card {
   background: var(--surface);
@@ -216,7 +221,8 @@ button.row-button:hover { background: var(--fill); }
 }
 .step button.primary { flex: 1; }
 .start .sub-list > .list-row { padding-left: calc(var(--row-x) + 30px); }
-.start .sub-list > .list-row + .list-row::before { left: calc(var(--row-x) + 30px); }
+.start .sub-list > .list-row + .list-row::before { left: calc(var(--row-x) + 64px); }
+.sync-programs:not(.sub-list) > .list-row + .list-row::before { left: calc(var(--row-x) + 34px); }
 
 /* --- The summary at the top ----------------------------------------------------------- */
 .expiry-summary .group-head .group-title { color: var(--text); font-size: 15px; font-weight: 600; }
@@ -224,7 +230,7 @@ button.row-button:hover { background: var(--fill); }
 .expiry-summary-list { margin: 0; padding: 0; list-style: none; }
 .expiry-summary-list > li { position: relative; }
 .expiry-summary-list > li + li::before, .expiry-summary-list + .list-row::before {
-  content: ""; position: absolute; top: 0; left: calc(var(--row-x) + 18px); right: 0;
+  content: ""; position: absolute; top: 0; left: calc(var(--row-x) + 34px); right: 0;
   border-top: 0.5px solid var(--separator);
 }
 .expiry-summary-list + .list-row::before { left: var(--row-x); }
@@ -307,15 +313,32 @@ button.expiry-summary-item:hover { background: var(--fill); }
   white-space: pre; resize: vertical;
 }
 
+/* --- Program icons: the site's favicon on a white tile, or initials on the program's colour -- */
+.brand-icon {
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: var(--size); height: var(--size); border-radius: calc(var(--size) * 0.24); overflow: hidden;
+  background: var(--brand); color: #fff; box-shadow: inset 0 0 0 0.5px var(--tile-edge);
+}
+.brand-initials { font-size: calc(var(--size) * 0.42); font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.brand-icon.long .brand-initials { font-size: calc(var(--size) * 0.32); }
+.brand-icon img { position: absolute; inset: 18%; width: 64%; height: 64%; object-fit: contain; }
+.brand-icon.has-favicon { background: #fff; }
+.brand-icon.has-favicon .brand-initials { visibility: hidden; }
+.site-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+
 /* --- Account cards ------------------------------------------------------------------------ */
 .accounts { display: flex; flex-direction: column; gap: 12px; }
 .account { position: relative; padding: 12px var(--row-x) 10px; gap: 12px; }
-.acc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.acc-title { display: flex; align-items: center; gap: 2px; min-width: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-.acc-title .muted { font-weight: 400; font-variant-numeric: tabular-nums; }
+.acc-head { display: flex; align-items: center; gap: 10px; }
+/* The name, and the member number under it in small type, so a long name keeps its room. */
+.acc-title { flex: 1; display: flex; flex-direction: column; min-width: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
+.acc-member { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.acc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.more { margin-right: -6px; color: var(--muted); }
+button.more[aria-expanded="true"] { color: var(--accent); background: var(--accent-tint); }
 /* Drag handle: in the card's left margin, hidden until the card is hovered or it has focus. */
 .drag-handle {
-  position: absolute; left: 0; top: 15px; width: var(--row-x); padding: 0; border-radius: 4px;
+  position: absolute; left: 0; top: 19px; width: var(--row-x); padding: 0; border-radius: 4px;
   color: var(--faint); font-size: 13px; line-height: 1; text-align: center; cursor: grab; opacity: 0;
 }
 .account:hover .drag-handle, .drag-handle:focus-visible { opacity: 1; }
@@ -397,9 +420,9 @@ button.expiry-summary-item:hover { background: var(--fill); }
 /* Awards: rows with a dot for how soon each one expires. */
 .awards-head { margin: 0 0 -6px; font-size: 12px; color: var(--muted); }
 .awards { list-style: none; margin: 0 calc(var(--row-x) * -1); padding: 0; border-top: 0.5px solid var(--separator); }
-.award { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px var(--row-x); }
+.award { position: relative; display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 7px var(--row-x); }
 .award + .award::before {
-  content: ""; position: absolute; top: 0; left: calc(var(--row-x) + 18px); right: 0;
+  content: ""; position: absolute; top: 0; left: var(--row-x); right: 0;
   border-top: 0.5px solid var(--separator);
 }
 .award-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
@@ -422,6 +445,7 @@ button.expiry-summary-item:hover { background: var(--fill); }
 .awards + .muted { margin-top: -4px; }
 
 .acc-foot { display: flex; justify-content: flex-end; margin: -2px 0 0; padding-top: 8px; border-top: 0.5px solid var(--separator); }
+.awards + .acc-foot, .awards ~ .acc-foot { border-top: 0; }
 .acc-foot button.link { font-size: 12px; }
 .account > .muted.small { color: var(--muted); }
 

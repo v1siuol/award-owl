@@ -5,7 +5,7 @@ import { ALL_ORIGINS, PROGRAMS } from '../../lib/programs.js';
 import { clearAll, exportAs, revokePermissions, saveSettings } from '../actions.js';
 import { group, h } from '../dom.js';
 import { siteNames } from '../permissions.js';
-import { THEMES, applyTheme, render, savedTheme, send, showError, ui, writePref } from '../ui.js';
+import { THEMES, applyTheme, render, report, savedTheme, send, showError, ui, writePref } from '../ui.js';
 import { programSwitches } from './programs.js';
 
 const AUTO_RESULT_TEXT = { ok: '成功', partial: '部分成功', 'login-needed': '需要重新登录',
@@ -42,7 +42,7 @@ function debugLogView() {
     try {
       ui.debugLog = ui.debugLog == null ? (await loadDebugLog()).text : null;
     } catch (err) {
-      showError(err);
+      showError(err, 'debug');
     }
     render();
   };
@@ -52,15 +52,15 @@ function debugLogView() {
       const { text, count } = await loadDebugLog();
       if (ui.debugLog != null) ui.debugLog = text;
       if (await copyText(text)) {
-        ui.status = { kind: 'ok', text: `已复制调试日志（${count} 条）。` };
+        report('ok', `已复制调试日志（${count} 条）。`, 'debug');
       } else {
         // The browser refused to copy: show the log with all of it selected, ready for ⌘C.
         ui.debugLog = text;
         selectBox = true;
-        ui.status = { kind: 'warn', text: '浏览器没让插件直接复制。日志已在设置里展开并全选，按 ⌘C（Windows 上按 Ctrl+C）复制。' };
+        report('warn', '没能直接复制。日志已全选，按 ⌘C（Windows 上按 Ctrl+C）复制。', 'debug');
       }
     } catch (err) {
-      showError(err);
+      showError(err, 'debug');
     }
     render();
     if (selectBox) {
@@ -72,10 +72,10 @@ function debugLogView() {
   const clear = async () => {
     await send({ type: 'clearDebugLog' });
     ui.debugLog = ui.debugLog == null ? null : (await loadDebugLog()).text;
-    ui.status = { kind: 'ok', text: '已清空调试日志。' };
+    report('ok', '已清空调试日志。', 'debug');
     render();
   };
-  return group({ title: '诊断信息', note: '只记录抓取步骤、耗时和出错位置，不含会员号、余额、券和网址。只存在这个浏览器里，最多保留 7 天。' },
+  return group({ title: '诊断信息', note: [noticeView('debug'), '只记录抓取步骤、耗时和出错位置，不含会员号、余额、券和网址。只存在这个浏览器里，最多保留 7 天。'] },
     h('div', { class: 'list-row' },
       h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.debugLog != null), onclick: toggle },
         ui.debugLog == null ? '查看调试日志' : '收起'),
@@ -103,9 +103,15 @@ function lastRunLines(auto) {
   });
 }
 
+// Feedback for what was just done in a group, shown right under it (see report in ui.js).
+function noticeView(scope) {
+  const notice = ui.notice?.scope === scope ? ui.notice : null;
+  return notice ? h('p', { class: `group-note notice ${notice.kind}`, role: 'status' }, notice.text) : null;
+}
+
 // A row with its text on the left and the input on the right; saved when the value changes.
-function field(text, input, toPatch) {
-  input.addEventListener('change', () => saveSettings(toPatch(input)));
+function field(text, input, toPatch, scope) {
+  input.addEventListener('change', () => saveSettings(toPatch(input), scope));
   return h('label', { class: 'list-row field' }, h('span', null, text), input);
 }
 
@@ -119,28 +125,28 @@ export function settingsView() {
     render();
   };
   const autoCapture = h('input', { type: 'checkbox', role: 'switch', checked: s.autoCapture });
-  autoCapture.addEventListener('change', () => saveSettings({ autoCapture: autoCapture.checked }));
+  autoCapture.addEventListener('change', () => saveSettings({ autoCapture: autoCapture.checked }, 'refresh'));
   const masked = ui.masked ? '（已打码）' : '';
   return h('div', { class: 'settings' },
     group({
       title: '网站',
-      note: authorized.length
+      note: [noticeView('sites'), authorized.length
         ? h('p', { class: 'group-note' }, `已授予读取 ${siteNames(authorized)} 的权限。`,
-          h('button', { class: 'link', onclick: () => revokePermissions(ALL_ORIGINS, siteNames(authorized)) }, '收回'))
-        : null,
-    }, programSwitches()),
+          h('button', { class: 'link', onclick: () => revokePermissions(ALL_ORIGINS, siteNames(authorized), 'sites') }, '收回'))
+        : null],
+    }, programSwitches({ scope: 'sites' })),
     group({
       title: '自动刷新',
-      note: ['只刷新上面打开的网站。定时刷新只处理抓过的账户。', ...lastRunLines(ui.dashboard?.auto || {})],
+      note: [noticeView('refresh'), '只刷新上面打开的网站。定时刷新只处理抓过的账户。', ...lastRunLines(ui.dashboard?.auto || {})],
     },
     h('label', { class: 'list-row check' }, h('span', null, '访问这些网站时刷新'), autoCapture),
     field('定时刷新间隔（天，0 为关闭）', h('input', { type: 'number', min: 0, max: 90, value: s.autoRefreshDays }),
-      (input) => ({ autoRefreshDays: input.value }))),
-    group({ title: '提醒' },
+      (input) => ({ autoRefreshDays: input.value }), 'refresh')),
+    group({ title: '提醒', note: noticeView('reminders') },
       field('提前几天提醒（逗号分隔）', h('input', { type: 'text', value: s.reminderDays.join(', '), inputmode: 'numeric' }),
-        (input) => ({ reminderDays: input.value })),
+        (input) => ({ reminderDays: input.value }), 'reminders'),
       field('数据几天没更新就提醒', h('input', { type: 'number', min: 1, value: s.staleDays }),
-        (input) => ({ staleDays: input.value }))),
+        (input) => ({ staleDays: input.value }), 'reminders')),
     group({},
       h('div', { class: 'list-row' },
         h('span', null, '外观'),
@@ -148,9 +154,9 @@ export function settingsView() {
           h('button', { type: 'button', 'aria-pressed': String(theme === id), onclick: () => setTheme(id) }, label))),
       )),
     debugLogView(),
-    group({ title: '数据', note: '数据只存在这个浏览器里。' },
-      h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('csv') }, `导出 CSV${masked}`),
-      h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('json') }, `导出 JSON${masked}`),
-      h('button', { type: 'button', class: 'list-row row-button destructive', onclick: clearAll }, '清空所有数据')),
+    group({ title: '数据', note: [noticeView('data'), '数据只存在这个浏览器里。'] },
+      h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('csv', 'data') }, `导出 CSV${masked}`),
+      h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('json', 'data') }, `导出 JSON${masked}`),
+      h('button', { type: 'button', class: 'list-row row-button destructive', onclick: () => clearAll('data') }, '清空所有数据')),
   );
 }

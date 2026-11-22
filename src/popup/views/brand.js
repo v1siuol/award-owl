@@ -1,0 +1,42 @@
+// A program's icon: the site's own favicon, which Chrome keeps locally for sites the user has
+// visited (read through the "favicon" permission, no network), on a tile in the program's colour
+// with its initials, which also stand in when the favicon cannot be loaded.
+
+import { programById } from '../../lib/programs.js';
+import { h } from '../dom.js';
+
+// Tile colour and initials per program, for the fallback and behind the favicon.
+const BRANDS = {
+  hyatt: { color: '#1d4e74', initials: 'Hy' },
+  marriott: { color: '#2b2b2b', initials: 'M' },
+  hilton: { color: '#104c97', initials: 'Hi' },
+  ihg: { color: '#d9581e', initials: 'IHG' },
+  united: { color: '#005daa', initials: 'U' },
+  delta: { color: '#b3172d', initials: 'Δ' },
+  american: { color: '#36495a', initials: 'AA' },
+  alaska: { color: '#01426a', initials: 'AS' },
+  bilt: { color: '#111111', initials: 'B' },
+};
+
+// chrome-extension://<id>/_favicon/?pageUrl=…; null where there is no extension (the preview).
+function faviconUrl(pageUrl, size) {
+  const base = globalThis.chrome?.runtime?.getURL?.('/_favicon/');
+  return base ? `${base}?pageUrl=${encodeURIComponent(pageUrl)}&size=${size}` : null;
+}
+
+export function brandIcon(programId, size = 24) {
+  const program = programById(programId);
+  const brand = BRANDS[programId] || { color: '#8e8e93', initials: (program?.name || '?').slice(0, 1) };
+  const src = program && faviconUrl(program.openUrl, size * 2);
+  const tile = h('span', {
+    class: `brand-icon${brand.initials.length > 2 ? ' long' : ''}`, 'aria-hidden': 'true',
+    style: `--brand: ${brand.color}; --size: ${size}px`,
+  }, h('span', { class: 'brand-initials' }, brand.initials));
+  if (src) {
+    const img = h('img', { src, alt: '', width: size, height: size, decoding: 'async' });
+    img.addEventListener('load', () => tile.classList.add('has-favicon'));
+    img.addEventListener('error', () => img.remove());
+    tile.append(img);
+  }
+  return tile;
+}
