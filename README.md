@@ -5,7 +5,7 @@
 ## 工作方式
 
 1. 在 Chrome 登录要同步的账户。
-2. 点插件图标，在「同步项目」里勾选要同步的项目，再点「一键抓取」。默认各项都未勾选，选择会自动保存。勾选多个项目时，弹窗分别显示进度。后台项目可以并行抓取，Delta 和 Bilt 的前台读取会依次进行。
+2. 点插件图标，展开「同步项目」，打开要同步的项目，再点「一键抓取」。默认各项都是关闭的，选择会自动保存。同步多个项目时，弹窗分别显示进度。后台项目可以并行抓取，Delta 和 Bilt 的前台读取会依次进行。
    每个网站各自计时，整次抓取更新最多用 1 分钟。需要重新登录时，弹窗会提供登录按钮。
    抓取完成后，弹窗会突出显示本次积分、到期日、会籍和券的变动。
    抓取期间插件每 20 秒调用一次 Chrome 接口，防止 Chrome 把后台脚本停掉、留下没关的后台标签页；万一还是被停掉，下次启动时会关掉留下的标签页。
@@ -40,14 +40,14 @@
    - My United 的 Wallet 会同步账户里列出的 Future Flight Credit 和 Travel Certificate 的剩余金额及截止日期。需要单独查询的额度可在 [United Travel Credits](https://www.united.com/en/us/fly/travel/credit.html) 用确认号或 PIN 查询。
    - 「一键抓取」核对会员号后会打开 TravelBank 明细页，读取总余额及网站列出的到期金额。金额与期限会显示在账户卡片里，并用于到期提醒。
    - 保级进度读取 My United 当前资格年度的 PQP 和 PQF。账户有显示时，也会同步 PlusPoints 余额和分批到期日，以及 Wallet 里 United Club 单次通行证的有效期。
-   - 勾选 United 后，点「管理 United 追踪项」添加或移除各类数据。移除后立即从弹窗和导出中隐藏，并停止刷新及到期提醒。移除全部追踪项会暂停 United 的抓取。
-   **Delta Air Lines**：在「同步项目」勾选 Delta Air Lines 并授权读取 `www.delta.com`。插件从账户页读取 SkyMiles 可兑换里程、当前会籍和会员号后 4 位。SkyMiles 里程不过期。[SkyMiles 条款](https://www.delta.com/us/en/skymiles/program-resources/program-rules)
+   - 打开 United 后，点「管理 United 追踪项」添加或移除各类数据。移除后立即从弹窗和导出中隐藏，并停止刷新及到期提醒。移除全部追踪项会暂停 United 的抓取。
+   **Delta Air Lines**：在「同步项目」打开 Delta Air Lines 并授权读取 `www.delta.com`。插件从账户页读取 SkyMiles 可兑换里程、当前会籍和会员号后 4 位。SkyMiles 里程不过期。[SkyMiles 条款](https://www.delta.com/us/en/skymiles/program-resources/program-rules)
    - 「一键抓取」使用前台标签页读取账户和证书，完成后回到原标签页。定时刷新继续使用后台标签页。
    - **My SkyMiles** 的 **MQD Earning Summary** 提供本资格年度已入账的 MQD。弹窗显示 Medallion 进度条、下一档差距和 12 月 31 日的资格截止日。[Medallion 资格规则](https://www.delta.com/us/en/skymiles/medallion-program/how-to-qualify)
    - **Certificates, eCredits & Vouchers** 同步账户列出的 Companion Certificate、eCredit 和未使用电子客票，也会读取网页显示的金额与到期日。证书列表加载不完整时保留上次的结果。兑换号和票号不保存。Companion Certificate 的期限用于提醒完成旅行。[Companion Certificate 条款](https://www.delta.com/us/en/booking-information/companion-certificates)
-   **American Airlines AAdvantage**：勾选 American Airlines 并授权读取 `www.aa.com`。插件从 **Account summary** 读取可兑换里程、页面显示的到期日、当前会籍和会员号后 4 位。Loyalty Points 进度条显示下一档会籍差距，资格期从 3 月 1 日到次年 2 月最后一天。[AAdvantage FAQ](https://www.aa.com/pubcontent/en_US/aadvantage-program/answers-support/aadvantage-faq.html)
+   **American Airlines AAdvantage**：打开 American Airlines 并授权读取 `www.aa.com`。插件从 **Account summary** 读取可兑换里程、页面显示的到期日、当前会籍和会员号后 4 位。Loyalty Points 进度条显示下一档会籍差距，资格期从 3 月 1 日到次年 2 月最后一天。[AAdvantage FAQ](https://www.aa.com/pubcontent/en_US/aadvantage-program/answers-support/aadvantage-faq.html)
    - **Travel credit** 同步账户列出的 Trip Credit 和 Flight Credit，读取金额与期限，并接入到期提醒和导出。列表加载不完整时保留原有数据。票号和旅行额度号码不保存。[American Airlines 旅行额度说明](https://www.aa.com/web/i18n/customer-service/payment-options/travel-credit.html)
-   **Alaska Airlines Atmos Rewards**：勾选 Alaska Airlines 并授权读取 `www.alaskaair.com`。插件从 **Account Overview** 读取可兑换积分、当前会籍、会员号后 4 位和当年 Status Points。进度条显示下一档会籍差距和 12 月 31 日的资格截止日。[Atmos Rewards 会籍规则](https://news.alaskaair.com/loyalty/atmos-rewards-2026-expanded-status-earning-bew-partnerships-and-exclusive-perks-announced/)
+   **Alaska Airlines Atmos Rewards**：打开 Alaska Airlines 并授权读取 `www.alaskaair.com`。插件从 **Account Overview** 读取可兑换积分、当前会籍、会员号后 4 位和当年 Status Points。进度条显示下一档会籍差距和 12 月 31 日的资格截止日。[Atmos Rewards 会籍规则](https://news.alaskaair.com/loyalty/atmos-rewards-2026-expanded-status-earning-bew-partnerships-and-exclusive-perks-announced/)
    - **Wallet** 同步资金可用余额、账户内的旅行额度、升级券及折扣／同伴票，支持到期提醒和导出。权益列表加载不完整时保留原有数据。兑换码和支付卡信息不保存。[Alaska 折扣与同伴票说明](https://www.alaskaair.com/shared/tips/AboutDiscountCodes.aspx)
    **Bilt**：Bilt 在后台标签页里只加载积分、等级和 Bilt Cash，**从不加载交易记录**（实测：Rewards Activity 等了 22 秒什么都没有，Wallet 上 Bilt 卡的「Recent activity」也一直是空的），而前台不到 1 秒就全部出来。所以：
    - **一键抓取**时，插件在**前台**新开一个标签页，依次读 **Wallet**（`/wallet`）和 **Rewards Activity**（`/rewards/activity`），读完切回你原来的标签页，再关掉它。切到前台会关掉插件弹窗，抓取照样跑完，结束后发通知，10 分钟内重新打开弹窗也能看到结果。读的时候如果你自己切到别的标签页，插件不会把你拉回来。
@@ -69,7 +69,7 @@
 
 ## 自动更新（可选，默认关闭）
 
-在弹窗的「设置」里打开。访问时刷新和定时后台刷新可独立开启，都只刷新已勾选的同步项目，并使用对应的网站读取权限。
+在弹窗的「设置」里打开。访问时刷新和定时后台刷新可独立开启，都只刷新已打开的同步项目，并使用对应的网站读取权限。
 
 - **访问已登录的同步项目时刷新**：
   - 在 Hyatt 的 My Awards 或 Account Activity 页面上，直接读当前页，不产生额外的网络请求。Marriott 的券要点按钮才出来，所以不碰你正在看的页面，改走下面的后台刷新。
@@ -85,7 +85,7 @@
 1. 打开 `chrome://extensions`
 2. 打开右上角「开发者模式」
 3. 点「加载已解压的扩展程序」，选择这个文件夹（有 `manifest.json` 的那一层）
-4. 把插件固定到工具栏，在弹窗勾选同步项目，登录对应的网站，再点「一键抓取」并授权。
+4. 把插件固定到工具栏，在弹窗打开要同步的项目，登录对应的网站，再点「一键抓取」并授权。
 
 改了代码之后，在 `chrome://extensions` 里点插件卡片上的刷新按钮，再重新打开弹窗。
 

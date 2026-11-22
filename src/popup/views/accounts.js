@@ -77,7 +77,7 @@ export function accountsView() {
   if (!accounts.length) {
     return h('section', { class: 'empty' },
       h('p', null, '还没有数据'),
-      h('p', { class: 'muted small' }, '勾选同步项目，登录对应的网站，然后点「一键抓取」。'),
+      h('p', { class: 'muted small' }, '打开要同步的项目，登录对应的网站，然后点「一键抓取」。'),
     );
   }
   return h('section', { class: 'accounts' },

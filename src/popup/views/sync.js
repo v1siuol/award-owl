@@ -2,7 +2,7 @@
 
 import { oneClickStatus } from '../../lib/one-click-status.js';
 import { PROGRAMS, activeTrackers, selectedPrograms, syncablePrograms } from '../../lib/programs.js';
-import { h } from '../dom.js';
+import { group, h, icon } from '../dom.js';
 import { programsWithoutPermission, requestHostPermission, siteNames } from '../permissions.js';
 import { render, send, showError, ui } from '../ui.js';
 
@@ -59,48 +59,58 @@ const setTracker = (program, trackerId, enabled) =>
   saveChoice({ type: 'setTracker', programId: program.id, trackerId, enabled },
     { focusId: `track-${program.id}-${trackerId}`, clearStatus: () => true, failure: '无法更新追踪项。' });
 
-// A program's switchable parts (program.trackers), folded behind a "manage" link.
-function trackingView(program, disabled) {
+// A row that shows or hides the rows under it, with its current value and a chevron.
+function disclosureRow({ id, label, value, open, onToggle }) {
+  return h('button', {
+    type: 'button', class: 'list-row disclosure', id, 'aria-expanded': String(open),
+    onclick: () => {
+      onToggle();
+      render();
+      document.getElementById(id)?.focus();
+    },
+  }, h('span', null, label), h('span', { class: 'row-value' }, value, icon('chevron')));
+}
+
+// A program's switchable parts (program.trackers), folded behind a "manage" row.
+function trackingRows(program, disabled) {
   const { title, items } = program.trackers;
   const active = activeTrackers(program, ui.dashboard?.settings);
   const open = ui.openTrackers === program.id;
-  const toggleId = `manage-${program.id}-tracking`;
-  return h('div', { class: 'tracking-options' },
-    h('div', { class: 'tracking-toolbar' },
-      h('button', { class: 'link', 'aria-expanded': String(open), id: toggleId, onclick: () => {
-        ui.openTrackers = open ? null : program.id;
-        render();
-        document.getElementById(toggleId)?.focus();
-      } }, title),
-      h('span', { class: 'muted small' }, `已追踪 ${active.length} 项`)),
-    open ? h('ul', { class: 'tracking-list' }, items.map(({ id, label }) => {
+  return [
+    disclosureRow({ id: `manage-${program.id}-tracking`, label: title, value: `已追踪 ${active.length} 项`, open,
+      onToggle: () => { ui.openTrackers = open ? null : program.id; } }),
+    open ? h('ul', { class: 'sub-list' }, items.map(({ id, label }) => {
       const enabled = active.includes(id);
       const action = enabled ? '移除' : '添加';
-      return h('li', null, h('span', null, label),
-        h('button', { id: `track-${program.id}-${id}`, class: enabled ? 'link' : 'link tracking-add',
+      return h('li', { class: 'list-row' }, h('span', null, label),
+        h('button', { id: `track-${program.id}-${id}`, class: enabled ? 'link destructive' : 'link',
           'aria-label': `${action} ${label}`, disabled, onclick: () => setTracker(program, id, !enabled) }, action));
     })) : null,
-  );
+  ];
 }
 
 export function syncView() {
   const programs = selectedPrograms(ui.dashboard?.settings);
   const syncable = syncablePrograms(ui.dashboard?.settings);
   const blocked = !ui.dashboard || ui.busy || ui.savingPrograms;
-  return h('section', { class: 'card tab' },
-    h('p', { class: 'tab-title' }, '抓取积分、里程和券'),
-    h('fieldset', { class: 'sync-programs', disabled: blocked },
-      h('legend', null, '同步项目'),
-      h('div', { class: 'row' }, PROGRAMS.map((program) => h('label', { class: 'check' },
+  // Decided once, when the popup has its data: open when nothing is chosen yet, since choosing
+  // is the first thing to do, folded otherwise. After that only the user folds or opens it.
+  if (ui.showPrograms == null && ui.dashboard) ui.showPrograms = !programs.length;
+  const open = ui.showPrograms ?? false;
+  return group({ title: '抓取积分、里程和券', cls: 'sync' },
+    disclosureRow({ id: 'sync-toggle', label: '同步项目', value: programs.length ? `已选 ${programs.length} 个` : '未选择', open,
+      onToggle: () => { ui.showPrograms = !open; } }),
+    open ? h('fieldset', { class: 'sync-programs sub-list', disabled: blocked },
+      h('legend', { class: 'visually-hidden' }, '同步项目'),
+      PROGRAMS.map((program) => h('label', { class: 'list-row check' },
+        h('span', null, program.name),
         h('input', {
-          id: `sync-${program.id}`, type: 'checkbox', checked: programs.includes(program),
+          id: `sync-${program.id}`, type: 'checkbox', role: 'switch', checked: programs.includes(program),
           onchange: (event) => setSyncProgram(program.id, event.target.checked),
         }),
-        program.name,
-      ))),
-    ),
-    programs.filter((program) => program.trackers).map((program) => trackingView(program, blocked)),
-    h('div', { class: 'row' },
+      ))) : null,
+    programs.filter((program) => program.trackers).map((program) => trackingRows(program, blocked)),
+    h('div', { class: 'list-row action' },
       h('button', { class: 'primary', disabled: blocked || !syncable.length, onclick: oneClick }, ui.busy ? '抓取中…' : '一键抓取'),
     ),
   );

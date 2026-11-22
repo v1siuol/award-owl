@@ -1,7 +1,7 @@
 // The settings card: appearance, reminders, automatic refresh, permissions and clearing data.
 
 import { ALL_ORIGINS, PROGRAMS, syncablePrograms } from '../../lib/programs.js';
-import { h } from '../dom.js';
+import { group, h } from '../dom.js';
 import { autoEnabled, programsWithoutPermission, requestHostPermission, siteNames } from '../permissions.js';
 import { THEMES, applyTheme, refresh, render, savedTheme, send, showError, ui, writePref } from '../ui.js';
 
@@ -72,21 +72,20 @@ function debugLogView() {
     ui.status = { kind: 'ok', text: '已清空调试日志。' };
     render();
   };
-  return [
-    h('div', { class: 'setting-row' },
-      h('span', null, '诊断信息'),
+  return group({ title: '诊断信息', note: '只记录抓取步骤、耗时和出错位置，不含会员号、余额、券和网址。只存在这个浏览器里，最多保留 7 天。' },
+    h('div', { class: 'list-row' },
+      h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.debugLog != null), onclick: toggle },
+        ui.debugLog == null ? '查看调试日志' : '收起'),
       h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.debugLog != null), onclick: toggle },
-          ui.debugLog == null ? '查看调试日志' : '收起'),
         h('button', { type: 'button', class: 'link', onclick: copy }, '复制'),
-        h('button', { type: 'button', class: 'link', onclick: clear }, '清空'),
+        h('button', { type: 'button', class: 'link destructive', onclick: clear }, '清空'),
       ),
     ),
     ui.debugLog != null
-      ? h('textarea', { class: 'debug-log', readonly: true, rows: 10, 'aria-label': '调试日志', spellcheck: 'false' }, ui.debugLog)
+      ? h('div', { class: 'list-row' },
+        h('textarea', { class: 'debug-log', readonly: true, rows: 10, 'aria-label': '调试日志', spellcheck: 'false' }, ui.debugLog))
       : null,
-    h('p', { class: 'muted small' }, '只记录抓取步骤、耗时和出错位置，不含会员号、余额、券和网址。只存在这个浏览器里，最多保留 7 天。'),
-  ];
+  );
 }
 
 // "Hyatt 上次刷新：…，成功", with a link to the page a site dialog blocked.
@@ -97,7 +96,7 @@ function lastRunLines(auto) {
       ? `（${p.pages.find(({ page }) => page === a.lastTimeout.page)?.label || a.lastTimeout.page}：${a.lastTimeout.detail}）` : '';
     const line = `${p.name} 上次刷新：${new Date(a.lastAttemptAt).toLocaleString('zh-CN', { hour12: false })}，${AUTO_RESULT_TEXT[a.lastResult] || a.lastResult}${timeout}`;
     const page = p.pages.find(({ page }) => page === a.lastBlockedPage);
-    return h('p', { class: 'muted small' }, line, page ? h('button', { class: 'link', onclick: () => chrome.tabs.create({ url: page.url }) }, '打开账户页') : null);
+    return h('p', { class: 'group-note' }, line, page ? h('button', { class: 'link', onclick: () => chrome.tabs.create({ url: page.url }) }, '打开账户页') : null);
   });
 }
 
@@ -152,29 +151,33 @@ export function settingsView() {
     applyTheme(id);
     render();
   };
-  return h('section', { class: 'card settings' },
-    h('div', { class: 'setting-row' },
-      h('span', null, '外观'),
-      h('div', { class: 'segmented', role: 'group', 'aria-label': '外观' }, THEMES.map(([id, label]) =>
-        h('button', { type: 'button', 'aria-pressed': String(theme === id), onclick: () => setTheme(id) }, label))),
-    ),
-    h('hr'),
-    h('label', null, h('span', null, '提前几天提醒（逗号分隔）'), days),
-    h('label', null, h('span', null, '账户数据几天没刷新就提醒'), stale),
-    h('hr'),
-    h('label', { class: 'check' }, autoCapture, h('span', null, '访问已登录的同步项目时刷新')),
-    h('label', null, h('span', null, '定时后台刷新间隔（天，0 = 关闭定时刷新）'), refreshDays),
-    h('p', { class: 'muted small' },
-      '两项独立设置，都只刷新已勾选的同步项目。定时刷新只处理抓过的账户。'),
-    ...lastRunLines(ui.dashboard?.auto || {}),
-    authorized.length
-      ? h('p', { class: 'muted small' }, `已授予读取 ${siteNames(authorized)} 的权限。`,
-        h('button', { class: 'link', onclick: revoke }, '收回'))
-      : null,
-    h('hr'),
-    ...debugLogView(),
-    h('hr'),
-    h('div', { class: 'row' },
+  // A row with its text on the left and the input on the right.
+  const field = (text, input) => h('label', { class: 'list-row field' }, h('span', null, text), input);
+  return h('div', { class: 'settings', role: 'region', 'aria-label': '设置' },
+    group({},
+      h('div', { class: 'list-row' },
+        h('span', null, '外观'),
+        h('div', { class: 'segmented', role: 'group', 'aria-label': '外观' }, THEMES.map(([id, label]) =>
+          h('button', { type: 'button', 'aria-pressed': String(theme === id), onclick: () => setTheme(id) }, label))),
+      )),
+    group({ title: '提醒' },
+      field('提前几天提醒（逗号分隔）', days),
+      field('账户数据几天没刷新就提醒', stale)),
+    group({
+      title: '自动刷新',
+      note: [
+        '两项独立设置，都只刷新已打开的同步项目。定时刷新只处理抓过的账户。',
+        ...lastRunLines(ui.dashboard?.auto || {}),
+        authorized.length
+          ? h('p', { class: 'group-note' }, `已授予读取 ${siteNames(authorized)} 的权限。`,
+            h('button', { class: 'link', onclick: revoke }, '收回'))
+          : null,
+      ].filter(Boolean),
+    },
+    h('label', { class: 'list-row check' }, h('span', null, '访问已登录的同步项目时刷新'), autoCapture),
+    field('定时后台刷新间隔（天，0 = 关闭定时刷新）', refreshDays)),
+    debugLogView(),
+    h('div', { class: 'settings-actions' },
       h('button', { class: 'primary', onclick: save }, '保存'),
       h('button', { class: 'danger', onclick: clear }, '清空所有数据'),
     ),

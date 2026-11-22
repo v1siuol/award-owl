@@ -9,6 +9,7 @@ export const ui = {
   dashboard: null,
   status: null, // { kind: 'ok' | 'warn' | 'error', text, details?, actions?, progress? }
   showSettings: false,
+  showPrograms: null, // the sync program list: open, folded, or null to decide from the selection
   openTrackers: null, // id of the program whose tracker list is expanded
   busy: false,
   savingPrograms: false,

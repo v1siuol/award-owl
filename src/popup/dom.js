@@ -10,11 +10,20 @@ export function h(tag, attrs, ...children) {
     else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
     else el.setAttribute(key, value === true ? '' : value);
   }
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child == null || child === false) continue;
     el.append(child instanceof Node ? child : String(child));
   }
   return el;
+}
+
+// A grouped list in the system style: an optional title above an inset card of rows, and an
+// optional note under it. `head` can replace the title with a whole header row.
+export function group({ title = null, head = null, note = null, cls = '', label = null } = {}, ...rows) {
+  return h('section', { class: `group${cls ? ` ${cls}` : ''}`, 'aria-label': label },
+    head || (title ? h('h2', { class: 'group-title' }, title) : null),
+    rows.flat().filter(Boolean).length ? h('div', { class: 'card' }, rows) : null,
+    note ? (Array.isArray(note) ? note : [note]).map((n) => (typeof n === 'string' ? h('p', { class: 'group-note' }, n) : n)) : null);
 }
 
 // Line icons (24×24, stroked like the text around them), drawn as SVG.
@@ -23,6 +32,7 @@ const ICONS = {
     ['path', { d: 'M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0' }],
     ['circle', { cx: 12, cy: 12, r: 3 }],
   ],
+  chevron: [['path', { d: 'm9 6 6 6-6 6' }]],
   'eye-off': [
     ['path', { d: 'M10.73 5.08a10.74 10.74 0 0 1 11.2 6.57 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49' }],
     ['path', { d: 'M14.08 14.16a3 3 0 0 1-4.24-4.24' }],

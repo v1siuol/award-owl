@@ -74,7 +74,8 @@ function balanceStats(acc) {
 // Small boxes share one row (two or three columns, by how many there are); wide ones follow.
 function statsGrid(boxes, ...wide) {
   const small = boxes.filter(Boolean);
-  return h('dl', { class: 'stats', style: `grid-template-columns: repeat(${Math.min(3, Math.max(1, small.length))}, minmax(0, 1fr))` },
+  const columns = Math.min(3, Math.max(1, small.length));
+  return h('dl', { class: 'stats', style: `grid-template-columns: repeat(${columns}, minmax(0, 1fr)); --columns: ${columns}` },
     small, wide.filter(Boolean));
 }
 
@@ -82,6 +83,7 @@ function awardView(a) {
   const when = a.expiresAt ? `${a.deadlineLabel || '到期'} ${a.expiresAt}` : a.expiresText || '页面没写过期日';
   const { name, value } = rewardParts(a);
   return h('li', { class: `award ${a.urgency}` },
+    h('span', { class: 'dot', 'aria-hidden': 'true' }),
     h('div', { class: 'award-main' },
       h('span', { class: `award-label${a.details?.length ? ' info' : ''}`, 'data-tip': a.details?.join('\n') || null },
         name, value ? h('b', { class: 'award-value' }, ` ${a.amount != null ? shownMoney(a) : value}`) : null),
@@ -123,6 +125,6 @@ export function accountView(acc, handle = null) {
       ? h('ul', { class: 'awards' }, current.map(awardView))
       : tracksAwards ? h('p', { class: 'muted small' }, acc.awardsCapturedAt ? '账户里没有能用的券。' : '还没读到券的数据。') : null,
     expired ? h('p', { class: 'muted small' }, `另有 ${expired} 项已过期。`) : null,
-    h('div', { class: 'acc-foot' }, h('button', { class: 'link', onclick: remove }, '删除这条记录')),
+    h('div', { class: 'acc-foot' }, h('button', { class: 'link destructive', onclick: remove }, '删除这条记录')),
   );
 }
