@@ -69,13 +69,13 @@ test('htmlToLines keeps inline text together and drops scripts', () => {
 
 test('settings normalization', () => {
   const defaults = {
-    reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, syncPrograms: [], notifications: true,
+    reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, autoRefreshDays: 0, syncPrograms: [], notifications: true,
   };
   assert.deepEqual(normalizeSettings(), defaults);
   assert.deepEqual(normalizeSettings({ reminderDays: '7， 30,30 abc 90', staleDays: '14' }), { ...defaults, reminderDays: [90, 30, 7], staleDays: 14 });
   assert.deepEqual(normalizeSettings({ reminderDays: '', staleDays: 'x' }), defaults);
-  assert.deepEqual(normalizeSettings({ autoCapture: true, autoRefreshDays: '7' }), { ...defaults, autoCapture: true, autoRefreshDays: 7 });
-  assert.equal(normalizeSettings({ autoCapture: 'yes' }).autoCapture, false, 'only a real boolean turns it on');
+  assert.deepEqual(normalizeSettings({ autoCapture: false, autoRefreshDays: '7' }), { ...defaults, autoCapture: false, autoRefreshDays: 7 });
+  assert.equal(normalizeSettings({ autoCapture: 'no' }).autoCapture, true, 'only a real false turns refresh on visit off');
   assert.equal(normalizeSettings({ autoRefreshDays: 500 }).autoRefreshDays, 90);
   assert.equal(normalizeSettings({ autoRefreshDays: -3 }).autoRefreshDays, 0);
   assert.equal(normalizeSettings({ autoRefreshDays: 2.5 }).autoRefreshDays, 0);
@@ -85,13 +85,13 @@ test('settings normalization', () => {
   assert.equal(normalizeSettings({ notifications: 'no' }).notifications, true, 'only a real false turns them off');
 });
 
-test('refresh on visiting hyatt.com: off by default, at most once a day', () => {
+test('refresh on visiting hyatt.com: on by default, at most once a day', () => {
   // Local-time timestamps, so the calendar-day check does not depend on the machine's time zone.
   const local = (d, h) => new Date(2026, 10, d, h).toISOString();
   const now = Date.parse(local(20, 21));
-  const on = normalizeSettings({ autoCapture: true, syncPrograms: ['hyatt'] });
+  const on = normalizeSettings({ syncPrograms: ['hyatt'] });
   const at = (iso) => applyCapture({}, [], record({ capturedAt: iso })).records;
-  assert.deepEqual(shouldRefreshOnVisit({ records: {}, settings: normalizeSettings(), now }), { due: false, reason: 'off' });
+  assert.deepEqual(shouldRefreshOnVisit({ records: {}, settings: normalizeSettings({ autoCapture: false, syncPrograms: ['hyatt'] }), now }), { due: false, reason: 'off' });
   assert.deepEqual(shouldRefreshOnVisit({ records: {}, settings: on, now }), { due: true, reason: 'never' });
   assert.deepEqual(shouldRefreshOnVisit({ records: at(local(20, 0)), settings: on, now }), { due: false, reason: 'today' }, 'earlier today');
   assert.deepEqual(shouldRefreshOnVisit({ records: at(local(19, 23)), settings: on, now }), { due: true, reason: 'stale' }, 'late yesterday');
@@ -121,6 +121,9 @@ test('background refresh schedule', () => {
     shouldAutoRefresh({ records, settings, now, auto: { lastAttemptAt: '2026-11-19T08:00:00.000Z', lastResult: 'login-needed' } }),
     { due: true, reason: 'stale' },
   );
+  assert.deepEqual(shouldAutoRefresh({ records, settings, now, auto: { lastAttemptAt: '2026-11-19T08:00:00.000Z', loginFailures: 2 } }),
+    { due: false, reason: 'needs-login' }, 'two signed-out refreshes in a row pause it');
+  assert.equal(shouldAutoRefresh({ records, settings, now, auto: { loginFailures: 1 } }).due, true);
   const otherPageOnly = applyCapture({}, [], record({ sourcePage: 'other' })).records;
   assert.equal(shouldAutoRefresh({ records: otherPageOnly, settings, now }).reason, 'never', 'only awards-page captures count');
 });

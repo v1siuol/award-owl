@@ -6,7 +6,7 @@ import { isSignedIn } from '../page/read-page.js';
 import { captureCurrentPage, isRunning, readAccountPages } from './capture.js';
 import { logEvent } from './debug.js';
 import { notifyCaptureTimeout, notifyRelogin } from './notify.js';
-import { hasHostPermission, loadSettings, loadState } from './state.js';
+import { hasHostPermission, loadSettings, loadState, updateAuto } from './state.js';
 import { isRefreshTab, normalWindowId } from './tabs.js';
 
 const VISIT_DEBOUNCE_MS = 2 * 60 * 1000;
@@ -25,17 +25,27 @@ const checking = new Map();
 const busy = (tabId, program) => isRefreshTab(tabId) || isRunning(program.id);
 const visitedRecently = (tabId) => Date.now() - (recentVisits.get(tabId) || 0) < VISIT_DEBOUNCE_MS;
 
-// Account pages that can be read in place need no background tab. These pages show account data
-// only to a signed-in user, so a read that found none (signed out, still loading) does not count.
+// Account pages that can be read in place need no background tab. The page is the one the user is
+// looking at, so the read is passive: it clicks and scrolls nothing and takes what is shown. These
+// pages show account data only to a signed-in user, so a read that found none (signed out, still
+// loading) does not count. A list shown only in part ("Show more") is left to the daily read in a
+// background tab, which can expand it.
 async function onAccountPageVisit(tabId, program) {
   if (busy(tabId, program) || visitedRecently(tabId)) return;
   const { settings } = await loadState();
   if (!settings.autoCapture || !canSyncProgram(settings, program.id) || !(await hasHostPermission(program.origins))) return;
   if (busy(tabId, program)) return;
-  const res = await captureCurrentPage(tabId, 'auto-visit');
-  if (res.ok) recentVisits.set(tabId, Date.now());
+  const res = await captureCurrentPage(tabId, 'auto-visit', { passive: true });
   logEvent('visit', { program: program.id, ok: Boolean(res.ok), reason: res.reason });
   if (res.reason === 'timeout' && canSyncProgram(await loadSettings(), program.id)) notifyCaptureTimeout(program);
+  if (!res.ok) return;
+  recentVisits.set(tabId, Date.now());
+  const state = await loadState();
+  // Signed in again: a paused scheduled refresh starts again.
+  if (state.auto[program.id]?.loginFailures) await updateAuto(program.id, { loginFailures: 0 });
+  if (!res.partial?.length || busy(tabId, program)) return;
+  const visit = shouldRefreshOnVisit({ records: state.records, settings: state.settings, auto: state.auto[program.id], program: program.id });
+  if (visit.due) await readAccountPages(program, 'auto-visit');
 }
 
 // Any other page of the site: once the page shows the user signed in, and if this program was not

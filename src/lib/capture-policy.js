@@ -3,6 +3,7 @@
 
 import { captureChangeDetails } from './capture-changes.js';
 import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
+import { loginAction } from './login-wait.js';
 import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from './dialog-block.js';
 
 export const CAPTURE_TIMEOUT_ERROR = '抓取超时（1 分钟）。';
@@ -13,7 +14,10 @@ export function syncDisabled(program) {
 
 // What readPage returned and the parse, turned into the record to save or the reason not to.
 // readOnly: a balance-only read of a tab the user has open (it must match expectedMember).
+// partial: lists a passive read left unexpanded; like a blocked one, an incomplete award list never
+// replaces the stored one, but it is not the site's fault, so nothing is reported.
 export function capturedRecord({ program, read, parsed, source, readOnly = false, expectedMember = null }) {
+  const partial = (read.partial || []).filter((field) => field === 'awards');
   const diagnostics = {
     ...parsed.diagnostics,
     ready: read.ready, opened: read.opened, expandClicks: read.expandClicks, lazyLoaded: read.lazyLoaded, waitedMs: read.waitedMs,
@@ -25,7 +29,7 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
     const error = onAccountPage ? parsed.error : '这个页面上没有积分和券的信息。点「一键抓取」，插件会自己去账户页面读。';
     return { ...parsed, error, blocked, reason: onAccountPage ? parsed.reason || 'no-data' : 'not-account-page', diagnostics };
   }
-  let record = withoutBlockedAwards({ ...parsed.record, captureSource: source }, blocked);
+  let record = withoutBlockedAwards({ ...parsed.record, captureSource: source }, [...blocked, ...partial]);
   if (readOnly) {
     const member = record.account.memberLast4;
     if (record.points.balance == null || !member || (expectedMember && member !== expectedMember)) {
@@ -38,7 +42,7 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
     return { ok: false, reason: 'no-data', error: '券列表还没加载出来，等页面加载完再试。', diagnostics };
   }
   if (!onAccountPage) return { ok: false, reason: 'not-account-page', error: '不在账户页面。' };
-  return { ok: true, record, blocked, diagnostics };
+  return { ok: true, record, blocked, diagnostics, ...(partial.length && { partial }) };
 }
 
 // The tab did not end up on the page a run opened. Either the site sent it back to an account
@@ -147,7 +151,7 @@ export function programSummary(program, res) {
   if (program.id === CHASE.id && (result === 'login-needed' || first?.reason === 'balance-unavailable')) {
     return { ...base, ok: false, skipped: true, text: 'Chase 尚未显示可用积分。在官网登录后会自动继续。', action: CHASE_LOGIN_ACTION };
   }
-  const login = { label: `登录 ${program.site}`, url: program.openUrl };
+  const login = loginAction(program, `登录 ${program.site}`);
   if (result === 'login-needed') {
     return {
       ...base,

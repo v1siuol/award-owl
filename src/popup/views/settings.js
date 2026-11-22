@@ -2,7 +2,8 @@
 // and the data. Every change is saved as it is made; there is no save button.
 
 import { ALL_ORIGINS, PROGRAMS, selectedPrograms } from '../../lib/programs.js';
-import { clearAll, exportAs, revokePermissions, saveSettings } from '../actions.js';
+import { refreshPaused } from '../../lib/schedule.js';
+import { clearAll, exportAs, revokePermissions, saveSettings, startLogin } from '../actions.js';
 import { group, h } from '../dom.js';
 import { siteNames } from '../permissions.js';
 import { THEMES, applyTheme, render, report, savedTheme, send, showError, ui, writePref } from '../ui.js';
@@ -97,7 +98,8 @@ function debugLogView() {
   );
 }
 
-// "Hyatt 上次刷新：…，成功", with a link to the page a site dialog blocked.
+// "Hyatt 上次刷新：…，成功", with a link to the page a site dialog blocked. A site whose scheduled
+// refreshes kept finding it signed out says that they are paused, with a way to sign in.
 function lastRunLines(auto, settings) {
   return selectedPrograms(settings).filter((p) => auto[p.id]?.lastAttemptAt).map((p) => {
     const a = auto[p.id];
@@ -105,7 +107,10 @@ function lastRunLines(auto, settings) {
       ? `（${p.pages.find(({ page }) => page === a.lastTimeout.page)?.label || a.lastTimeout.page}：${a.lastTimeout.detail}）` : '';
     const line = `${p.name} 上次刷新：${new Date(a.lastAttemptAt).toLocaleString('zh-CN', { hour12: false })}，${AUTO_RESULT_TEXT[a.lastResult] || a.lastResult}${timeout}`;
     const page = p.pages.find(({ page }) => page === a.lastBlockedPage);
-    return h('p', { class: 'group-note' }, line, page ? h('button', { class: 'link', onclick: () => chrome.tabs.create({ url: page.url }) }, '打开账户页') : null);
+    const paused = settings.autoRefreshDays > 0 && refreshPaused(a);
+    return h('p', { class: 'group-note' }, line, paused ? '。定时刷新已暂停：连续几次都要重新登录，登录后自动恢复' : null,
+      paused ? h('button', { class: 'link', onclick: () => startLogin(p.id) }, '去登录')
+        : page ? h('button', { class: 'link', onclick: () => chrome.tabs.create({ url: page.url }) }, '打开账户页') : null);
   });
 }
 
@@ -122,7 +127,7 @@ function field(text, input, toPatch, scope) {
 }
 
 export function settingsView() {
-  const s = ui.dashboard?.settings || { reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, notifications: true };
+  const s = ui.dashboard?.settings || { reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, autoRefreshDays: 0, notifications: true };
   const authorized = PROGRAMS.filter((program) => ui.dashboard?.grantedPrograms?.includes(program.id));
   const theme = savedTheme();
   const setTheme = (id) => {

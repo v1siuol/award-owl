@@ -23,9 +23,11 @@ import {
  * source: 'auto-visit' (user opened an account page),
  * 'one-click' / 'auto-refresh' (background tab opened by readAccountPages).
  * onPhase('reading' | 'saving') reports progress for the diagnostics.
+ * passive: the user's own tab (a visit): nothing is clicked or scrolled; a result with `partial`
+ * kept the stored award list because the page showed only part of it.
  */
 async function capture(tabId, source, deadline,
-  { readOnly = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {},
+  { readOnly = false, passive = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {},
     expectedProgram = null, canSave = null } = {}) {
   const tab = await chrome.tabs.get(tabId);
   checkCaptureDeadline(deadline);
@@ -42,6 +44,8 @@ async function capture(tabId, source, deadline,
   // A page the user is looking at is already loaded; a page we just opened may still be rendering.
   const options = { readyMs: 20000, expand: true, maxClicks: 8, ...program.readOptions(tab.url, settings) };
   if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [] });
+  // The user's own tab: read what is shown, click and scroll nothing.
+  if (passive) Object.assign(options, { passive: true, expand: false, open: [] });
   // The page checked above. The tab can move on before or during the read (it may be the user's
   // own tab), and readPage then stops instead of clicking on whatever page is there.
   const page = new URL(tab.url);
@@ -174,7 +178,8 @@ async function readAccountPagesOnce(program, source, onPage) {
   let timedOut = false;
   // Some sites load account data only in a visible tab. For a one-click run the user just
   // asked for, such a program is read in a foreground tab, and the user's tab is brought back after.
-  const foreground = Boolean(program.foregroundRead) && source === 'one-click';
+  // A read right after a sign-in is the user's request too.
+  const foreground = Boolean(program.foregroundRead) && (source === 'one-click' || source === 'login-resume');
   logEvent('run.start', { program: program.id, source, foreground });
   let returnTo = null;
   let phase = null;
@@ -310,6 +315,7 @@ async function readAccountPagesOnce(program, source, onPage) {
   const { result, blocker } = runResult(steps, timedOut);
   const timeout = steps.find(({ reason }) => reason === 'timeout');
   const updateStatus = updateAuto(program.id, {
+    loginFailures: loginFailuresAfter(previous?.loginFailures, result, source, steps),
     lastAttemptAt: startedAt,
     lastResult: result,
     lastBlockedPage: blocker?.page ?? null,
@@ -330,6 +336,13 @@ async function readAccountPagesOnce(program, source, onPage) {
   }
   end(result, changes);
   return { result, steps, changes, previousResult: previous?.lastResult ?? null };
+}
+
+// Scheduled refreshes in a row that found the site signed out (lib/schedule.js pauses them after a
+// few). Any read that worked resets the count; a signed-out one-click or visit says nothing new.
+function loginFailuresAfter(count = 0, result, source, steps) {
+  if (steps[0]?.ok) return 0;
+  return result === 'login-needed' && source === 'auto-refresh' ? count + 1 : count;
 }
 
 // One run per program at a time: the button, the schedule and visits share an in-flight run.

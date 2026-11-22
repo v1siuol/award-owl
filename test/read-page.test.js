@@ -38,6 +38,17 @@ const link = (attrs, document) => ({
   getAttributeNS: (_, name) => attrs[`xlink:${name}`] ?? null,
 });
 
+function useFakePage(t, page) {
+  const saved = Object.fromEntries(['document', 'location', 'window', 'MutationObserver'].map((key) => [key, globalThis[key]]));
+  Object.assign(globalThis, {
+    document: page.document,
+    location: new URL(PAGE),
+    window: { scrollY: 0, innerWidth: 800, innerHeight: 600, scrollTo: () => { page.scrolled = true; }, dispatchEvent: () => {} },
+    MutationObserver: class { observe() {} disconnect() {} },
+  });
+  t.after(() => Object.assign(globalThis, saved));
+}
+
 async function expandClicks(t, page) {
   const saved = Object.fromEntries(['document', 'location', 'window', 'MutationObserver'].map((key) => [key, globalThis[key]]));
   Object.assign(globalThis, {
@@ -77,4 +88,21 @@ test('an expand button in a shadow root whose host sits in a link is never click
 test('an in-page link around an expand button does not stop it', async (t) => {
   const page = fakePage((button, document) => { button.parentElement = link({ href: '#awards' }, document); });
   assert.equal(await expandClicks(t, page), 1);
+});
+
+test('a passive read clicks and scrolls nothing, and says the list it read was only partly shown', async (t) => {
+  const page = fakePage();
+  useFakePage(t, page);
+  const options = { passive: true, expand: false, open: [], readyMs: 0, expandField: 'awards', expectedPage: PAGE };
+  const read = await readPage(options);
+  assert.equal(page.clicks(), 0);
+  assert.equal(page.scrolled, undefined);
+  assert.deepEqual(read.partial, ['awards']);
+});
+
+test('a passive read of a list with no "Show more" left is complete', async (t) => {
+  const page = fakePage((button) => { button.innerText = 'Book now'; button.textContent = 'Book now'; });
+  useFakePage(t, page);
+  const read = await readPage({ passive: true, expand: false, open: [], readyMs: 0, expandField: 'awards', expectedPage: PAGE });
+  assert.equal(read.partial, undefined);
 });

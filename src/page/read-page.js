@@ -12,6 +12,8 @@
 //   3. clicks "Show more / View all / Load more" style controls inside <main> until nothing new appears;
 //   4. scrolls to the bottom once to trigger lazy-loaded lists, then restores the scroll position;
 //   5. returns the page snapshot, then closes the panels opened for this read.
+// A passive read (the user's own tab, read on a visit) does only 1 and 5: it clicks and scrolls
+// nothing, and reports a list it left unexpanded in `partial`.
 // It never clicks anything inside a real link (an anchor with an href) or a submit button, and
 // stops as soon as the tab is no longer on `options.expectedPage`.
 // While it runs it keeps its current stage in globalThis.__awardOwlRead (the extension's
@@ -166,7 +168,7 @@ export async function readPage(options = {}) {
       stage('balance');
       confirmedBalance = drawerBalance();
       const trigger = document.querySelector(points.openFallback);
-      if (!options.readOnly && confirmedBalance == null && trigger && isSafeTarget(trigger) &&
+      if (!options.readOnly && !options.passive && confirmedBalance == null && trigger && isSafeTarget(trigger) &&
           !visible(document.querySelector(points.closeFallback))) {
         const label = trigger.getAttribute('aria-label') || textOf(trigger);
         if (label && !/sign in|join|登录|注册/i.test(label)) {
@@ -302,6 +304,8 @@ export async function readPage(options = {}) {
         }
       }
     }
+    // A passive read leaves "Show more" alone: the list it read is only the part on screen.
+    const partial = options.passive && options.expandField && findExpander() ? [options.expandField] : [];
     const result = {
       url: location.href,
       title: document.title,
@@ -313,6 +317,7 @@ export async function readPage(options = {}) {
       ...(points && { pointsBalance: balance > 0 ? balance : confirmedBalance }),
       ready,
       ...(blocked.size && { blocked: [...blocked] }),
+      ...(partial.length && { partial }),
       opened,
       expandClicks,
       lazyLoaded,

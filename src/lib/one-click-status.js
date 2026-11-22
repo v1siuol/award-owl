@@ -51,7 +51,8 @@ export function oneClickStatus(res, settings) {
   const chaseNeedsAction = results.length === 1 && results[0].action?.type === 'chase-login';
   const timedOut = results.some((r) => r.result === 'timeout');
   let text = (filtered ? null : res?.message) || res?.error || '抓取失败。';
-  if (res?.resumedLogin && results.some((item) => item.programId === 'chase')) text = 'Chase 登录后已完成抓取';
+  const resumed = res?.resumedLogin && results.find((item) => item.programId === res.resumedProgramId);
+  if (resumed?.ok) text = `${res.resumedLogin} 登录后已完成抓取`;
   else if (changed) text = '已更新';
   else if (timedOut) text = '抓取超时';
   else if (chaseNeedsAction) text = '继续读取 Chase 积分';

@@ -1,6 +1,7 @@
 // The result box: a run's outcome, a save that failed, a permission that was refused.
 
-import { startChaseLogin } from '../actions.js';
+import { liveWait } from '../../lib/login-wait.js';
+import { startChaseLogin, startLogin } from '../actions.js';
 import { h } from '../dom.js';
 import { render, shownText, ui } from '../ui.js';
 
@@ -15,7 +16,9 @@ function closeStatus() {
 export function statusView(s) {
   const running = s.progress != null;
   const waiting = ui.chaseLogin?.status === 'waiting' && ui.chaseLogin.expiresAt > Date.now();
-  const actions = s.actions?.filter((a) => !waiting || a.type !== 'chase-login');
+  // A site already open for signing in needs no second button for it.
+  const actions = s.actions?.filter((a) => (!waiting || a.type !== 'chase-login') &&
+    !(a.type === 'login' && liveWait(ui.loginWaits?.[a.programId])));
   if (waiting && s.details?.length === 1 && s.actions?.[0]?.type === 'chase-login') return null;
   return h('section', { class: `status ${s.kind}`, role: 'status' },
     h('div', { class: 'status-head' },
@@ -30,7 +33,8 @@ export function statusView(s) {
     actions?.length
       ? h('div', null, actions.map((a) => a.detail ? h('p', { class: 'muted small' }, a.detail) : null),
         h('div', { class: 'row' }, actions.map((a) => h('button', { class: 'secondary',
-          onclick: () => a.type === 'chase-login' ? startChaseLogin() : chrome.tabs.create({ url: a.url }) }, a.label))))
+          onclick: () => (a.type === 'chase-login' ? startChaseLogin() : a.type === 'login' ? startLogin(a.programId)
+            : chrome.tabs.create({ url: a.url })) }, a.label))))
       : null,
   );
 }

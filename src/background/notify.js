@@ -44,14 +44,17 @@ export function notifyCaptureTimeout(program, step = null) {
 export const notifyDialogBlock = (program, step) => notify(`dialog-blocked|${program.id}:${step.page}`,
   `${program.name}：网页弹窗挡住了抓取`, `${step.error} 点这里打开账户页，处理弹窗后再抓一次。`);
 
+// A click opens the site and, once the user has signed in, AwardOwl reads it (login-wait.js).
 export const notifyRelogin = (program) => notify(`relogin|${program.id}`, `${program.name}：需要重新登录`,
   program.id === CHASE.id ? `点这里打开 ${program.site}。在 Chase 官网登录后，AwardOwl 会继续本次抓取。`
-    : `后台刷新时发现 ${program.name} 登录已失效。点这里打开 ${program.site}，登录后再抓一次。`, 1);
+    : `后台刷新时发现 ${program.name} 登录已失效。点这里打开 ${program.site}，登录后会自动读取。`, 1);
 
 export const notifyChaseCaptured = () => notify('chase-captured', 'AwardOwl：Chase 积分已更新', '打开 AwardOwl 查看可用积分。');
 
-// A Chase login started from a permission grant, after the popup had closed, could not start.
-export const notifyChaseLoginFailed = (error) => notify('chase-login-failed', 'AwardOwl：没能继续读取 Chase', error);
+// The read after a sign-in (login-wait.js). These ids carry no "|program", so a click only closes them.
+export const notifyLoginRead = (program, summary) => notify(`login-read-${program.id}`, `${program.name}：登录后已读取`, summary.text);
+// A sign-in started from a permission grant, after the popup had closed, could not start.
+export const notifyLoginFailed = (program, error) => notify(`login-failed-${program.id}`, `AwardOwl：没能继续读取 ${program.name}`, error);
 
 export const notifyOneClick = (title, message) => notify('one-click', title, message);
 

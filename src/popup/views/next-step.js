@@ -3,8 +3,9 @@
 
 import { AUTO_PROMPT_DAYS, nextStep } from '../../lib/next-step.js';
 import { CHASE } from '../../lib/chase.js';
-import { canSyncProgram, selectedPrograms } from '../../lib/programs.js';
-import { grantPermission, oneClick, saveSettings, startChaseLogin } from '../actions.js';
+import { liveWaits } from '../../lib/login-wait.js';
+import { canSyncProgram, programById, selectedPrograms } from '../../lib/programs.js';
+import { grantPermission, oneClick, saveSettings, startChaseLogin, startLogin } from '../actions.js';
 import { group, h } from '../dom.js';
 import { readPref, render, send, showError, ui, writePref } from '../ui.js';
 import { NOTIFY_PROMPT_DONE, notifyPromptView } from './notifications.js';
@@ -16,17 +17,20 @@ const act = (action) => {
   if (action.type === 'chase-login') return startChaseLogin();
   if (action.type === 'chase-current-page') return startChaseLogin(true);
   if (action.type === 'grant') return grantPermission(action.programs);
+  if (action.type === 'login') return startLogin(action.programId);
   return null;
 };
 
 // Before the first capture: choose sites, sign in to them, start.
 function startView() {
   const chosen = selectedPrograms(ui.dashboard?.settings).length;
-  const step = (n, text) => h('div', { class: 'list-row step' }, h('span', { class: 'step-no', 'aria-hidden': 'true' }, n), h('span', null, text));
+  const step = (n, text, note = null) => h('div', { class: 'list-row step' }, h('span', { class: 'step-no', 'aria-hidden': 'true' }, n),
+    h('span', null, text, note ? h('span', { class: 'step-note muted small' }, note) : null));
   return group({ title: '开始使用', cls: 'start' },
     step('1', '选择要显示和同步的网站'),
     programSwitches({ indent: true }),
-    step('2', '在 Chrome 里登录这些网站'),
+    // Refresh on visit is on by default: say so before it first happens.
+    step('2', '在 Chrome 里登录这些网站', '之后你访问这些网站、并且已登录时，插件会顺手刷新数据（不点也不滚动你正在看的页面）。可在「设置 › 自动刷新」关闭。'),
     h('div', { class: 'list-row step' },
       h('span', { class: 'step-no', 'aria-hidden': 'true' }, '3'),
       h('button', { class: 'primary', disabled: !chosen || ui.busy || ui.savingPrograms, onclick: oneClick }, '开始抓取')));
@@ -60,13 +64,28 @@ function statusLine(step) {
     action?.prominent ? button : null,
     step.dismiss ? h('button', { class: 'link', type: 'button', onclick: async () => {
       try {
-        const result = await send({ type: 'cancelChaseLogin' });
-        if (!result?.ok) throw new Error(result?.error || '无法结束 Chase 登录等待。');
+        const result = await send({ type: step.cancel || 'cancelChaseLogin' });
+        if (!result?.ok) throw new Error(result?.error || '无法结束登录等待。');
       } catch (err) {
         showError(err);
         render();
       }
     } }, step.dismiss) : null);
+}
+
+// Sites AwardOwl opened for signing in again, still waiting (or reading) and still synced.
+function loginWaitLine() {
+  const waits = liveWaits(ui.loginWaits).filter(({ programId }) => canSyncProgram(ui.dashboard?.settings, programId));
+  if (!waits.length) return null;
+  const programs = waits.map(({ programId }) => programById(programId)).filter(Boolean);
+  const names = programs.map((program) => program.name).join('、');
+  if (waits.every(({ status }) => status === 'reading')) {
+    return statusLine({ kind: 'permission', text: `已登录，正在读取 ${names}` });
+  }
+  const [first] = waits.filter(({ status }) => status === 'waiting');
+  return statusLine({ kind: 'permission', text: `等待登录 ${names}`,
+    detail: '在打开的网站上登录，登录后会自动读取。', action: { type: 'login', programId: first.programId, label: '回到网站' },
+    dismiss: '取消等待', cancel: 'cancelLogins' });
 }
 
 export function nextStepView(captureStatus) {
@@ -80,6 +99,8 @@ export function nextStepView(captureStatus) {
       detail: '如果你已打开 Chase 账户列表或积分首页，可以直接读取这页。',
       action: { type: 'chase-current-page', label: '从当前积分页读取', prominent: true }, dismiss: '关闭' });
   }
+  const waiting = ui.busy ? null : loginWaitLine();
+  if (waiting) return waiting;
   // A notification check the user started stays until they answer it.
   if (ui.notifyCheck?.scope === 'main') return notifyPromptView(null);
   const step = nextStep({ dashboard: ui.dashboard, busy: ui.busy, autoPromptDone: readPref('autoPromptDone') === '1',

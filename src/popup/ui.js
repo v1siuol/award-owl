@@ -13,6 +13,7 @@ export const ui = {
   busy: false,
   ownRun: false, // this popup is waiting for the one-click run it started
   chaseLogin: null,
+  loginWaits: null, // session `loginWaits`: sites opened for signing in again (lib/login-wait.js)
   savingPrograms: false,
   masked: false,
   debugLog: null, // the debug log text while it is shown in settings

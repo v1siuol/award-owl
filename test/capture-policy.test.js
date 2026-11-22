@@ -94,7 +94,8 @@ test('a run result, from its steps', () => {
 test('program summaries for the popup and the notification', () => {
   const res = (result, steps, changes = []) => ({ result, steps, changes });
   const signedOut = programSummary(marriott, res('login-needed', [{ page: 'awards', ok: false, reason: 'login-needed' }]));
-  assert.deepEqual([signedOut.ok, signedOut.skipped, signedOut.action.label], [false, true, '登录 marriott.com']);
+  assert.deepEqual([signedOut.ok, signedOut.skipped, signedOut.action], [false, true,
+    { type: 'login', programId: 'marriott', label: '登录 marriott.com', detail: '打开 marriott.com，登录后会自动读取。' }]);
 
   const blockedStep = { page: 'awards', ok: true, reason: 'blocked-by-dialog', error: dialogBlockMessage(['awards']) };
   const blocked = programSummary(marriott, res('timeout', [blockedStep], ['积分 +100']));
@@ -104,7 +105,7 @@ test('program summaries for the popup and the notification', () => {
   assert.equal(programSummary(marriott, res('timeout', [{ ok: false }], ['a'])).text, `Marriott Bonvoy：${CAPTURE_TIMEOUT_ERROR}a`);
   assert.equal(programSummary(marriott, res('failed', [{ ok: false, error: 'x' }])).text, 'Marriott Bonvoy：抓取失败：x');
   const partial = programSummary(united, res('partial', [{ ok: true }, { ok: false, reason: 'login-needed' }]));
-  assert.deepEqual([partial.ok, partial.text, partial.action.url], [true, 'United MileagePlus：本次无变化', united.openUrl]);
+  assert.deepEqual([partial.ok, partial.text, partial.action.type, partial.action.programId], [true, 'United MileagePlus：本次无变化', 'login', 'united']);
 });
 
 test('one-click notification title and the not-selected message', () => {
@@ -185,4 +186,15 @@ test('a timeout says where the run stopped', () => {
   const status = oneClickStatus({ ok: false, results: [{ programId: 'delta', programName: 'Delta Air Lines', ok: false, result: 'timeout',
     text: `Delta Air Lines：${CAPTURE_TIMEOUT_ERROR}`, changes: [], steps: [step] }] });
   assert.ok(status.details.includes(`　My SkyMiles：${step.detail}`), 'the popup names the page and where it stopped');
+});
+
+test('an award list a passive read saw only in part keeps the stored list, without blaming the site', () => {
+  const program = programById('hyatt');
+  const url = 'https://www.hyatt.com/profile/en-US/awards';
+  const parsed = { ok: true, record: { program: 'hyatt', sourcePage: 'awards', awards: [{ id: 'a' }], points: { balance: 5 }, account: {} } };
+  const read = { url, ready: true, partial: ['awards'] };
+  const result = capturedRecord({ program, read, parsed, source: 'auto-visit' });
+  assert.deepEqual([result.ok, result.record.sourcePage, result.record.awards, result.partial, result.blocked],
+    [true, 'overview', [], ['awards'], []]);
+  assert.equal(result.record.points.balance, 5, 'what was read outside the list is kept');
 });

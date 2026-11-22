@@ -5,7 +5,8 @@ import { CHASE } from '../lib/chase.js';
 import { formatLog } from '../lib/debug-log.js';
 import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
-import { armChaseLogin, cancelChaseLogin, disarmChaseLogin, startChaseLogin } from './chase-login.js';
+import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
+import { armLogin, cancelLogins, disarmLogin, pruneLogins, startLogin } from './login-wait.js';
 import { clearLog, logEvent, readLog } from './debug.js';
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
@@ -51,22 +52,28 @@ const handlers = {
   // Before a permission prompt the popup arms what it is about to start (only one thing at a time),
   // and disarms when the prompt is refused or asks for something else.
   async armOneClick(msg) {
-    await disarmChaseLogin();
+    await disarmLogin();
     return armOneClick(msg.programIds);
   },
-  async armChaseLogin(msg) {
+  async armLogin(msg) {
     await disarmOneClick();
-    await armChaseLogin(msg.currentPage === true);
+    await armLogin(String(msg.programId), msg.currentPage === true);
     return { ok: true };
   },
   async disarm() {
-    await Promise.all([disarmOneClick(), disarmChaseLogin()]);
+    await Promise.all([disarmOneClick(), disarmLogin()]);
     return { ok: true };
   },
   oneClick: () => oneClick(),
+  // Sign in again, then read: any program (Chase through its own flow).
+  startLogin: (msg) => startLogin(String(msg.programId), msg.currentPage === true),
   startChaseLogin: (msg) => startChaseLogin(msg.currentPage === true),
   async cancelChaseLogin() {
     await cancelChaseLogin();
+    return { ok: true };
+  },
+  async cancelLogins() {
+    await cancelLogins();
     return { ok: true };
   },
   // The host permission is kept after saving even with both automatic options off,
@@ -89,6 +96,7 @@ const handlers = {
         : current.syncPrograms.filter((id) => id !== msg.programId),
     }));
     if (msg.programId === CHASE.id && msg.enabled !== true) await cancelChaseLogin();
+    if (msg.enabled !== true) await pruneLogins();
     await runChecks();
     return { ok: true, dashboard: await dashboardData() };
   },
@@ -116,6 +124,7 @@ const handlers = {
   },
   async clearAll() {
     await cancelChaseLogin();
+    await cancelLogins();
     await clearLog();
     await clearStorage();
     // The last run's result box lists balance changes and card endings.

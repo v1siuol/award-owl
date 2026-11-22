@@ -4,7 +4,7 @@
 
 import { CHASE } from '../lib/chase.js';
 import { programById, syncablePrograms } from '../lib/programs.js';
-import { autoEnabled, programsWithoutPermission, requestHostPermission, siteNames } from './permissions.js';
+import { programsWithoutPermission, requestHostPermission, siteNames } from './permissions.js';
 import { refresh, render, report, send, showError, ui } from './ui.js';
 
 export async function oneClick() {
@@ -38,27 +38,31 @@ export async function oneClick() {
   }
 }
 
+// Sign in again, then read: opens the program's site and reads it once the user has signed in.
 // A permission taken back in settings is asked for again in this click; the request must be the
-// first thing awaited, while the click still counts as the user's.
-// If the prompt closes the popup, the worker starts the login itself once the permission is granted.
-export async function startChaseLogin(currentPage = false) {
-  const missing = programsWithoutPermission([programById(CHASE.id)]);
+// first thing awaited, while the click still counts as the user's. If the prompt closes the popup,
+// the worker starts the sign-in itself once the permission is granted.
+export async function startLogin(programId, currentPage = false) {
+  const program = programById(programId);
+  if (!program) return;
+  const missing = programsWithoutPermission([program]);
   try {
     if (missing.length) {
-      send({ type: 'armChaseLogin', currentPage }).catch(() => {});
+      send({ type: 'armLogin', programId, currentPage }).catch(() => {});
       if (!(await requestHostPermission(missing).catch(() => false))) {
         send({ type: 'disarm' }).catch(() => {});
-        throw new Error(`需要读取 ${siteNames(missing)} 的权限才能继续读取 Chase 积分。`);
+        throw new Error(`需要读取 ${siteNames(missing)} 的权限才能继续读取 ${program.id === CHASE.id ? 'Chase 积分' : program.name}。`);
       }
     }
-    const res = await send({ type: 'startChaseLogin', currentPage });
-    if (!res?.ok) throw new Error(res?.error || '无法继续 Chase 抓取。');
+    const res = await send({ type: 'startLogin', programId, currentPage });
+    if (!res?.ok) throw new Error(res?.error || `无法打开 ${program.site}。`);
   } catch (err) {
     showError(err);
   }
   if (missing.length) await refresh().catch(() => {});
   render();
 }
+export const startChaseLogin = (currentPage = false) => startLogin(CHASE.id, currentPage);
 
 // scope: the settings group to report in (see report in ui.js); none on the main page.
 export async function setSyncProgram(programId, enabled, scope = null) {
@@ -79,13 +83,17 @@ export async function setSyncProgram(programId, enabled, scope = null) {
 
 // Saves a change to the reminder and refresh settings. Turning automatic refresh on asks for the
 // sites' permission, which needs the user's click, so the request is the first thing awaited.
+const turnsAutoOn = (current, patch) => (patch.autoCapture === true && current.autoCapture !== true) ||
+  (Number(patch.autoRefreshDays) > 0 && !(current.autoRefreshDays > 0));
+
 // Only the changed settings are sent, so two changes in quick succession don't undo each other.
 export async function saveSettings(patch, scope = null) {
   const current = ui.dashboard?.settings || {};
   const saving = send({ type: 'saveSettings', settings: patch }).catch((err) => ({ ok: false, error: err?.message || String(err) }));
   const missing = programsWithoutPermission(syncablePrograms(current));
   let granted = true;
-  if (autoEnabled({ ...current, ...patch }) && missing.length) {
+  // Only switching an automatic refresh on asks for the permission, not every other change.
+  if (turnsAutoOn(current, patch) && missing.length) {
     send({ type: 'disarm' }).catch(() => {});
     granted = await requestHostPermission(missing).catch(() => false);
   }

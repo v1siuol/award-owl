@@ -11,7 +11,7 @@
 // While a run is going the result box shows its progress, so there is no state (null).
 // Pure: no chrome.* here.
 
-import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
+import { loginAction } from './login-wait.js';
 import { programById, selectedPrograms, syncablePrograms } from './programs.js';
 
 export const AUTO_PROMPT_DAYS = 7;
@@ -32,7 +32,7 @@ export function agoText(iso, now) {
 
 // Problems a site's last run left, worst first.
 const ATTENTION = [
-  ['login-needed', (p) => `${p.name} 需要重新登录`, (p) => p.id === CHASE.id ? CHASE_LOGIN_ACTION : { type: 'open', label: '去登录', url: p.openUrl }],
+  ['login-needed', (p) => `${p.name} 需要重新登录`, (p) => loginAction(p)],
   ['blocked-by-dialog', (p) => `${p.name} 有网页弹窗挡住了`, (p, a) => ({
     type: 'open', label: '打开账户页', url: p.pages.find(({ page }) => page === a.lastBlockedPage)?.url || p.openUrl,
   })],
@@ -59,12 +59,13 @@ export function nextStep({ dashboard, busy = false, autoPromptDone = false, noti
     }
   }
 
-  const ungranted = syncablePrograms(settings).filter((p) => !grantedPrograms.includes(p.id));
+  // A site never captured is the next case: its "抓取" asks for the permission itself.
+  const captured = new Set(accounts.map((acc) => acc.program));
+  const ungranted = syncablePrograms(settings).filter((p) => !grantedPrograms.includes(p.id) && captured.has(p.id));
   if (autoEnabled(settings) && ungranted.length) {
     return { kind: 'permission', text: '自动刷新需要读取网站的权限', action: { type: 'grant', label: '授权', programs: ungranted } };
   }
 
-  const captured = new Set(accounts.map((acc) => acc.program));
   const uncaptured = selected.filter((p) => !captured.has(p.id));
   if (uncaptured.length) {
     return { kind: 'new-program', text: named(uncaptured, '还没抓取'), action: { type: 'one-click', label: '抓取', prominent: true } };
@@ -84,7 +85,8 @@ export function nextStep({ dashboard, busy = false, autoPromptDone = false, noti
     return { kind: 'notify-prompt', text: '需要到期提醒通知吗？', detail: '券、积分快到期或数据该刷新时，用系统通知提醒你' };
   }
 
-  if (!autoEnabled(settings) && !autoPromptDone) {
+  // Refresh on visit is on by default, so the offer is about the scheduled refresh alone.
+  if (!(settings?.autoRefreshDays > 0) && !autoPromptDone) {
     return { kind: 'auto-prompt', text: '要自动保持最新吗？', detail: `每 ${AUTO_PROMPT_DAYS} 天在后台刷新一次`,
       action: { type: 'enable-auto', label: '开启' } };
   }
@@ -94,6 +96,7 @@ export function nextStep({ dashboard, busy = false, autoPromptDone = false, noti
   const last = times.sort().at(-1);
   const ago = last ? agoText(last, now) : null;
   const updated = ago ? `${ago}更新过` : null;
-  const text = autoEnabled(settings) ? `自动刷新已开启${updated ? `，${updated}` : ''}` : updated || '还没有更新时间';
+  // Refresh on visit is the default; only the scheduled refresh is worth a mention.
+  const text = settings?.autoRefreshDays > 0 ? `定时刷新已开启${updated ? `，${updated}` : ''}` : updated || '还没有更新时间';
   return { kind: 'fresh', text, action: { type: 'one-click', label: '立即刷新' } };
 }

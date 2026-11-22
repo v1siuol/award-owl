@@ -28,6 +28,9 @@
 // snapshotHeadings [{ id, title, content }]: also return the text of the sections under matching headings
 // snapshotReadyText return only the visible text matched by ready.text, omitting the page HTML
 // readOnly         set by the worker for a balance-only read: nothing is opened or clicked
+// passive          set by the worker for a read in the user's own tab: nothing is clicked or scrolled
+//                  (the worker also turns `open` and `expand` off); a list with a "Show more"
+//                  still on the page comes back as `partial: [expandField]`
 // expectedPage     set by the worker to the origin and path of the page it checked; readPage stops
 //                  (returns null) once the tab is elsewhere
 
@@ -75,6 +78,7 @@ const OPTIONS = {
   snapshotHeadings: list(shape(HEADING)),
   snapshotReadyText: isBool,
   readOnly: isBool,
+  passive: isBool,
 };
 const REQUIRED = { open: ['selector', 'text'], pointsBalance: Object.keys(POINTS), snapshotHeadings: Object.keys(HEADING) };
 

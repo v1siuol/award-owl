@@ -7,6 +7,7 @@
 //   &grant=0                          -> ...and the user declines it
 //   &login=0                          -> one-click finds every site signed out
 //   &united=0                         -> one-click finds United signed out
+//   /dev/preview.html?paused=1        -> scheduled refresh found Hyatt signed out twice and paused
 //   &notify=denied                    -> Chrome blocks AwardOwl's notifications
 //   &os=win                           -> the system the notification steps are for (default mac)
 
@@ -85,6 +86,10 @@ if (params.get('empty') !== '1') {
 const grantedOrigins = new Set(params.get('perm') === '0' ? [] : ALL_ORIGINS);
 let auto = params.get('auto') === '1' ? { hyatt: { lastAttemptAt: new Date(Date.now() - 86400000).toISOString(), lastResult: 'ok' } } : {};
 if (params.get('auto') === '1') state.settings = normalizeSettings({ ...state.settings, autoCapture: true, autoRefreshDays: 7, syncPrograms: ['hyatt'] });
+if (params.get('paused') === '1') {
+  state.settings = normalizeSettings({ ...state.settings, autoRefreshDays: 7 });
+  auto = { hyatt: { lastAttemptAt: new Date(Date.now() - 3600000).toISOString(), lastResult: 'login-needed', loginFailures: 2 } };
+}
 
 const dashboard = () => ({
   ...buildDashboard(state.records, state.settings, todayISO()),
@@ -144,7 +149,7 @@ async function sessionSet(items) {
 const handlers = {
   dashboard: () => ({ ok: true, dashboard: dashboard() }),
   armOneClick: () => ({ ok: true }),
-  armChaseLogin: () => ({ ok: true }),
+  armLogin: () => ({ ok: true }),
   disarm: () => ({ ok: true }),
   oneClick: async () => {
     const programs = syncablePrograms(state.settings);
@@ -197,10 +202,19 @@ const handlers = {
     return { ok: true };
   },
   // The preview has no Chase tab to wait on: it only checks what the worker checks first.
-  startChaseLogin: () => {
-    if (!state.settings.syncPrograms.includes(CHASE.id)) return { ok: false, error: `请先在「设置 › 网站」开启 ${CHASE.name}。` };
-    if (!CHASE.origins.every((origin) => grantedOrigins.has(origin))) return { ok: false, error: '请授予读取 ultimaterewardspoints.chase.com 的权限。' };
-    console.log('[mock] Chase login started');
+  // Signing in again: the preview has no site tab, so a wait just shows until it is cancelled.
+  startLogin: async ({ programId }) => {
+    const program = PROGRAMS.find((p) => p.id === programId);
+    if (!state.settings.syncPrograms.includes(programId)) return { ok: false, error: `请先在「设置 › 网站」开启 ${program.name}。` };
+    if (!program.origins.every((origin) => grantedOrigins.has(origin))) return { ok: false, error: `请授予读取 ${program.site} 的权限。` };
+    console.log('[mock] sign-in started', programId);
+    if (programId !== CHASE.id) {
+      await sessionSet({ loginWaits: { ...session.loginWaits, [programId]: { status: 'waiting', tabId: 99, expiresAt: Date.now() + 600000 } } });
+    }
+    return { ok: true };
+  },
+  cancelLogins: async () => {
+    await sessionSet({ loginWaits: undefined });
     return { ok: true };
   },
   cancelChaseLogin: () => ({ ok: true }),

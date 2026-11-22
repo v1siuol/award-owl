@@ -6,7 +6,7 @@ import { daysBetween, localDateOf } from './dates.js';
 import { canSyncProgram, lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, syncPrograms: [], notifications: true,
+  reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, autoRefreshDays: 0, syncPrograms: [], notifications: true,
 });
 export const MAX_AUTO_REFRESH_DAYS = 90;
 export const HISTORY_LIMIT = 25;
@@ -31,9 +31,12 @@ export function normalizeSettings(input) {
   const refresh = Number(s.autoRefreshDays);
   const autoRefreshDays = Number.isInteger(refresh) && refresh > 0 ? Math.min(refresh, MAX_AUTO_REFRESH_DAYS) : 0;
   const syncPrograms = selectedPrograms(s).map((program) => program.id);
-  // System notifications are on unless the user turned them off; the toolbar badge stays either way.
+  // Refresh on visit and system notifications are on unless the user turned them off (the toolbar
+  // badge stays either way). Refresh on visit only reads a site that shows the user signed in, and
+  // only once the user has granted the site's permission (the first one-click asks for it).
+  const autoCapture = typeof s.autoCapture === 'boolean' ? s.autoCapture : DEFAULT_SETTINGS.autoCapture;
   const notifications = s.notifications !== false;
-  return { reminderDays, staleDays, autoCapture: s.autoCapture === true, autoRefreshDays, syncPrograms, notifications };
+  return { reminderDays, staleDays, autoCapture, autoRefreshDays, syncPrograms, notifications };
 }
 
 // When each piece was last read, so the popup can flag just the piece that is out of date:

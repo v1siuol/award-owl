@@ -64,5 +64,19 @@ export async function dashboardData() {
   };
 }
 
+// A read that finished after a sign-in joins the last run's results (from the last 10 minutes),
+// so a popup opened now shows it. `name` is how the status box names the program.
+const RESUMED_JOINS_MS = 10 * 60 * 1000;
+export async function saveResumedResult(entry, program, name = program.name) {
+  const finishedAt = new Date().toISOString();
+  const { lastOneClick } = await chrome.storage.session.get('lastOneClick');
+  const recent = Date.now() - Date.parse(lastOneClick?.finishedAt) < RESUMED_JOINS_MS;
+  const results = recent ? (lastOneClick.results || []).filter((item) => item.programId !== program.id) : [];
+  results.unshift(entry);
+  await chrome.storage.session.set({
+    lastOneClick: { ok: results.some((item) => item.ok), results, finishedAt, resumedLogin: name, resumedProgramId: program.id },
+  });
+}
+
 // Progress of a one-click run, for the popup (it listens to session storage).
 export const setProgress = (progress) => chrome.storage.session.set({ progress }).catch(() => {});

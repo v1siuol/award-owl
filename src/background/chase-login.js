@@ -2,8 +2,8 @@
 import { CHASE, CHASE_LOGIN_KEY, isChaseAccountPage } from '../lib/chase.js';
 import { canSyncProgram } from '../lib/programs.js';
 import { captureCurrentPage } from './capture.js';
-import { notifyChaseCaptured, notifyChaseLoginFailed } from './notify.js';
-import { exclusive, hasHostPermission, loadSettings, updateAuto } from './state.js';
+import { notifyChaseCaptured } from './notify.js';
+import { exclusive, hasHostPermission, loadSettings, saveResumedResult, updateAuto } from './state.js';
 
 export const CHASE_LOGIN_ALARM = 'chase-login';
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
@@ -18,25 +18,8 @@ async function blocker() {
 }
 const eligible = async () => (await blocker()) == null;
 
-// A permission prompt can close the popup before it hears the answer. So the popup "arms" the
-// Chase login it was starting, and granting the permission starts it here (as with one-click).
-const ARM_KEY = 'chaseLoginArmedAt';
-const ARM_FOR_MS = 2 * 60 * 1000;
-export const armChaseLogin = (currentPage) =>
-  chrome.storage.session.set({ [ARM_KEY]: { at: Date.now(), currentPage: currentPage === true } });
-export const disarmChaseLogin = () => chrome.storage.session.remove(ARM_KEY);
-
-export async function onChasePermissionAdded(added) {
-  if (!added.origins?.some((origin) => CHASE.origins.includes(origin))) return;
-  const { [ARM_KEY]: armed } = await chrome.storage.session.get(ARM_KEY);
-  if (!armed?.at || Date.now() - armed.at >= ARM_FOR_MS) return;
-  // A popup that stayed open sends the same request; whichever comes second finds the login going.
-  const result = await startChaseLogin(armed.currentPage);
-  if (!result.ok) notifyChaseLoginFailed(result.error);
-}
-
+// Started through login-wait.js's startLogin, which also handles a permission prompt closing the popup.
 export async function startChaseLogin(currentPage = false) {
-  await disarmChaseLogin();
   const result = await exclusive(async () => {
     const reason = await blocker();
     if (reason) return { ok: false, error: reason };
@@ -97,16 +80,15 @@ export async function resumeChaseLogin(tabId) {
     const result = await captureCurrentPage(tab.id, 'login-resume', { expectedProgram: CHASE.id, canSave });
     if (result.ok) {
       const finishedAt = new Date().toISOString();
-      await updateAuto(CHASE.id, { lastAttemptAt: finishedAt, lastSuccessAt: finishedAt, lastResult: 'ok', lastBlockedPage: null, lastTimeout: null });
+      await updateAuto(CHASE.id, {
+        lastAttemptAt: finishedAt, lastSuccessAt: finishedAt, lastResult: 'ok', lastBlockedPage: null, lastTimeout: null, loginFailures: 0,
+      });
       await exclusive(async () => {
         if (!sameAttempt(pending, await loginState())) return;
-        const { lastOneClick } = await chrome.storage.session.get('lastOneClick');
-        const recent = Date.now() - Date.parse(lastOneClick?.finishedAt) < LOGIN_WINDOW_MS;
-        const results = recent ? (lastOneClick.results || []).filter((item) => item.programId !== CHASE.id) : [];
         const warnings = result.record.warnings || [];
-        results.unshift({ programId: CHASE.id, programName: CHASE.name, ok: true, result: 'ok', text: 'Chase 可用积分已更新。',
-          changes: result.changes, steps: warnings.length ? [{ page: 'overview', ok: true, warnings }] : [] });
-        await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: null, lastOneClick: { ok: true, results, finishedAt, resumedLogin: true } });
+        await saveResumedResult({ programId: CHASE.id, programName: CHASE.name, ok: true, result: 'ok', text: 'Chase 可用积分已更新。',
+          changes: result.changes, steps: warnings.length ? [{ page: 'overview', ok: true, warnings }] : [] }, CHASE, 'Chase');
+        await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: null });
         await chrome.alarms.clear(CHASE_LOGIN_ALARM);
         await notifyChaseCaptured();
       });

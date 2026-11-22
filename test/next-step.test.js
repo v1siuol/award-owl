@@ -43,7 +43,8 @@ test('a site that needs the user comes first, worst problem first', () => {
     hyatt: { lastResult: 'login-needed' },
   };
   assert.deepEqual(step({ settings, accounts, auto }), {
-    kind: 'attention', text: 'World of Hyatt 需要重新登录', action: { type: 'open', label: '去登录', url: programById('hyatt').openUrl },
+    kind: 'attention', text: 'World of Hyatt 需要重新登录',
+    action: { type: 'login', programId: 'hyatt', label: '去登录', detail: '打开 hyatt.com，登录后会自动读取。' },
   });
   const dialog = step({ settings, accounts, auto: { ...auto, hyatt: { lastResult: 'ok' } } });
   assert.equal(dialog.text, 'Marriott Bonvoy 有网页弹窗挡住了');
@@ -57,7 +58,11 @@ test('a site that needs the user comes first, worst problem first', () => {
 test('then a missing permission for automatic refresh, a site never captured, and old data', () => {
   const permission = step({ settings: { autoRefreshDays: 7 }, granted: [] });
   assert.deepEqual([permission.kind, permission.action.type, permission.action.programs.map((p) => p.id)], ['permission', 'grant', ['hyatt']]);
-  assert.equal(step({ granted: [] }, { notifyPromptDone: true }).kind, 'auto-prompt', 'without automatic refresh, one-click asks for the permission itself');
+  assert.equal(step({ settings: { autoCapture: false }, granted: [] }, { notifyPromptDone: true }).kind, 'auto-prompt',
+    'without automatic refresh, one-click asks for the permission itself');
+  assert.equal(step({ granted: [] }).kind, 'permission', 'refresh on visit (on by default) needs it for a captured site');
+  assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta'] }, granted: ['hyatt'] }).kind, 'new-program',
+    'a site never captured asks for its permission when it is first captured');
 
   const added = step({ settings: { syncPrograms: ['hyatt', 'delta'] } });
   assert.deepEqual([added.kind, added.text, added.action.prominent], ['new-program', 'Delta Air Lines 还没抓取', true]);
@@ -81,5 +86,5 @@ test('then the offer of automatic refresh, once; then when the data was read', (
     kind: 'fresh', text: '2 小时前更新过', action: { type: 'one-click', label: '立即刷新' },
   });
   const auto = step({ settings: { autoRefreshDays: 7 }, auto: { hyatt: { lastSuccessAt: hoursAgo(0.25), lastResult: 'ok' } } }, done);
-  assert.equal(auto.text, '自动刷新已开启，15 分钟前更新过');
+  assert.equal(auto.text, '定时刷新已开启，15 分钟前更新过');
 });

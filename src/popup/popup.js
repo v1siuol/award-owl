@@ -5,6 +5,7 @@
 // actions.js sends requests to the background; dom.js builds elements; views/*.js one part each.
 
 import { CHASE_LOGIN_KEY } from '../lib/chase.js';
+import { LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { progressStatus } from '../lib/one-click-status.js';
 import { reportHiltonRender } from './diagnostics.js';
 import { h, hideTip, icon } from './dom.js';
@@ -66,6 +67,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'session') return;
   const login = changes[CHASE_LOGIN_KEY];
   if (login) ui.chaseLogin = login.newValue;
+  const waits = changes[LOGIN_WAIT_KEY];
+  if (waits) ui.loginWaits = waits.newValue ?? null;
   const progress = changes.progress?.newValue;
   const finished = changes.lastOneClick?.newValue;
   if (progress?.running) {
@@ -82,16 +85,17 @@ chrome.storage.onChanged.addListener((changes, area) => {
     ui.busy = false;
     ui.status = { kind: 'warn', text: '抓取被中断，请重新点「一键抓取」。' };
     refresh().catch((err) => { showError(err); render(); });
-  } else if (login) {
+  } else if (login || waits) {
     render();
   }
 });
 
 async function init() {
   // A run may be going, or may have finished while no popup was open.
-  const { progress, lastOneClick, [CHASE_LOGIN_KEY]: chaseLogin } = await chrome.storage.session
-    .get(['progress', 'lastOneClick', CHASE_LOGIN_KEY]).catch(() => ({}));
+  const { progress, lastOneClick, [CHASE_LOGIN_KEY]: chaseLogin, [LOGIN_WAIT_KEY]: loginWaits } = await chrome.storage.session
+    .get(['progress', 'lastOneClick', CHASE_LOGIN_KEY, LOGIN_WAIT_KEY]).catch(() => ({}));
   ui.chaseLogin = chaseLogin;
+  ui.loginWaits = loginWaits ?? null;
   if (progress?.running) {
     ui.busy = true;
     ui.status = progressStatus(progress);

@@ -73,6 +73,7 @@ let nextTab = 2;
 const activate = (id) => { for (const tab of tabs.values()) tab.active = tab.id === id; };
 const blockedOn = new Map(); // url -> fields readPage reports as covered by a site dialog
 const panelsOn = new Map(); // url -> the text of the account selector's individual card labels
+const partialOn = new Set(); // urls whose award list a passive read sees only in part ("Show more")
 const notifications = [];
 const cleared = new Set();
 let notificationLevel = 'granted';
@@ -124,7 +125,7 @@ globalThis.chrome = {
       const { url } = tabs.get(target.tabId);
       if (func.name === 'isSignedIn') return [{ result: await signedIn(target.tabId) }];
       if (func.name !== 'readPage') return [{ result: true }];
-      injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage });
+      injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage, passive: args[0].passive, expand: args[0].expand });
       const blocked = blockedOn.get(url);
       const html = PAGES[url] || '';
       const snapshot = args[0].snapshotReadyText
@@ -136,7 +137,8 @@ globalThis.chrome = {
         [panel.id]: entries.flatMap((line) => line.match(new RegExp(panel.text, 'gi')) || []),
       };
       return [{ result: { ...snapshot, url, title: 'Account', ready: !blocked, opened: [], expandClicks: 0,
-        lazyLoaded: false, waitedMs: 1, ...(blocked && { blocked }), ...(args[0].pointsBalance && { pointsBalance: null }) } }];
+        lazyLoaded: false, waitedMs: 1, ...(blocked && { blocked }), ...(args[0].pointsBalance && { pointsBalance: null }),
+        ...(args[0].passive && partialOn.has(url) && { partial: [args[0].expandField] }) } }];
     },
   },
   windows: { getLastFocused: async () => (windowOpen ? { id: 1, type: 'normal' } : Promise.reject(new Error('No last-focused window'))) },
@@ -233,6 +235,7 @@ test('Chase resumes on the account selector and saves every card with visit refr
   const rewardsUrl = `${CHASE.selectorUrl}?from=login`;
   const onUpdated = chrome.tabs.onUpdated.listeners[0];
   const onAlarm = chrome.alarms.onAlarm.listeners[0];
+  await send({ type: 'saveSettings', settings: { autoCapture: false } });
   REDIRECTS[CHASE.selectorUrl] = loginUrl;
   const initial = await send({ type: 'oneClick' });
   const chase = initial.results.find((r) => r.programId === CHASE.id);
@@ -368,27 +371,27 @@ test('granting the permission starts the Chase login the popup armed, even after
     await granted();
     assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'nothing armed, nothing starts');
 
-    assert.equal((await send({ type: 'armChaseLogin' })).ok, true);
+    assert.equal((await send({ type: 'armLogin', programId: CHASE.id })).ok, true);
     await granted();
     assert.equal(session.dump()[CHASE_LOGIN_KEY].status, 'waiting');
-    assert.equal(session.dump().chaseLoginArmedAt, undefined, 'the arm is used once');
+    assert.equal(session.dump().loginArmedAt, undefined, 'the arm is used once');
     await send({ type: 'cancelChaseLogin' });
 
     // "从当前积分页读取" with no Chase page in front: the user hears why through a notification.
     activate(USER_TAB.id);
-    assert.equal((await send({ type: 'armChaseLogin', currentPage: true })).ok, true);
+    assert.equal((await send({ type: 'armLogin', programId: CHASE.id, currentPage: true })).ok, true);
     const before = notifications.length;
     await granted();
     assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined);
     assert.deepEqual(notifications.slice(before).map(({ id, message }) => [id, message]),
-      [['chase-login-failed', '请先切到 Chase Ultimate Rewards 的账户列表或积分首页。']]);
+      [['login-failed-chase', '请先切到 Chase Ultimate Rewards 的账户列表或积分首页。']]);
 
-    await send({ type: 'armChaseLogin' });
+    await send({ type: 'armLogin', programId: CHASE.id });
     assert.equal((await send({ type: 'disarm' })).ok, true);
     await granted();
     assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'a refused prompt disarms it');
 
-    await session.set({ chaseLoginArmedAt: { at: Date.now() - 3 * 60 * 1000, currentPage: false } });
+    await session.set({ loginArmedAt: { at: Date.now() - 3 * 60 * 1000, programId: CHASE.id, currentPage: false } });
     await granted();
     assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'an arm older than two minutes has run out');
   } finally {
@@ -614,6 +617,119 @@ test('the scheduled refresh waits while no browser window is open', async () => 
   }
   await onAlarm({ name: 'perk-check' });
   assert.ok(injections.length > before, 'with a window open the same refresh is due and runs');
+});
+
+test('a visit to My Awards reads the page passively and leaves a partly shown list to the daily read', async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const hyatt = () => Object.values(local.dump().records).find((r) => r.program === 'hyatt');
+  const long = '2019-06-01T00:00:00.000Z';
+  const { records, autoRefresh } = local.dump();
+  Object.assign(hyatt() && records[hyatt().accountKey], { capturedAt: long, awardsCapturedAt: long });
+  await local.set({ records, autoRefresh: { ...autoRefresh, hyatt: { ...autoRefresh.hyatt, lastAttemptAt: long } } });
+  const storedAwards = hyatt().awards.map(({ id }) => id);
+  await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  const mine = { id: nextTab++, url: HYATT.awardsUrl, status: 'complete', active: true };
+  tabs.set(mine.id, mine);
+  activate(mine.id);
+  partialOn.add(HYATT.awardsUrl);
+  const before = injections.length;
+  try {
+    await onUpdated(mine.id, { status: 'complete' }, { ...mine });
+    await settle(() => local.dump().records[hyatt().accountKey].awardsCapturedAt !== long);
+    const reads = injections.slice(before);
+    assert.deepEqual(reads[0], { id: mine.id, url: HYATT.awardsUrl, expectedPage: HYATT.awardsUrl, passive: true, expand: false },
+      "the user's own tab: nothing is clicked or scrolled");
+    assert.ok(reads.slice(1).some(({ id, url, passive }) => id !== mine.id && url === HYATT.awardsUrl && !passive),
+      'the full list is read in a background tab');
+    assert.deepEqual(hyatt().awards.map(({ id }) => id).sort(), storedAwards.sort(), 'the partly shown list never replaced the stored one');
+  } finally {
+    partialOn.delete(HYATT.awardsUrl);
+    tabs.delete(mine.id);
+    await chrome.tabs.onRemoved.listeners[0](mine.id);
+    activate(USER_TAB.id);
+  }
+});
+
+test('scheduled refreshes that keep finding Hyatt signed out pause, and signing in through the notification reads it', async () => {
+  const onAlarm = chrome.alarms.onAlarm.listeners[0];
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done = () => false) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const signInPage = 'https://www.hyatt.com/en-US/member/sign-in';
+  const hyattStatus = () => local.dump().autoRefresh.hyatt;
+  const hyattReads = () => injections.filter(({ url }) => url === HYATT.awardsUrl).length;
+  const long = '2019-06-01T00:00:00.000Z';
+  const makeDue = async () => {
+    const { records, autoRefresh } = local.dump();
+    for (const record of Object.values(records)) if (record.program === 'hyatt') Object.assign(record, { capturedAt: long, awardsCapturedAt: long });
+    await local.set({ records, autoRefresh: { ...autoRefresh, hyatt: { ...autoRefresh.hyatt, lastAttemptAt: long } } });
+  };
+  await send({ type: 'saveSettings', settings: { autoRefreshDays: 1 } });
+  REDIRECTS[HYATT.awardsUrl] = signInPage;
+  try {
+    await makeDue();
+    let before = notifications.length;
+    await onAlarm({ name: 'perk-check' });
+    assert.deepEqual([hyattStatus().lastResult, hyattStatus().loginFailures], ['login-needed', 1]);
+    assert.deepEqual(notifications.slice(before).map(({ id }) => id), ['relogin|hyatt']);
+    assert.match(notifications.at(-1).message, /登录后会自动读取/);
+
+    await makeDue();
+    before = notifications.length;
+    await onAlarm({ name: 'perk-check' });
+    assert.equal(hyattStatus().loginFailures, 2);
+    assert.equal(notifications.length, before, 'the second sign-out in a row is not announced again');
+
+    await makeDue();
+    const attempt = hyattStatus().lastAttemptAt;
+    await onAlarm({ name: 'perk-check' });
+    assert.equal(hyattStatus().lastAttemptAt, attempt, 'paused: no tab is opened for Hyatt');
+
+    // The notification opens Hyatt; nothing is read while the page asks for a sign-in.
+    signedIn = async () => false;
+    const readsBefore = hyattReads();
+    await chrome.notifications.onClicked.listeners[0]('relogin|hyatt');
+    await settle();
+    const { tabId } = session.dump().loginWaits.hyatt;
+    assert.equal(tabs.get(tabId).url, signInPage);
+    assert.equal(tabs.get(tabId).active, true);
+    await onUpdated(tabId, { status: 'complete' }, { ...tabs.get(tabId) });
+    await settle();
+    assert.equal(session.dump().loginWaits.hyatt.status, 'waiting');
+
+    // Signed in, the site sends the tab back to My Awards: AwardOwl reads Hyatt itself.
+    delete REDIRECTS[HYATT.awardsUrl];
+    signedIn = async () => true;
+    before = notifications.length;
+    const tab = await chrome.tabs.update(tabId, { url: HYATT.awardsUrl });
+    await onUpdated(tabId, { status: 'complete' }, tab);
+    await settle(() => !session.dump().loginWaits);
+    assert.equal(session.dump().loginWaits, undefined, 'the wait is over');
+    assert.ok(hyattReads() > readsBefore);
+    assert.deepEqual([hyattStatus().lastResult, hyattStatus().loginFailures], ['ok', 0], 'and scheduled refreshes go on');
+    assert.equal(session.dump().lastOneClick.resumedLogin, HYATT.name);
+    assert.equal(oneClickStatus(session.dump().lastOneClick, local.dump().settings).text, `${HYATT.name} 登录后已完成抓取`);
+    assert.deepEqual(notifications.slice(before).map(({ id }) => id), ['login-read-hyatt']);
+
+    // Closing the tab opened for signing in ends that wait.
+    await chrome.notifications.onClicked.listeners[0]('relogin|marriott');
+    await settle(() => session.dump().loginWaits?.marriott);
+    const marriottTab = session.dump().loginWaits.marriott.tabId;
+    tabs.delete(marriottTab);
+    await chrome.tabs.onRemoved.listeners[0](marriottTab);
+    await settle(() => !session.dump().loginWaits);
+    assert.equal(session.dump().loginWaits, undefined);
+  } finally {
+    delete REDIRECTS[HYATT.awardsUrl];
+    signedIn = async () => true;
+    await send({ type: 'cancelLogins' });
+    for (const tab of [...tabs.values()]) if (tab.id !== USER_TAB.id) tabs.delete(tab.id);
+    activate(USER_TAB.id);
+  }
 });
 
 test('clearing everything empties storage, the debug log and the last result included', async () => {

@@ -218,6 +218,7 @@ button.row-button:hover { background: var(--fill); }
 .notify-check .row { gap: 12px; }
 
 /* The start card: numbered steps, the site switches under the first. */
+.step-note { display: block; margin-top: 2px; line-height: 1.4; }
 .step { justify-content: flex-start; gap: 10px; }
 .step-no {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
