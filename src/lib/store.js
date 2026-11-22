@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 export const MAX_AUTO_REFRESH_DAYS = 90;
 export const HISTORY_LIMIT = 25;
+export const UPCOMING_EXPIRY_DAYS = 30;
 
 export function normalizeSettings(input) {
   const s = input || {};
@@ -148,6 +149,32 @@ export function urgencyOf(daysLeft) {
 }
 
 const rank = (a) => (a.urgency === 'expired' ? 2 : a.urgency === 'unknown' ? 1 : 0);
+const isUpcoming = (days) => days != null && days >= 0 && days <= UPCOMING_EXPIRY_DAYS;
+
+// Derive highlights in the popup from the account fields an older worker already provides.
+export function upcomingExpirationsFor(accounts) {
+  const upcoming = [];
+  for (const acc of accounts) {
+    const items = acc.awards.filter(({ daysLeft }) => isUpcoming(daysLeft));
+    const { points, pointsDaysLeft } = acc;
+    const program = programById(acc.program);
+    if (isUpcoming(pointsDaysLeft) && (points.balance == null || points.balance > 0) &&
+        !pointsExpiryExempt(program, acc.account?.tier, points)) {
+      items.push({
+        label: program?.balanceLabel || '积分',
+        balance: points.balance,
+        expiresAt: points.expiresAt,
+        expiresInferred: points.expiresInferred,
+        daysLeft: pointsDaysLeft,
+        urgency: urgencyOf(pointsDaysLeft),
+      });
+    }
+    for (const item of items) {
+      upcoming.push({ item, programName: acc.programName, memberLast4: acc.account?.memberLast4 });
+    }
+  }
+  return upcoming.sort((a, b) => a.item.daysLeft - b.item.daysLeft);
+}
 
 export function buildDashboard(records, settings, today) {
   const accounts = Object.values(records || {})
@@ -170,9 +197,6 @@ export function buildDashboard(records, settings, today) {
       };
     })
     .sort((a, b) => a.accountKey.localeCompare(b.accountKey));
-  const expiringSoon = accounts.reduce(
-    (n, acc) => n + acc.awards.filter((a) => a.daysLeft != null && a.daysLeft >= 0 && a.daysLeft <= 30).length,
-    0,
-  );
+  const expiringSoon = accounts.reduce((n, acc) => n + acc.awards.filter((a) => isUpcoming(a.daysLeft)).length, 0);
   return { accounts, expiringSoon, settings, today };
 }

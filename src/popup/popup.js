@@ -1,7 +1,7 @@
 import { creditAmount, rewardParts } from '../lib/awards.js';
 import { travelBankCovered } from '../lib/capture-changes.js';
 import { daysBetween, localDateOf, spanText } from '../lib/dates.js';
-import { staleAge } from '../lib/store.js';
+import { staleAge, upcomingExpirationsFor, UPCOMING_EXPIRY_DAYS } from '../lib/store.js';
 import { maskMoney, maskText } from '../lib/mask.js';
 import { applyOrder, moveKey, stepKey } from '../lib/order.js';
 import { expiryIsFar, firstReminderDays } from '../lib/expiry.js';
@@ -472,6 +472,32 @@ function settingsView() {
   );
 }
 
+function upcomingExpirationsView() {
+  if (!ui.dashboard) return null;
+  const upcomingExpirations = upcomingExpirationsFor(ui.dashboard.accounts);
+  return h('section', { class: `card expiry-summary${upcomingExpirations.length ? '' : ' is-clear'}`, 'aria-labelledby': 'expiry-summary-title' },
+    h('header', { class: 'expiry-summary-head' },
+      h('h2', { id: 'expiry-summary-title' }, `${UPCOMING_EXPIRY_DAYS} 天内到期`),
+      upcomingExpirations.length ? null : h('strong', { class: 'expiry-summary-good' }, 'Good'),
+    ),
+    upcomingExpirations.length ? h('ol', { class: 'expiry-summary-list', role: 'list' }, upcomingExpirations.map(({ item, programName, memberLast4 }) => {
+      const { name, value } = rewardParts(item);
+      const displayValue = item.balance != null ? shownNumber(item.balance) : item.amount != null ? shownMoney(item) : value;
+      return h('li', { class: `expiry-summary-item ${item.urgency}` },
+        h('div', { class: 'expiry-summary-main' },
+          h('span', { class: 'award-label' }, name, displayValue ? h('b', { class: 'award-value' }, ` ${displayValue}`) : null),
+          h('span', { class: 'expiry-summary-meta' },
+            `${programName}${memberLast4 ? ` ··${shownMember(memberLast4)}` : ''}`,
+            h('span', null, `${item.deadlineLabel || '到期'} `, h('time', { datetime: item.expiresAt }, item.expiresAt),
+              item.expiresInferred ? '（推算）' : null),
+          ),
+        ),
+        h('span', { class: 'badge' }, badgeText(item)),
+      );
+    })) : null,
+  );
+}
+
 function awardView(a) {
   const when = a.expiresAt ? `${a.deadlineLabel || '到期'} ${a.expiresAt}` : a.expiresText || '页面没写过期日';
   return h('li', { class: `award ${a.urgency}` },
@@ -828,6 +854,7 @@ function render() {
   app.replaceChildren(
     ...[
       headerView(),
+      upcomingExpirationsView(),
       tabView(),
       ui.status ? statusView() : null,
       autoEnabled(ui.dashboard?.settings) && missing.length ? permissionView(missing) : null,

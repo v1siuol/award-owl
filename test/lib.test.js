@@ -9,7 +9,7 @@ import { addMonths, calendarSpan, daysBetween, findDate, lastDateIn, spanText, t
 import { csvCell, toCSV, toJSON } from '../src/lib/export.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { shouldAutoRefresh, shouldRefreshOnVisit } from '../src/lib/schedule.js';
-import { applyCapture, buildDashboard, normalizeSettings, staleAge } from '../src/lib/store.js';
+import { applyCapture, buildDashboard, normalizeSettings, staleAge, upcomingExpirationsFor } from '../src/lib/store.js';
 import { htmlToLines } from '../src/lib/text.js';
 
 const TODAY = '2026-11-20';
@@ -239,6 +239,37 @@ test('dashboard sorts awards and counts the ones due within 30 days', () => {
   ]);
   assert.equal(dash.expiringSoon, 1);
   assert.equal(acc.stale, false);
+});
+
+test('expiry highlights sort points, awards and tracked credits across accounts', () => {
+  const hyatt = record({
+    points: { balance: 381, expiresAt: TODAY, expiresInferred: true },
+    awards: [
+      award('expired', '2026-11-19'), award('unknown', null),
+      award('soon', '2026-11-28'), award('outside', '2026-12-21'),
+    ],
+  });
+  const alaska = record({
+    program: 'alaska', programName: 'Alaska Airlines', accountKey: 'alaska:1234',
+    account: { memberLast4: '1234', tier: 'Atmos Member' },
+    points: { balance: 500, expiresAt: '2026-11-21' },
+    credits: { alaskaWallet: { entries: [
+      { ...award('credit', '2026-12-20', 'Wallet Credit'), amount: 25, currency: 'USD' },
+    ] } },
+  });
+  const dashboard = buildDashboard({ [hyatt.accountKey]: hyatt, [alaska.accountKey]: alaska }, SETTINGS, TODAY);
+  const upcoming = upcomingExpirationsFor(dashboard.accounts);
+  assert.deepEqual(upcoming.map(({ item, programName, memberLast4 }) =>
+    [item.label, item.daysLeft, programName, memberLast4]), [
+    ['积分', 0, 'World of Hyatt', '789A'],
+    ['Free Night Award', 8, 'World of Hyatt', '789A'],
+    ['Wallet Credit', 30, 'Alaska Airlines', '1234'],
+  ]);
+  assert.equal(upcoming[0].item.expiresInferred, true);
+  assert.equal(upcoming[2].item.amount, 25);
+  assert.equal(dashboard.expiringSoon, 2);
+  const empty = buildDashboard({ empty: record({ points: { balance: 0, expiresAt: TODAY } }) }, SETTINGS, TODAY);
+  assert.deepEqual(upcomingExpirationsFor(empty.accounts), []);
 });
 
 test('reminders catch up, fire once per threshold, skip expired', () => {

@@ -99,6 +99,34 @@ button.ghost.on { color: var(--accent); font-weight: 600; }
 .sync-programs .row { gap: 8px 16px; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+
+.expiry-summary { gap: 5px; padding-block: 8px; border-inline-start: 3px solid var(--soon); }
+.expiry-summary.is-clear { border-inline-start-color: var(--ok); }
+.expiry-summary-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.expiry-summary-head h2 { margin: 0; font-size: 13px; font-weight: 700; }
+.expiry-summary-good { color: var(--ok); }
+.expiry-summary-list { margin: 0; padding: 0; list-style: none; }
+.expiry-summary-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  border-top: 1px solid var(--border);
+}
+.expiry-summary-item:last-child { padding-bottom: 1px; }
+.expiry-summary-main { display: grid; gap: 2px; }
+.expiry-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.expiry-summary-item .badge { color: var(--soon); background: var(--soon-bg); white-space: nowrap; }
+.expiry-summary-item.critical .badge { color: var(--critical); background: var(--critical-bg); }
+
 .tracking-options { border-top: 1px solid var(--border); padding-top: 7px; }
 .tracking-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tracking-list { list-style: none; padding: 0; margin: 4px 0 0; }
