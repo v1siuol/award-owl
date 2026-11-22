@@ -2,12 +2,11 @@
 
 import { rewardEntries } from './awards.js';
 import { daysBetween, localDateOf } from './dates.js';
-import { lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
-import { trackedUnitedRecord, unitedTrackers } from './united-tracking.js';
+import { lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms, trackerSettings, visibleRecord } from './programs.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0, syncPrograms: [],
-  unitedTrackers: unitedTrackers(),
+  ...trackerSettings(),
 });
 export const MAX_AUTO_REFRESH_DAYS = 90;
 export const HISTORY_LIMIT = 25;
@@ -32,7 +31,7 @@ export function normalizeSettings(input) {
   const refresh = Number(s.autoRefreshDays);
   const autoRefreshDays = Number.isInteger(refresh) && refresh > 0 ? Math.min(refresh, MAX_AUTO_REFRESH_DAYS) : 0;
   const syncPrograms = selectedPrograms(s).map((program) => program.id);
-  return { reminderDays, staleDays, autoCapture: s.autoCapture === true, autoRefreshDays, syncPrograms, unitedTrackers: unitedTrackers(s) };
+  return { reminderDays, staleDays, autoCapture: s.autoCapture === true, autoRefreshDays, syncPrograms, ...trackerSettings(s) };
 }
 
 // When each piece was last read, so the popup can flag just the piece that is out of date:
@@ -178,7 +177,7 @@ export function upcomingExpirationsFor(accounts) {
 
 export function buildDashboard(records, settings, today) {
   const accounts = Object.values(records || {})
-    .map((record) => trackedUnitedRecord(record, settings))
+    .map((record) => visibleRecord(record, settings))
     .map((r) => {
       const awards = rewardEntries(r)
         .map((a) => {

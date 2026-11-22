@@ -2,7 +2,8 @@
 // Chrome serializes the function source, so it must stay self-contained:
 // no imports and no references to anything outside its own body.
 //
-// What it does, in order (the program decides the details, see src/lib/programs.js):
+// What it does, in order (each program's readOptions decides the details; every option is
+// described, and checked by the tests, in src/lib/read-options.js):
 //   1. waits until the signed-in content has rendered: `options.ready` names a selector and/or
 //      a text pattern (e.g. Hyatt's award list or its "no awards" message); either one is
 //      enough, or both with `ready.all`;

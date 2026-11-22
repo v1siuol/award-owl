@@ -1,0 +1,79 @@
+// DOM helpers shared by the popup views: the element builder, line icons and hover hints.
+
+// Tiny element builder. Text always goes in as text nodes, never as HTML,
+// because award labels come from the web page.
+export function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value == null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else el.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat()) {
+    if (child == null || child === false) continue;
+    el.append(child instanceof Node ? child : String(child));
+  }
+  return el;
+}
+
+// Line icons (24×24, stroked like the text around them), drawn as SVG.
+const ICONS = {
+  eye: [
+    ['path', { d: 'M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0' }],
+    ['circle', { cx: 12, cy: 12, r: 3 }],
+  ],
+  'eye-off': [
+    ['path', { d: 'M10.73 5.08a10.74 10.74 0 0 1 11.2 6.57 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49' }],
+    ['path', { d: 'M14.08 14.16a3 3 0 0 1-4.24-4.24' }],
+    ['path', { d: 'M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14' }],
+    ['path', { d: 'm2 2 20 20' }],
+  ],
+};
+export function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', width: 17, height: 17, fill: 'none', stroke: 'currentColor',
+    'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(key, value);
+  for (const [tag, attrs] of ICONS[name]) {
+    const shape = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attrs)) shape.setAttribute(key, value);
+    svg.append(shape);
+  }
+  return svg;
+}
+
+// Hover hints: shown after a short pause (the browser's own title tooltip waits about a second,
+// showing at once flickers while the mouse passes over), above the element and kept inside the
+// popup. Elements opt in with data-tip. Keyboard focus shows them straight away.
+const tip = document.body.appendChild(h('div', { class: 'tip', role: 'tooltip', hidden: true }));
+function showTip(target) {
+  tip.textContent = target.dataset.tip;
+  tip.hidden = false;
+  const box = target.getBoundingClientRect();
+  const width = tip.offsetWidth;
+  const left = Math.min(Math.max(8, box.left + box.width / 2 - width / 2), document.documentElement.clientWidth - width - 8);
+  const above = box.top - tip.offsetHeight - 6;
+  tip.style.left = `${left}px`;
+  tip.style.top = `${above >= 4 ? above : box.bottom + 6}px`;
+}
+const TIP_DELAY_MS = 350;
+let tipTimer = null;
+let tipTarget = null;
+export const hideTip = () => {
+  clearTimeout(tipTimer);
+  tipTarget = null;
+  tip.hidden = true;
+};
+for (const type of ['mouseover', 'focusin']) {
+  document.addEventListener(type, (event) => {
+    const target = event.target.closest?.('[data-tip]');
+    if (target === tipTarget) return;
+    hideTip();
+    if (!target) return;
+    tipTarget = target;
+    tipTimer = setTimeout(() => showTip(target), type === 'focusin' ? 0 : TIP_DELAY_MS);
+  });
+}
+document.addEventListener('mouseleave', hideTip);
+document.addEventListener('scroll', hideTip, true);

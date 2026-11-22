@@ -6,8 +6,7 @@
 
 import { rewardEntries, rewardLabel } from './awards.js';
 import { daysBetween, localDateOf, spanText } from './dates.js';
-import { lastRefreshAt, programById } from './programs.js';
-import { trackedUnitedRecord, unitedTrackers } from './united-tracking.js';
+import { lastRefreshAt, programById, recordHidden, visibleRecord } from './programs.js';
 
 const LOG_RETENTION_DAYS = 400;
 
@@ -29,8 +28,8 @@ export function dueReminders({ records, settings, notified, today }) {
   };
 
   for (const record of Object.values(records || {})) {
-    if (record.program === 'united' && !unitedTrackers(settings).length) continue;
-    const r = trackedUnitedRecord(record, settings);
+    if (recordHidden(record, settings)) continue;
+    const r = visibleRecord(record, settings);
     const program = programById(r.program);
     const who = r.account?.memberLast4 ? ` ··${r.account.memberLast4}` : '';
     const title = `${r.programName}${who}`;
@@ -66,7 +65,7 @@ export function dueReminders({ records, settings, notified, today }) {
       const age = daysBetween(baseDay, today);
       if (age >= settings.staleDays) {
         const dataLabel = program?.tracksAwards === false
-          ? (r.points ? '里程余额' : 'United 账户数据') : '券列表';
+          ? (r.points ? `${program.balanceLabel || '积分'}余额` : `${program.name} 账户数据`) : '券列表';
         fire(`stale|${r.accountKey}|${base}`, `${title}：该刷新了`, `${dataLabel}已经 ${age} 天没更新，点插件里的「一键抓取」再抓一次。`);
       }
     }

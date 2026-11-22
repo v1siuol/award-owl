@@ -1,0 +1,110 @@
+// One-click capture from the popup.
+// The first click asks for the host permission. On some platforms that prompt closes the
+// popup, so the popup "arms" the run before asking, and granting the permission starts it here.
+
+import { oneClickTitle, programSummary } from '../lib/capture-policy.js';
+import { selectedPrograms, syncablePrograms } from '../lib/programs.js';
+import { readAccountPages } from './capture.js';
+import { notifyOneClick } from './notify.js';
+import { dashboardData, hasHostPermission, loadSettings, setProgress } from './state.js';
+import { closeOrphanTabs } from './tabs.js';
+
+const ARM_KEY = 'oneClickArmedAt';
+const ARM_FOR_MS = 2 * 60 * 1000;
+
+// Tabs left by a worker that was stopped mid-run, and its progress, are cleared before a new run.
+const recovered = closeOrphanTabs().then(() => setProgress({ running: false })).catch(() => {});
+
+export async function armOneClick(programIds) {
+  const programs = selectedPrograms({ syncPrograms: programIds });
+  if (!programs.length) return { ok: false };
+  await chrome.storage.session.set({ [ARM_KEY]: { at: Date.now(), programIds: programs.map((program) => program.id) } });
+  return { ok: true };
+}
+
+export const disarmOneClick = () => chrome.storage.session.remove(ARM_KEY);
+
+async function popupIsOpen() {
+  try {
+    return (await chrome.runtime.getContexts({ contextTypes: ['POPUP'] })).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+// The permission event and popup can both request the same one-click run.
+let oneClickRun = null;
+export function oneClick() {
+  oneClickRun ??= runOneClick().finally(() => { oneClickRun = null; });
+  return oneClickRun;
+}
+
+async function runOneClick() {
+  await disarmOneClick();
+  const programs = syncablePrograms(await loadSettings());
+  if (!programs.length) {
+    return { ok: false, result: 'no-selection', results: [], message: '请先选择要同步的项目。' };
+  }
+  if (!(await hasHostPermission(programs.flatMap((program) => program.origins)))) {
+    return { ok: false, result: 'no-permission', results: [], message: '请授予所选项目的网站读取权限。' };
+  }
+  await recovered;
+  const total = programs.length;
+  const statuses = new Map(programs.map((program) => [program.id, { text: `${program.name}：准备抓取` }]));
+  let progressWrites = Promise.resolve();
+  let foregroundReads = Promise.resolve();
+  function reportProgress() {
+    const sites = [...statuses.values()];
+    const progress = {
+      running: true,
+      total,
+      done: sites.filter((site) => site.done).length,
+      details: sites.map((site) => site.text),
+      warn: sites.some((site) => site.warn),
+    };
+    progressWrites = progressWrites.then(() => setProgress(progress));
+  }
+
+  let results;
+  try {
+    results = await Promise.all(programs.map(async (program) => {
+      const onPage = (label) => {
+        statuses.set(program.id, { text: `${program.name}：正在读 ${label}` });
+        reportProgress();
+      };
+      const read = () => readAccountPages(program, 'one-click', onPage);
+      // Each foreground read must restore its tab before another one switches tabs.
+      const pending = program.foregroundRead ? (foregroundReads = foregroundReads.then(read, read)) : read();
+      const res = await pending.catch((err) => ({
+        result: 'failed',
+        steps: [{ page: 'error', ok: false, error: err?.message || String(err) }],
+        changes: [],
+      }));
+      const result = programSummary(program, res);
+      statuses.set(program.id, { text: result.text, done: true, warn: !result.ok || ['timeout', 'blocked-by-dialog'].includes(result.result) });
+      reportProgress();
+      return result;
+    }));
+  } finally {
+    await progressWrites;
+    await setProgress({ running: false, done: total, total });
+  }
+  const message = results.map((r) => r.text).join('\n');
+  const finished = { ok: results.some((r) => r.ok), results, message, finishedAt: new Date().toISOString() };
+  // Kept for a popup opened after the run (e.g. the permission prompt closed the one that started it).
+  await chrome.storage.session.set({ lastOneClick: finished }).catch(() => {});
+  if (!(await popupIsOpen())) notifyOneClick(oneClickTitle(results), message);
+  return { ...finished, dashboard: await dashboardData() };
+}
+
+export async function onPermissionsAdded(added) {
+  if (!added.origins?.length) return;
+  const { [ARM_KEY]: armed } = await chrome.storage.session.get(ARM_KEY);
+  if (!armed?.at || !Array.isArray(armed.programIds) || Date.now() - armed.at >= ARM_FOR_MS) return;
+  const programs = syncablePrograms(await loadSettings());
+  if (programs.map((program) => program.id).join(',') !== armed.programIds.join(',')) return;
+  const origins = programs.flatMap((program) => program.origins);
+  if (added.origins.some((origin) => origins.includes(origin)) && await hasHostPermission(origins)) {
+    oneClick().catch(() => {});
+  }
+}

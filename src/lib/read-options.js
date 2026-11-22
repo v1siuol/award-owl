@@ -1,0 +1,99 @@
+// The contract between a program's readOptions(url, settings) and readPage (src/page/read-page.js).
+// readPage runs inside the site's tab and cannot import anything, so this file is where the
+// options are described, and readOptionsProblems() checks an adapter against it (in the tests,
+// for every page of every program).
+//
+// Patterns are strings, compiled with new RegExp(pattern, 'i') inside the page.
+//
+// readyMs          ms to wait for `ready` (the worker passes 20000)
+// ready            { selector?, text?, selectorText?, all? }: the page is ready when `selector`
+//                  matches (and its text matches `selectorText`), or the page text matches
+//                  `text`; with `all`, both must hold
+// signedOut        selector that, once present, ends the wait early (a sign-in form)
+// open             [{ selector, text, waitFor?, panelTitle?, titleSelector?, scope?, content?,
+//                  optional?, requireVisible?, field?, close?, closeText? }]: buttons to click
+//                  first, for content rendered only on demand. `field` names what the panel holds
+//                  (see FIELDS) so a site dialog covering the button is reported; `close` (and
+//                  `closeText`) is the panel's own close button, clicked after the read
+// expand           click "Show more / Load more" controls (default true)
+// expandSelector   the expand controls, when not the usual buttons inside <main>
+// expandField      what the expanded list holds (see FIELDS)
+// maxClicks        at most this many expand clicks (default 8)
+// pointsBalance    { selector, text, fallbackSelector, fallbackText, openFallback, closeFallback }:
+//                  read the balance from a widget, else from the account drawer it opens
+// snapshotSelector return only these elements' HTML instead of the whole body
+// snapshotHeadings [{ id, title, content }]: also return the text of the sections under matching headings
+// readOnly         set by the worker for a balance-only read: nothing is opened or clicked
+
+export const FIELDS = ['awards', 'points-balance', 'activity', 'tier-progress'];
+
+const isString = (v) => typeof v === 'string' && v.length > 0;
+const isBool = (v) => typeof v === 'boolean';
+const isNumber = (v) => Number.isFinite(v) && v >= 0;
+const isPattern = (v) => {
+  if (!isString(v)) return false;
+  try {
+    new RegExp(v, 'i');
+    return true;
+  } catch {
+    return false;
+  }
+};
+const isField = (v) => FIELDS.includes(v);
+const shape = (spec) => (v) => v != null && typeof v === 'object' && !Array.isArray(v) && Object.keys(check(v, spec, '')).length === 0;
+const list = (test) => (v) => Array.isArray(v) && v.every(test);
+
+const READY = { selector: isString, text: isPattern, selectorText: isPattern, all: isBool };
+const CONTENT = { selector: isString, text: isPattern };
+const OPEN = {
+  selector: isString, text: isPattern, waitFor: isString, panelTitle: isPattern, titleSelector: isString, scope: isString,
+  content: shape(CONTENT), optional: isBool, requireVisible: isBool, field: isField, close: isString, closeText: isPattern,
+};
+const POINTS = {
+  selector: isString, text: isPattern, fallbackSelector: isString, fallbackText: isPattern, openFallback: isString, closeFallback: isString,
+};
+const HEADING = { id: isString, title: isPattern, content: isPattern };
+const OPTIONS = {
+  readyMs: isNumber,
+  ready: shape(READY),
+  signedOut: isString,
+  open: list(shape(OPEN)),
+  expand: isBool,
+  expandSelector: isString,
+  expandField: isField,
+  maxClicks: isNumber,
+  pointsBalance: shape(POINTS),
+  snapshotSelector: isString,
+  snapshotHeadings: list(shape(HEADING)),
+  readOnly: isBool,
+};
+const REQUIRED = { open: ['selector', 'text'], pointsBalance: Object.keys(POINTS), snapshotHeadings: Object.keys(HEADING) };
+
+// { 'open[0].field': 'not valid', ... } for every key that is unknown or has the wrong type.
+function check(value, spec, path) {
+  const problems = {};
+  for (const [key, v] of Object.entries(value)) {
+    const where = path ? `${path}.${key}` : key;
+    if (!spec[key]) problems[where] = 'unknown option';
+    else if (v !== undefined && !spec[key](v)) problems[where] = 'not valid';
+  }
+  return problems;
+}
+
+// A list of "key: problem" strings; empty when the options follow the contract.
+export function readOptionsProblems(options) {
+  const problems = check(options || {}, OPTIONS, '');
+  for (const [key, required] of Object.entries(REQUIRED)) {
+    const items = [].concat(options?.[key] ?? []);
+    items.forEach((item, i) => {
+      for (const name of required) {
+        if (item?.[name] == null) problems[`${key}${Array.isArray(options[key]) ? `[${i}]` : ''}.${name}`] = 'missing';
+      }
+      // Nested objects: report the exact key instead of the whole entry.
+      const nested = key === 'open' ? OPEN : key === 'pointsBalance' ? POINTS : HEADING;
+      Object.assign(problems, check(item || {}, nested, `${key}${Array.isArray(options[key]) ? `[${i}]` : ''}`));
+    });
+  }
+  if (options?.ready) Object.assign(problems, check(options.ready, READY, 'ready'));
+  return Object.entries(problems).map(([key, problem]) => `${key}: ${problem}`);
+}

@@ -1,21 +1,13 @@
 import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
-import { programById } from './programs.js';
+import { balanceChanges } from './balances.js';
+import { programById, visibleRecord } from './programs.js';
 import { expiryIsFar } from './expiry.js';
 import { tierDeadline, tierGapText } from './tiers.js';
 import { premierDeadline, premierGapText } from './united-benefits.js';
-import { trackedUnitedRecord } from './united-tracking.js';
 
 const formatPoints = (balance) => balance.toLocaleString('en-US');
 const expiryText = (points) =>
   points?.expiryExempt ? '不过期' : points?.expiresAt ? `${points.expiresAt}${points.expiresInferred ? '（推算）' : ''}` : null;
-
-// True when the TravelBank expiry rows add up to the whole balance.
-export function travelBankCovered(credit) {
-  const { balance, entries } = credit || {};
-  if (!balance || !entries?.length) return false;
-  const cents = entries.reduce((sum, e) => (e.currency === balance.currency ? sum + Math.round(e.amount * 100) : NaN), 0);
-  return cents === Math.round(balance.amount * 100);
-}
 
 // Keep the original baseline when a program updates the same account across multiple pages.
 export function trackCapture(updates, { before, after }) {
@@ -26,8 +18,8 @@ export function trackCapture(updates, { before, after }) {
 }
 
 export function captureChanges(saved, today, settings) {
-  const before = trackedUnitedRecord(saved.before, settings);
-  const after = trackedUnitedRecord(saved.after, settings);
+  const before = visibleRecord(saved.before, settings);
+  const after = visibleRecord(saved.after, settings);
   const changes = [];
   const balanceLabel = programById(after.program)?.balanceLabel || '积分';
   const previousBalance = before?.points?.balance;
@@ -56,27 +48,8 @@ export function captureChanges(saved, today, settings) {
     }
   }
 
-  const oldTravelBank = before?.credits?.travelBank?.balance;
-  const travelBank = after.credits?.travelBank?.balance;
-  // When the dated entries add up to the balance on both sides, the entry lines below already
-  // say what changed ("新增 TravelBank $22.45（… 到期）"), so the balance line would repeat it.
-  const explainedByEntries = travelBankCovered(after.credits?.travelBank) &&
-    (!oldTravelBank || travelBankCovered(before.credits.travelBank));
-  if (travelBank && !explainedByEntries && (travelBank.amount !== oldTravelBank?.amount || travelBank.currency !== oldTravelBank?.currency)) {
-    changes.push(`TravelBank 余额 ${oldTravelBank ? `${creditAmount(oldTravelBank)} → ` : ''}${creditAmount(travelBank)}`);
-  }
-  const oldCash = before?.credits?.biltCash?.balance;
-  const cash = after.credits?.biltCash?.balance;
-  if (cash && cash.amount !== oldCash?.amount) {
-    changes.push(`Bilt Cash ${oldCash ? `${creditAmount(oldCash)} → ` : ''}${creditAmount(cash)}`);
-  }
-  const oldWallet = before?.credits?.alaskaWallet?.balance;
-  const wallet = after.credits?.alaskaWallet?.balance;
-  if (wallet && wallet.amount !== oldWallet?.amount) {
-    changes.push(`Wallet 余额 ${oldWallet ? `${creditAmount(oldWallet)} → ` : ''}${creditAmount(wallet)}`);
-  }
+  changes.push(...balanceChanges(before, after));
   const metrics = [
-    ['PlusPoints', before?.credits?.plusPoints?.balance, after.credits?.plusPoints?.balance],
     ['PQP', before?.premierProgress?.pqp, after.premierProgress?.pqp],
     ['PQF', before?.premierProgress?.pqf, after.premierProgress?.pqf],
   ];

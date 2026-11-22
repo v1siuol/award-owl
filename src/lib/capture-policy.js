@@ -1,0 +1,126 @@
+// What a capture and a refresh run mean: the decisions the service worker acts on.
+// Pure: no chrome.* here, so every branch can be tested with plain objects.
+
+import { captureChanges } from './capture-changes.js';
+import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from './dialog-block.js';
+
+export const CAPTURE_TIMEOUT_ERROR = '抓取超时（1 分钟）。';
+
+export function syncDisabled(program) {
+  const error = program.trackers ? `请启用 ${program.name} 和要同步的追踪项。` : `请先选择同步 ${program.name}。`;
+  return { ok: false, reason: 'not-selected', error };
+}
+
+// What readPage returned and the parse, turned into the record to save or the reason not to.
+// readOnly: a balance-only read of a tab the user has open (it must match expectedMember).
+export function capturedRecord({ program, read, parsed, source, readOnly = false, expectedMember = null }) {
+  const diagnostics = {
+    ...parsed.diagnostics,
+    ready: read.ready, opened: read.opened, expandClicks: read.expandClicks, lazyLoaded: read.lazyLoaded, waitedMs: read.waitedMs,
+  };
+  const onAccountPage = program.pages.some(({ matches }) => matches(read.url));
+  const blocked = blockedFields(read.blocked, parsed, onAccountPage);
+  if (!parsed.ok) {
+    const error = onAccountPage ? parsed.error : '这个页面上没有积分和券的信息。点「一键抓取」，插件会自己去账户页面读。';
+    return { ...parsed, error, blocked, reason: onAccountPage ? parsed.reason || 'no-data' : 'not-account-page', diagnostics };
+  }
+  let record = withoutBlockedAwards({ ...parsed.record, captureSource: source }, blocked);
+  if (readOnly) {
+    const member = record.account.memberLast4;
+    if (record.points.balance == null || !member || (expectedMember && member !== expectedMember)) {
+      return { ok: false, reason: 'no-balance' };
+    }
+    record = { ...record, sourcePage: 'other', awards: [] };
+  }
+  // Never replace a saved award list with an empty one from a page that had not finished rendering.
+  if (record.sourcePage === 'awards' && !record.awards.length && !read.ready) {
+    return { ok: false, reason: 'no-data', error: '券列表还没加载出来，等页面加载完再试。', diagnostics };
+  }
+  if (!onAccountPage) return { ok: false, reason: 'not-account-page', error: '不在账户页面。' };
+  return { ok: true, record, blocked, diagnostics };
+}
+
+// The tab did not end up on the page a run opened. Either the site sent it back to an account
+// page because there is nothing to show (a note, and the run goes on), or it wants a sign-in.
+export function offPageStep(page, program, loadedUrl) {
+  if (page.returnsToAccount && program.isAccountPage(loadedUrl)) {
+    return { step: { page: page.page, ok: true, warnings: [page.returnsToAccount] }, stop: false };
+  }
+  const destination = (loadedUrl || '').split(/[?#]/, 1)[0];
+  const signIn = /\/(?:sign-?in|log-?in)(?:[./]|$)/i.test(destination);
+  const error = signIn ? '新开的后台页面要求重新登录。' : '新开的后台页面跳转到了其他页面，请检查登录状态。';
+  return { step: { page: page.page, ok: false, reason: 'login-needed', error }, stop: true };
+}
+
+// The points balance came from an account tab the user had open (program.openTabBalance).
+export function withOpenTabBalance(steps, currentPage, backup, program) {
+  const { note, replacesWarning } = program.openTabBalance;
+  const [first, ...rest] = steps;
+  const backupStep = { ...stepSummary(currentPage, backup), warnings: [] };
+  if (!first) return [backupStep];
+  if (first.ok) {
+    const warnings = [...first.warnings.filter((warning) => warning !== replacesWarning), note];
+    return [unblockStep({ ...first, warnings }, 'points-balance'), ...rest];
+  }
+  return [backupStep, { ...first, error: `${first.error} ${note}` }, ...rest];
+}
+
+// One word for a run, and the step a site dialog blocked, if any.
+export function runResult(steps, timedOut) {
+  const [first] = steps;
+  const blocker = steps.find(({ reason }) => reason === 'blocked-by-dialog') || null;
+  let result = 'failed';
+  if (timedOut) result = 'timeout';
+  else if (blocker) result = 'blocked-by-dialog';
+  else if (first?.ok) result = steps.every((step) => step.ok) ? 'ok' : 'partial';
+  else if (first?.reason === 'login-needed' || first?.reason === 'no-data') result = 'login-needed';
+  return { result, blocker };
+}
+
+// Change lines for every account a run updated; with several accounts each line names its member.
+export function runChanges(updates, today, settings) {
+  return [...updates.values()].flatMap((saved) => {
+    const lines = captureChanges(saved, today, settings);
+    const member = saved.after.account?.memberLast4;
+    return updates.size > 1 && member ? lines.map((line) => `··${member} ${line}`) : lines;
+  });
+}
+
+// One line per program for the popup and the notification. A signed-out site is skipped,
+// not an error, and comes with a sign-in link.
+export function programSummary(program, res) {
+  const { changes, result, steps } = res;
+  const base = { programId: program.id, programName: program.name, result, steps, changes };
+  const blocker = steps.find(({ reason }) => reason === 'blocked-by-dialog');
+  const login = { label: `登录 ${program.site}`, url: program.openUrl };
+  if (result === 'login-needed') {
+    return {
+      ...base,
+      ok: false,
+      skipped: true,
+      text: `${program.name}：没登录，已跳过。登录 ${program.site} 后再点「一键抓取」。`,
+      action: login,
+    };
+  }
+  const first = steps[0];
+  if (blocker) {
+    const summary = [result === 'timeout' && CAPTURE_TIMEOUT_ERROR, blocker.error, ...changes].filter(Boolean).join(' · ');
+    return { ...base, ok: Boolean(first?.ok), text: `${program.name}：${summary}`,
+      action: { label: `打开 ${program.name} 账户页`, url: program.pages.find(({ page }) => page === blocker.page)?.url || program.openUrl } };
+  }
+  if (result === 'timeout') {
+    return { ...base, ok: Boolean(first?.ok), text: `${program.name}：${CAPTURE_TIMEOUT_ERROR}${changes.join(' · ')}` };
+  }
+  if (!first?.ok) {
+    return { ...base, ok: false, text: `${program.name}：抓取失败${first?.error ? `：${first.error}` : '。'}` };
+  }
+  const needsLogin = steps.some((step) => step.reason === 'login-needed');
+  return { ...base, ok: true, ...(needsLogin && { action: login }), text: `${program.name}：${changes.join(' · ') || '本次无变化'}` };
+}
+
+// The one-click notification title, shown when no popup is open to show the result.
+export function oneClickTitle(results) {
+  if (results.some((r) => r.changes.length)) return 'AwardOwl：已更新';
+  if (results.some((r) => r.result === 'timeout')) return 'AwardOwl：抓取超时';
+  return results.some((r) => r.ok) ? 'AwardOwl：抓取完成' : 'AwardOwl：没抓到';
+}

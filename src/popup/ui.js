@@ -1,0 +1,88 @@
+// Popup state shared by every view, the popup-only preferences (theme, hidden numbers) and
+// value formatting. Views change `ui` and call render(); popup.js supplies the renderer.
+
+import { creditAmount } from '../lib/awards.js';
+import { spanText } from '../lib/dates.js';
+import { maskMoney, maskText } from '../lib/mask.js';
+
+export const ui = {
+  dashboard: null,
+  status: null, // { kind: 'ok' | 'warn' | 'error', text, details?, actions?, progress? }
+  showSettings: false,
+  openTrackers: null, // id of the program whose tracker list is expanded
+  busy: false,
+  savingPrograms: false,
+  masked: false,
+};
+
+let renderer = () => {};
+export const setRenderer = (fn) => { renderer = fn; };
+export const render = () => renderer();
+
+export const send = (msg) => chrome.runtime.sendMessage(msg);
+
+export async function refresh() {
+  const res = await send({ type: 'dashboard' });
+  if (res?.ok) ui.dashboard = res.dashboard;
+  render();
+}
+
+// Popup-only preferences live in the popup's own localStorage, read synchronously before the
+// first render (no flash). Storage can be unavailable; the defaults apply then.
+function readPref(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+export function writePref(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
+
+// Appearance: follow the system (default), or force light or dark.
+export const THEMES = [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']];
+export function savedTheme() {
+  const theme = readPref('theme');
+  return THEMES.some(([id]) => id === theme) ? theme : 'system';
+}
+export function applyTheme(theme) {
+  if (theme === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+}
+
+// "Hide numbers" mode for screenshots and sharing (see src/lib/mask.js), remembered like the theme.
+ui.masked = readPref('masked') === '1';
+export function setMasked(on) {
+  ui.masked = on;
+  writePref('masked', on ? '1' : '0');
+  render();
+}
+
+export const fmtNumber = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US'));
+// Values that identify the member or show what they hold.
+export const shownNumber = (n) => (ui.masked && n != null ? '•••••' : fmtNumber(n));
+export const shownMoney = (money) => (ui.masked ? maskMoney(creditAmount(money)) : creditAmount(money));
+export const shownMember = (last4) => (ui.masked ? '••••' : last4);
+export const shownText = (text) => (ui.masked ? maskText(text) : text);
+
+export function badgeText(a) {
+  if (a.daysLeft == null) return '无日期';
+  if (a.daysLeft < 0) return '已过期';
+  if (a.daysLeft === 0) return '今天到期';
+  return `剩 ${spanText(ui.dashboard?.today, a.expiresAt) || `${a.daysLeft} 天`}`;
+}
+
+// "还有 1 年 11 个月" under a date, or null when there is no date or no today to count from.
+export function timeLeft(iso) {
+  const today = ui.dashboard?.today;
+  if (!iso || !today) return null;
+  if (iso < today) return '已过期';
+  return iso === today ? '今天' : `还有 ${spanText(today, iso)}`;
+}
+
+export const showError = (err) => {
+  ui.status = { kind: 'error', text: err?.message || String(err) };
+};

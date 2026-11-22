@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { captureChanges, travelBankCovered } from '../src/lib/capture-changes.js';
+import { entriesCoverBalance } from '../src/lib/balances.js';
+import { captureChanges } from '../src/lib/capture-changes.js';
 import { creditAmount } from '../src/lib/awards.js';
 import { toCSV } from '../src/lib/export.js';
 import { programById, programFor, selectedPrograms, syncablePrograms } from '../src/lib/programs.js';
@@ -190,8 +191,8 @@ test('a single TravelBank row equal to the balance is one change line', () => {
   const base = { program: 'united', programName: 'United MileagePlus', accountKey: 'united:3456', account: {}, awards: [] };
   assert.deepEqual(captureChanges({ before: null, after: { ...base, credits: { travelBank: credit(22.45, '2027-03-11') } } }, '2026-11-21'),
     ['新增 TravelBank $22.45（2027-03-11 到期）']);
-  assert.equal(travelBankCovered(credit(22.45, '2027-03-11')), true);
-  assert.equal(travelBankCovered({ ...credit(22.45, '2027-03-11'), balance: { amount: 30, currency: 'USD' } }), false);
+  assert.equal(entriesCoverBalance(credit(22.45, '2027-03-11')), true);
+  assert.equal(entriesCoverBalance({ ...credit(22.45, '2027-03-11'), balance: { amount: 30, currency: 'USD' } }), false);
 });
 
 test('Premier progress bar ticks by qualifying year', () => {

@@ -1,0 +1,101 @@
+// The tabs a run opens, the run's deadline, and keeping the worker alive while it runs.
+
+import { CAPTURE_TIMEOUT_ERROR } from '../lib/capture-policy.js';
+
+const CAPTURE_TIMEOUT_MS = 60 * 1000;
+
+export class CaptureTimeout extends Error {
+  constructor() {
+    super(CAPTURE_TIMEOUT_ERROR);
+  }
+}
+
+export function checkCaptureDeadline(deadline) {
+  if (Date.now() >= deadline) throw new CaptureTimeout();
+}
+
+// --- Staying awake during a run -----------------------------------------------------------
+// Chrome stops an idle service worker after about 30 seconds, and waiting on a long
+// executeScript (reading Hyatt's activity pages can take that long) does not count as
+// activity. A stopped worker never closes its background tab. So while a run is going,
+// call a cheap extension API every 20 seconds, which resets the idle timer.
+let awakeRuns = 0;
+let awakeTimer = null;
+function holdAwake() {
+  awakeRuns += 1;
+  if (!awakeTimer) awakeTimer = setInterval(() => chrome.runtime.getPlatformInfo().catch(() => {}), 20 * 1000);
+}
+function releaseAwake() {
+  awakeRuns = Math.max(0, awakeRuns - 1);
+  if (!awakeRuns && awakeTimer) {
+    clearInterval(awakeTimer);
+    awakeTimer = null;
+  }
+}
+
+export async function withCaptureTimeout(captureTask) {
+  const deadline = Date.now() + CAPTURE_TIMEOUT_MS;
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new CaptureTimeout()), CAPTURE_TIMEOUT_MS);
+  });
+  holdAwake();
+  try {
+    const result = await Promise.race([captureTask(deadline), timeout]);
+    checkCaptureDeadline(deadline);
+    return result;
+  } finally {
+    clearTimeout(timer);
+    releaseAwake();
+  }
+}
+
+// --- Background tabs ----------------------------------------------------------------------
+// Their ids are also kept in session storage. If the worker is stopped anyway, the next start
+// finds them there and closes them: a fresh worker has no run that could own them.
+const refreshTabs = new Set();
+let refreshTabWrites = Promise.resolve();
+
+function saveRefreshTabs() {
+  refreshTabWrites = refreshTabWrites.then(() => chrome.storage.session.set({ refreshTabIds: [...refreshTabs] })).catch(() => {});
+  return refreshTabWrites;
+}
+
+export const isRefreshTab = (tabId) => refreshTabs.has(tabId);
+
+export function trackRefreshTab(tabId, open) {
+  if (open) refreshTabs.add(tabId);
+  else refreshTabs.delete(tabId);
+  return saveRefreshTabs();
+}
+
+export async function closeInactiveTab(tabId) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (tab && !tab.active) await chrome.tabs.remove(tabId).catch(() => {});
+}
+
+export async function closeOrphanTabs() {
+  const { refreshTabIds = [] } = await chrome.storage.session.get('refreshTabIds');
+  for (const id of refreshTabIds) {
+    if (refreshTabs.has(id)) continue;
+    await closeInactiveTab(id);
+  }
+  await saveRefreshTabs();
+}
+
+// Waits until the tab has finished loading a page other than `fromUrl` (the page it was on
+// before we navigated it), so a stale "complete" from the previous page does not count.
+// allowReturn: the site may send the tab back to `fromUrl`, which then counts as loaded.
+export async function waitForTabLoad(tabId, deadline, fromUrl, allowReturn = false) {
+  const startedAt = Date.now();
+  let wasLoading = false;
+  while (true) {
+    checkCaptureDeadline(deadline);
+    const tab = await chrome.tabs.get(tabId);
+    checkCaptureDeadline(deadline);
+    if (tab.status === 'loading') wasLoading = true;
+    const returned = allowReturn && !tab.pendingUrl && (wasLoading || Date.now() - startedAt >= 2000);
+    if (tab.status === 'complete' && (!fromUrl || tab.url !== fromUrl || returned)) return tab;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1000, deadline - Date.now())));
+  }
+}

@@ -3,9 +3,20 @@
 //
 // pages:       the account pages a refresh opens, in order. The first one must carry the
 //              account header; a refresh stops there if it fails (usually signed out).
-// readOptions: what readPage should wait for and click on a given page.
+//              Optional per page: requiresOverviewMember, tracker, shouldVisit(record),
+//              foregroundOnly, returnsToAccount (a note when the site sends the tab back to
+//              an account page because this page has nothing to show).
+// readOptions: what readPage should wait for and click on a given page (contract: read-options.js).
 // signedIn:    a selector whose text is the member's name when signed in, and says
 //              "Sign In / Join" when not.
+//
+// Optional hooks, so shared code never asks which program it is looking at:
+// balances:       money or counts kept under record.credits besides the points balance
+//                 ({ key, label, changeLabel?, exportType, money?, entriesCoverBalance? }).
+// trackers:       parts of the account the user can switch off ({ title, items, settingKey,
+//                 active(settings), visible(record, settings) }).
+// openTabBalance: read the points balance from an account page the user already has open when
+//                 the background tab could not ({ note, replacesWarning }).
 
 import { ALASKA, alaskaReadOptions, alaskaSignedIn, isAlaskaOverview, isAlaskaUrl, isAlaskaWallet, parseAlaskaPage } from './alaska.js';
 import { AMERICAN, americanReadOptions, americanSignedIn, isAmericanOverview, isAmericanTravelCredits,
@@ -16,12 +27,12 @@ import { HILTON, hiltonReadOptions, hiltonSignedIn, isHiltonAccountPage, isHilto
 import { HYATT, isAccountOverviewPage, isActivityPage, isAwardsPage, isHyattUrl, parseHyattPage } from './hyatt.js';
 import { IHG, ihgReadOptions, ihgSignedIn, isIhgActivityPage, isIhgAwardsPage, isIhgElite,
   isIhgOverviewPage, isIhgProgressPage, isIhgUrl, parseIhgPage } from './ihg.js';
-import { MARRIOTT, MARRIOTT_POINTS_BALANCE, isMarriottUrl, isOverviewPage, parseMarriottPage } from './marriott.js';
+import { MARRIOTT, MARRIOTT_BALANCE_MISSING, MARRIOTT_POINTS_BALANCE, isMarriottUrl, isOverviewPage, parseMarriottPage } from './marriott.js';
 import {
   UNITED, UNITED_SIGNED_IN_SELECTOR, isUnitedAccountPage, isUnitedPlusPointsPage, isUnitedTravelBankPage,
   isUnitedUrl, needsPlusPointsPage, parseUnitedPage, unitedReadOptions,
 } from './united.js';
-import { unitedTrackers } from './united-tracking.js';
+import { UNITED_TRACKERS, trackedUnitedRecord, unitedTrackers } from './united-tracking.js';
 
 const hyatt = {
   id: HYATT.id,
@@ -87,6 +98,7 @@ const marriott = {
   },
   signedIn: { selector: `${MARRIOTT_POINTS_BALANCE.selector}, [data-testid="common-static-SignInDrawer"]` },
   parse: parseMarriottPage,
+  openTabBalance: { note: '本次积分来自你已打开的 Marriott 账户页。', replacesWarning: MARRIOTT_BALANCE_MISSING },
   pointsNote: 'Marriott 的 My Account 页面会直接显示积分过期日；点「一键抓取」读一次。',
   inactivityRule: '连续 24 个月没有积分活动（入住或用分），积分才会过期',
 };
@@ -146,7 +158,8 @@ const united = {
     { page: 'travel-bank', label: 'TravelBank', url: UNITED.travelBankUrl, matches: isUnitedTravelBankPage,
       tracker: 'travelBank', requiresOverviewMember: true },
     { page: 'plus-points', label: 'PlusPoints', url: UNITED.plusPointsUrl, matches: isUnitedPlusPointsPage,
-      tracker: 'plusPoints', requiresOverviewMember: true, shouldVisit: needsPlusPointsPage },
+      tracker: 'plusPoints', requiresOverviewMember: true, shouldVisit: needsPlusPointsPage,
+      returnsToAccount: 'United 未显示此账户的 PlusPoints 明细。' },
   ],
   readOptions: unitedReadOptions,
   // Account pages can be refreshed directly. The homepage requires a confirmed signed-in header.
@@ -155,6 +168,18 @@ const united = {
   tracksAwards: false,
   balanceLabel: '里程',
   pointsNeverExpire: true,
+  balances: [
+    { key: 'travelBank', label: 'TravelBank 总余额', changeLabel: 'TravelBank 余额', exportType: 'travel-bank-balance',
+      money: true, entriesCoverBalance: true },
+    { key: 'plusPoints', label: 'PlusPoints', exportType: 'plus-points-balance' },
+  ],
+  trackers: {
+    title: '管理 United 追踪项',
+    items: UNITED_TRACKERS,
+    settingKey: 'unitedTrackers',
+    active: unitedTrackers,
+    visible: trackedUnitedRecord,
+  },
 };
 
 const delta = {
@@ -213,6 +238,7 @@ const alaska = {
   signedIn: alaskaSignedIn,
   parse: parseAlaskaPage,
   pointsNeverExpire: true,
+  balances: [{ key: 'alaskaWallet', label: 'Wallet 可用余额', changeLabel: 'Wallet 余额', exportType: 'alaska-wallet-balance', money: true }],
 };
 
 const bilt = {
@@ -248,6 +274,7 @@ const bilt = {
   signedIn: { selector: 'a[href="/rewards/activity"], a[href="/account/status-tracker"]' },
   parse: parseBiltPage,
   tracksAwards: false,
+  balances: [{ key: 'biltCash', label: 'Bilt Cash', exportType: 'bilt-cash-balance', money: true }],
   inferredNote: (lastActivity) => `最近一次账户活动 ${lastActivity} + 18 个月。只算交房租、Bilt 卡消费、兑换或转出积分、Bilt 抽奖；合作方送的积分不算。`,
   inactivityRule: '连续 18 个月没有账户活动（交房租、Bilt 卡消费、兑换或转出积分），积分才会过期',
   pointsNote: 'Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点「一键抓取」会按最近的消费、转点和兑换推算。',
@@ -259,12 +286,29 @@ export function selectedPrograms(settings) {
   const ids = Array.isArray(settings?.syncPrograms) ? settings.syncPrograms : [];
   return PROGRAMS.filter((program) => ids.includes(program.id));
 }
-export function canSyncProgram(settings, id) {
-  return Boolean(settings?.syncPrograms?.includes(id) && (id !== UNITED.id || unitedTrackers(settings).length));
-}
-export const syncablePrograms = (settings) => PROGRAMS.filter((program) => canSyncProgram(settings, program.id));
 export const programFor = (url) => PROGRAMS.find((p) => p.isSiteUrl(url)) || null;
 export const programById = (id) => PROGRAMS.find((p) => p.id === id) || null;
+
+// --- Trackers: parts of an account the user can switch off (United's) ------------------------
+// A program without trackers always tracks everything.
+export const activeTrackers = (program, settings) => program?.trackers?.active(settings) ?? null;
+const tracksNothing = (program, settings) => Boolean(program?.trackers) && !activeTrackers(program, settings).length;
+export const pageTracked = (program, page, settings) => !page?.tracker || activeTrackers(program, settings).includes(page.tracker);
+// The settings each program's trackers keep, normalized ({ unitedTrackers: [...] }).
+export const trackerSettings = (settings) => Object.fromEntries(PROGRAMS.filter((program) => program.trackers)
+  .map(({ trackers }) => [trackers.settingKey, trackers.active(settings)]));
+// A stored record as the user sees it: only the parts they track. Untracked parts stay stored.
+export function visibleRecord(record, settings) {
+  const program = programById(record?.program);
+  return program?.trackers ? program.trackers.visible(record, settings) : record;
+}
+// True when the user tracks none of this record's parts: no reminders, no export.
+export const recordHidden = (record, settings) => tracksNothing(programById(record?.program), settings);
+
+export function canSyncProgram(settings, id) {
+  return Boolean(settings?.syncPrograms?.includes(id) && !tracksNothing(programById(id), settings));
+}
+export const syncablePrograms = (settings) => PROGRAMS.filter((program) => canSyncProgram(settings, program.id));
 export function pointsExpiryExempt(program, tier, points) {
   if (points?.expiryExempt === true) return true;
   const rule = program?.pointsNeverExpire;

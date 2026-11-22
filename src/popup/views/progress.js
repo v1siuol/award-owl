@@ -1,0 +1,98 @@
+// Qualifying progress, the gap to the next tier and the end of the qualifying year, in one box.
+// A progress bar from 0 to the top tier, with a tick per tier threshold and the current value
+// written above the end of the fill ("5,309 PQP"). Ticks: reached (on the fill), held (the
+// member's current tier, e.g. Platinum from a credit card, though the nights are short of it),
+// next (the tier after the current one; with the tier unknown, the first one not reached).
+// Hovering a threshold number names its tier.
+
+import { daysBetween, spanText } from '../../lib/dates.js';
+import { nextTierName, tierDeadline, tierGapText, tierPaths, tierTicks } from '../../lib/tiers.js';
+import { nextPremierTier, premierDeadline, premierGapText, premierTicks } from '../../lib/united-benefits.js';
+import { h } from '../dom.js';
+import { fmtNumber, shownText, ui } from '../ui.js';
+
+const tierKey = (name) => String(name || '').toLowerCase().replace(/[®™℠]/g, '').replace(/^lifetime\s+/, '').replace(/\s+/g, ' ').trim();
+function meter(value, unit, ticks, { current, next: nextTier } = {}, short = fmtNumber, display = fmtNumber) {
+  if (value == null || !ticks?.length) return null;
+  const max = ticks[ticks.length - 1].at;
+  const share = Math.min(100, Math.max(0, (value / max) * 100));
+  const pct = (n) => `${Math.min(100, Math.max(0, (n / max) * 100))}%`;
+  const heldUpTo = ticks.findIndex((t) => tierKey(t.name).startsWith(tierKey(current)) && tierKey(current));
+  const next = (nextTier && ticks.find((t) => t.name.startsWith(nextTier))) || ticks.find((t, i) => value < t.at && i > heldUpTo);
+  const state = (t, i) => (value >= t.at ? ' reached' : i === heldUpTo ? ' held' : t === next ? ' next' : '');
+  const hint = (t, i) => `${t.name}：${display(t.at)}${state(t, i) === ' held' ? '（你已有此等级）' : state(t, i) === ' next' ? '（下一档）' : ''}`;
+  // Keep the value label inside the bar's width at either end.
+  const align = share < 25 ? 'start' : share > 75 ? 'end' : 'middle';
+  return h('div', {
+    class: 'meter', role: 'img',
+    'aria-label': `${display(value)} ${unit}，${next && value < next.at ? `下一档 ${next.name} ${display(next.at)}` : '没有更高一档'}`,
+  },
+    h('div', { class: 'meter-value' }, h('span', { class: `at-${align}`, style: `left: ${share}%` }, `${display(value)} ${unit}`)),
+    h('div', { class: 'meter-track' },
+      h('div', { class: 'meter-fill', style: `width: ${share}%` }),
+      ticks.map((t, i) => h('span', { class: `meter-tick${state(t, i)}`, style: `left: ${pct(t.at)}` }))),
+    h('div', { class: 'meter-labels' }, ticks.map((t, i) =>
+      h('span', { class: state(t, i).trim() || null, style: `left: ${pct(t.at)}`, 'data-tip': hint(t, i) }, short(t.at)))),
+  );
+}
+
+const thousands = (n) => (n >= 1000 ? `${n / 1000}k` : String(n));
+
+// Ways to the next tier. Each way is a small card; cards side by side are alternatives ("or"
+// between them), bars stacked in one card must all be met ("+" between them, United's PQP + PQF).
+function eitherOf(paths) {
+  const ways = paths.map((path) => (Array.isArray(path) ? path.filter(Boolean) : [path].filter(Boolean))).filter((p) => p.length);
+  const card = (bars) => h('div', { class: 'meter-way' }, bars.flatMap((bar, j) => (j ? [h('div', { class: 'meter-and' }, '+'), bar] : [bar])));
+  if (ways.length < 2) return ways[0]?.length > 1 ? card(ways[0]) : ways[0]?.[0] || null;
+  return h('div', { class: 'meter-ways' }, ways.flatMap((bars, i) => (i ? [h('div', { class: 'meter-or' }, 'or'), card(bars)] : [card(bars)])));
+}
+
+// Qualifying progress: a bar per measure, the gap to the next tier and the deadline.
+function progressBox(title, meters, gap, deadline, mark = null) {
+  const today = ui.dashboard?.today;
+  const left = deadline && today ? daysBetween(today, deadline) : null;
+  const deadlineText = deadline ? `${deadline} 截止${left != null && left > 0 ? ` · 还剩 ${spanText(today, deadline)}` : left === 0 ? ' · 今天' : ''}` : null;
+  const hint = meters.some((m) => m && (Array.isArray(m) ? m.some(Boolean) : m.classList?.contains('meter')))
+    ? h('span', { class: 'info', 'data-tip': '停在刻度数字上，看是哪个等级的门槛' }) : null;
+  return h('div', { class: 'wide' }, h('dt', null, title, hint, mark), eitherOf(meters),
+    [gap, deadlineText].filter(Boolean).map((note) => h('p', { class: 'metric-note' }, note)));
+}
+
+// United's Premier progress (PQP, and PQP + PQF), kept in record.premierProgress.
+export function premierProgressMetric(progress, tier, mark = null) {
+  const ticks = premierTicks(progress.year);
+  const tiers = { current: tier, next: nextPremierTier(progress, tier)?.name };
+  // Without ticks (an unknown year) the bars can't be drawn, so keep the numbers.
+  if (!ticks) {
+    return progressBox(`${progress.year ? `${progress.year} 年` : ''}保级进度`,
+      [h('dd', null, `${fmtNumber(progress.pqp)} PQP / ${fmtNumber(progress.pqf)} PQF`)], premierGapText(progress, tier), premierDeadline(progress), mark);
+  }
+  return progressBox(`${progress.year} 年保级进度`,
+    [meter(progress.pqp, 'PQP', ticks.pqp, tiers, thousands),
+      ticks.combo && [meter(progress.pqp, 'PQP', ticks.combo.pqp, tiers, thousands), meter(progress.pqf, 'PQF', ticks.combo.pqf, tiers)]],
+    premierGapText(progress, tier), premierDeadline(progress), mark);
+}
+
+// Tier progress in record.tierProgress, with the program's thresholds from lib/tiers.js.
+export function tierProgressMetric(acc, mark = null) {
+  const progress = acc.tierProgress;
+  if (!progress) return null;
+  const { program, account } = acc;
+  const tiers = { current: account?.tier, next: nextTierName(program, account?.tier) };
+  const units = { nights: '晚', basePoints: '基础积分', qualifyingPoints: '合格积分', stays: '次入住', eligibleSpend: '合格消费',
+    mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points' };
+  const dollars = (value) => `$${fmtNumber(value)}`;
+  const bar = (key) => {
+    if (key === 'eligibleSpend' && ui.masked && progress[key] != null) {
+      return h('p', { class: 'metric-note' }, '合格消费已隐藏');
+    }
+    const short = key === 'eligibleSpend' ? (value) => `$${thousands(value)}` : thousands;
+    const display = key === 'eligibleSpend' ? dollars : fmtNumber;
+    return meter(progress[key], units[key], tierTicks(program, key), tiers, short, display);
+  };
+  const paths = tierPaths(program, account?.tier).filter((path) => path.some((key) => progress[key] != null))
+    .map((path) => path.map((key) => bar(key) || h('p', { class: 'metric-note' }, `${key === 'nights' ? '房晚' : units[key]}待同步`)));
+  const meters = paths.length ? paths : Object.keys(units).map(bar).filter(Boolean);
+  const gap = tierGapText(program, progress, account?.tier);
+  return progressBox(`${progress.year} 年会籍进度`, meters, gap && shownText(gap), tierDeadline(progress), mark);
+}

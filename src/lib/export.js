@@ -1,4 +1,5 @@
 import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
+import { extraBalances } from './balances.js';
 import { daysBetween } from './dates.js';
 
 const HEADER = [
@@ -26,26 +27,14 @@ export function toCSV(records, today) {
       r.points?.expiresAt ? (r.points.expiresInferred ? 'yes' : 'no') : '',
     ];
     const awards = rewardEntries(r);
-    const travelBank = r.credits?.travelBank;
-    const plusPoints = r.credits?.plusPoints;
+    const balances = extraBalances(r);
     const progress = r.premierProgress;
-    if (travelBank?.balance) {
-      rows.push([...account, 'travel-bank-balance', `TravelBank 总余额 ${creditAmount(travelBank.balance)}`, '', '', '', travelBank.capturedAt]);
-    }
-    if (plusPoints?.balance != null) {
-      rows.push([...account, 'plus-points-balance', `PlusPoints ${plusPoints.balance}`, '', '', '', plusPoints.capturedAt]);
+    for (const b of balances) {
+      rows.push([...account, b.exportType, `${b.label} ${b.money ? creditAmount(b.balance) : b.balance}`, '', '', '', b.credit.capturedAt]);
     }
     if (progress) {
       rows.push([...account, 'premier-progress', `${progress.year ? `${progress.year} ` : ''}${progress.pqp} PQP / ${progress.pqf} PQF`,
         '', '', '', r.capturedAt]);
-    }
-    const biltCash = r.credits?.biltCash;
-    if (biltCash?.balance) {
-      rows.push([...account, 'bilt-cash-balance', `Bilt Cash ${creditAmount(biltCash.balance)}`, '', '', '', biltCash.capturedAt]);
-    }
-    const alaskaWallet = r.credits?.alaskaWallet;
-    if (alaskaWallet?.balance) {
-      rows.push([...account, 'alaska-wallet-balance', `Wallet 可用余额 ${creditAmount(alaskaWallet.balance)}`, '', '', '', alaskaWallet.capturedAt]);
     }
     const tierProgress = r.tierProgress;
     if (tierProgress) {
@@ -58,10 +47,13 @@ export function toCSV(records, today) {
       if (metrics.length) rows.push([...account, nights != null ? 'tier-nights' : 'tier-progress', `${year} ${metrics.join(' / ')}`,
         '', '', '', capturedAt ?? r.capturedAt]);
     }
-    if (!awards.length && !travelBank?.balance && plusPoints?.balance == null && !progress && !tierProgress && !biltCash?.balance && !alaskaWallet?.balance) {
+    if (!awards.length && !balances.length && !progress && !tierProgress) {
       rows.push([...account, '', '', '', '', '', r.awardsCapturedAt ?? '']);
     }
+    // A credit's entries (TravelBank rows, PlusPoints batches, ...) carry their credit's read time.
+    const creditOf = (award) => Object.values(r.credits || {}).find((credit) => credit.entries?.includes(award));
     for (const a of awards) {
+      const credit = creditOf(a);
       rows.push([
         ...account,
         a.type,
@@ -69,9 +61,7 @@ export function toCSV(records, today) {
         a.category ?? '',
         a.expiresAt ?? '',
         a.expiresAt ? daysBetween(today, a.expiresAt) : '',
-        r.awardsCapturedAt ?? (a.type === 'travel-bank' ? travelBank?.entriesCapturedAt
-          : a.type === 'plus-points' ? plusPoints?.capturedAt
-            : a.type === 'club-pass' ? r.credits?.clubPasses?.capturedAt : r.credits?.wallet?.capturedAt) ?? '',
+        r.awardsCapturedAt ?? credit?.entriesCapturedAt ?? credit?.capturedAt ?? '',
       ]);
     }
   }
