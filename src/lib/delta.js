@@ -54,7 +54,7 @@ export function deltaReadOptions(url) {
     } };
   }
   return { ...shared, ready: { selector: '.aura-tracker-header__title', text: '\\bmedallion status progress\\b' },
-    open: [{ selector: `${SUMMARY_CARD} ${SUMMARY_BUTTON}[aria-expanded="false"]`, text: '^toggle$', optional: true,
+    open: [{ selector: `${SUMMARY_CARD} ${SUMMARY_BUTTON}[aria-expanded="false"]`, text: '^toggle$', optional: true, field: 'tier-progress',
       scope: SUMMARY_CARD, panelTitle: SUMMARY_TITLE.source, titleSelector: '.aura-entry-item__contents__description__title',
       waitFor: `${SUMMARY_CARD}:has(${SUMMARY_BUTTON}[aria-expanded="true"])`,
       content: { text: '\\bflights\\b[\\s\\S]*\\bmqd boost\\b[\\s\\S]*\\bdelta vacations\\b[\\s\\S]*\\bother\\b' },

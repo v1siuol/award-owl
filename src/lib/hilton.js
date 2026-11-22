@@ -63,6 +63,7 @@ export function hiltonReadOptions(url) {
       selector: `${AVAILABLE} button`,
       text: SEE_ALL.source,
       optional: true,
+      field: 'awards',
       waitFor: '[role="dialog"], dialog[open]',
       panelTitle: REWARDS_TITLE.source,
       titleSelector: '[data-osc-product="osc-dialog-title"], h1, h2, h3, [role="heading"]',

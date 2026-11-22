@@ -35,7 +35,7 @@ export function alaskaReadOptions(url) {
   const signedOut = 'input[type="password"]';
   if (isAlaskaWallet(url)) {
     return { signedOut, ready: { selector: 'main.wallet .wallet-balance', text: 'discounts and companion fares', all: true },
-      expand: true, expandSelector: '#show-more-button' };
+      expand: true, expandSelector: '#show-more-button', expandField: 'awards' };
   }
   return { signedOut, ready: { selector: 'main:has(.guest-information-container):has(.available-points .display-md):has(.points-header .points-value)' },
     expand: false };

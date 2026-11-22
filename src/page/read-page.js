@@ -10,7 +10,7 @@
 //      (Marriott's "Awards" panel) and waits for what they reveal;
 //   3. clicks "Show more / View all / Load more" style controls inside <main> until nothing new appears;
 //   4. scrolls to the bottom once to trigger lazy-loaded lists, then restores the scroll position;
-//   5. returns the page HTML, then clicks `options.close` to put the page back as it was.
+//   5. returns the page HTML, then closes the panels opened for this read.
 // It never follows real links (anchors with an href) and never clicks submit buttons.
 
 export async function readPage(options = {}) {
@@ -91,6 +91,28 @@ export async function readPage(options = {}) {
   };
   const textOf = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
   const clickable = (el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true' && isSafeTarget(el);
+  const visible = (el) => Boolean(el?.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+  const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"]';
+  const blocked = new Set();
+
+  // The presence of a dialog alone says nothing about the readable HTML. Only check a
+  // control we actually need, and require a modal, explicit inertness, or a covered hit area.
+  const blockedByDialog = (control) => {
+    const modals = [...document.querySelectorAll('dialog[open]:modal')].filter(visible);
+    if (modals.length) return !modals.at(-1).contains(control);
+    if (control.closest('[inert]') && [...document.querySelectorAll(DIALOG)].some((dialog) => visible(dialog) && !dialog.contains(control))) return true;
+
+    const box = control.getBoundingClientRect();
+    const left = Math.max(0, box.left);
+    const top = Math.max(0, box.top);
+    const width = Math.min(window.innerWidth, box.right) - left;
+    const height = Math.min(window.innerHeight, box.bottom) - top;
+    if (width <= 0 || height <= 0) return false;
+    return [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]].every(([x, y]) => {
+      const dialog = document.elementFromPoint(left + width * x, top + height * y)?.closest(DIALOG);
+      return dialog && !dialog.contains(control);
+    });
+  };
 
   const EXPAND_TEXT = /^(?:show|view|see|load)\s+(?:more|all)(?:\s+awards?)?$|^more\s+awards?$/i;
 
@@ -104,10 +126,11 @@ export async function readPage(options = {}) {
         text.length <= 40 &&
         EXPAND_TEXT.test(text) &&
         host.getClientRects().length > 0 &&
+        !host.closest(DIALOG) &&
         !host.hasAttribute('disabled') &&
         el.getAttribute('aria-expanded') !== 'true' &&
         clickable(el)
-      ) return el;
+      ) return { host, button: el };
     }
     return null;
   };
@@ -118,16 +141,20 @@ export async function readPage(options = {}) {
     if (points && walletBalance() <= 0) {
       confirmedBalance = drawerBalance();
       const trigger = document.querySelector(points.openFallback);
-      if (!options.readOnly && confirmedBalance == null && trigger && isSafeTarget(trigger)) {
+      if (!options.readOnly && confirmedBalance == null && trigger && isSafeTarget(trigger) &&
+          !visible(document.querySelector(points.closeFallback))) {
         const label = trigger.getAttribute('aria-label') || textOf(trigger);
         if (label && !/sign in|join|登录|注册/i.test(label)) {
           checkDeadline();
-          try {
-            trigger.click();
-            const fallbackUntil = Date.now() + 3500;
-            while (!((confirmedBalance = drawerBalance()) > 0) && walletBalance() <= 0 && Date.now() < fallbackUntil) await sleep(250);
-          } finally {
-            document.querySelector(points.closeFallback)?.click();
+          if (blockedByDialog(trigger)) blocked.add('points-balance');
+          else {
+            try {
+              trigger.click();
+              const fallbackUntil = Date.now() + 3500;
+              while (!((confirmedBalance = drawerBalance()) > 0) && walletBalance() <= 0 && Date.now() < fallbackUntil) await sleep(250);
+            } finally {
+              document.querySelector(points.closeFallback)?.click();
+            }
           }
         }
       }
@@ -139,7 +166,7 @@ export async function readPage(options = {}) {
       const panelTitle = spec.panelTitle && new RegExp(spec.panelTitle, 'i');
       const contentText = spec.content?.text && new RegExp(spec.content.text, 'i');
       const hasTitle = (el) => !panelTitle || (el && panelTitle.test(textOf(el.querySelector(spec.titleSelector) || el)));
-      const panel = () => [...document.querySelectorAll(spec.waitFor)].find(hasTitle);
+      const panel = () => [...document.querySelectorAll(spec.waitFor)].find((el) => hasTitle(el) && (!spec.requireVisible || visible(el)));
       const loaded = () => {
         if (!spec.waitFor) return true;
         const el = panel();
@@ -155,6 +182,11 @@ export async function readPage(options = {}) {
           continue;
         }
         checkDeadline();
+        if (blockedByDialog(button)) {
+          if (spec.field) blocked.add(spec.field);
+          ready = false;
+          continue;
+        }
         if (spec.close) openedPanels.push({ panel, spec });
         button.click();
       }
@@ -170,11 +202,16 @@ export async function readPage(options = {}) {
     let lazyLoaded = false;
     if (expand) {
       for (let i = 0; i < maxClicks; i += 1) {
-        const button = findExpander();
-        if (!button) break;
+        const expander = findExpander();
+        if (!expander) break;
+        if (blockedByDialog(expander.host)) {
+          if (options.expandField) blocked.add(options.expandField);
+          ready = false;
+          break;
+        }
         const before = document.getElementsByTagName('*').length;
         checkDeadline();
-        button.click();
+        expander.button.click();
         expandClicks += 1;
         await settle(700, 4000);
         if (location.href !== startUrl) break; // the click navigated somewhere; stop touching the page
@@ -226,13 +263,13 @@ export async function readPage(options = {}) {
       ...(options.snapshotHeadings?.length && { sections }),
       ...(points && { pointsBalance: balance > 0 ? balance : confirmedBalance }),
       ready,
+      ...(blocked.size && { blocked: [...blocked] }),
       opened,
       expandClicks,
       lazyLoaded,
       waitedMs: Date.now() - started,
     };
   } finally {
-    if (options.close) document.querySelector(options.close)?.click();
     for (const { panel, spec } of openedPanels) {
       const label = new RegExp(spec.closeText || '.', 'i');
       const button = [...(panel()?.querySelectorAll(spec.close) || [])].find((el) =>

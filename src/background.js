@@ -9,6 +9,7 @@ import { MARRIOTT_BALANCE_MISSING } from './lib/marriott.js';
 import { PROGRAMS, canSyncProgram, programFor, selectedPrograms, syncablePrograms } from './lib/programs.js';
 import { UNITED_TRACKERS, trackedUnitedRecord, unitedTrackers } from './lib/united-tracking.js';
 import { dueReminders } from './lib/reminders.js';
+import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from './lib/dialog-block.js';
 import { shouldAutoRefresh, shouldRefreshOnVisit } from './lib/schedule.js';
 import { applyCapture, buildDashboard, normalizeSettings } from './lib/store.js';
 import { isSignedIn, readPage } from './page/read-page.js';
@@ -210,7 +211,7 @@ async function capture(tabId, source, deadline, { readOnly = false, expectedMemb
 
   // A page the user is looking at is already loaded; a page we just opened may still be rendering.
   const options = { readyMs: 20000, expand: true, maxClicks: 8, ...program.readOptions(tab.url, settings) };
-  if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [], close: null });
+  if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [] });
   let page;
   try {
     const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func: readPage, args: [{ ...options, deadline }] });
@@ -225,11 +226,12 @@ async function capture(tabId, source, deadline, { readOnly = false, expectedMemb
   const pageInfo = { ready: page.ready, opened: page.opened, expandClicks: page.expandClicks, lazyLoaded: page.lazyLoaded, waitedMs: page.waitedMs };
   const parsed = program.parse({ ...page, capturedAt: new Date().toISOString(), today: todayISO(), overviewMember, overviewTier, settings });
   const onAccountPage = program.pages.some(({ matches }) => matches(page.url));
+  const blocked = blockedFields(page.blocked, parsed, onAccountPage);
   if (!parsed.ok) {
     const error = onAccountPage ? parsed.error : '这个页面上没有积分和券的信息。点「一键抓取」，插件会自己去账户页面读。';
-    return { ...parsed, error, reason: onAccountPage ? parsed.reason || 'no-data' : 'not-account-page', diagnostics: { ...parsed.diagnostics, ...pageInfo } };
+    return { ...parsed, error, blocked, reason: onAccountPage ? parsed.reason || 'no-data' : 'not-account-page', diagnostics: { ...parsed.diagnostics, ...pageInfo } };
   }
-  const record = { ...parsed.record, captureSource: source };
+  const record = withoutBlockedAwards({ ...parsed.record, captureSource: source }, blocked);
   if (readOnly) {
     const member = record.account.memberLast4;
     if (record.points.balance == null || !member || (expectedMember && member !== expectedMember)) {
@@ -256,7 +258,7 @@ async function capture(tabId, source, deadline, { readOnly = false, expectedMemb
     checkCaptureDeadline(deadline);
     await chrome.storage.local.set({ records, history });
     await runChecksUnlocked();
-    return { ok: true, record: selectedRecord, saved, diagnostics: { ...parsed.diagnostics, ...pageInfo }, dashboard: await dashboardData() };
+    return { ok: true, record: selectedRecord, saved, blocked, diagnostics: { ...parsed.diagnostics, ...pageInfo }, dashboard: await dashboardData() };
   });
 }
 
@@ -289,14 +291,14 @@ async function waitForTabLoad(tabId, deadline, fromUrl, allowReturn = false) {
   }
 }
 
-function stepSummary(page, res) {
-  return {
-    page,
-    ok: Boolean(res.ok),
-    reason: res.reason || null,
-    error: res.error || null,
-    warnings: res.record?.warnings || [],
-  };
+function notifyDialogBlock(program, step) {
+  chrome.notifications.create(`dialog-blocked|${program.id}:${step.page}`, {
+    type: 'basic',
+    iconUrl: ICON_URL(),
+    title: `${program.name}：网页弹窗挡住了抓取`,
+    message: `${step.error} 点这里打开账户页，处理弹窗后再抓一次。`,
+    priority: 0,
+  });
 }
 
 async function captureOpenBalance(program, refreshTabId, source, deadline, expectedMember) {
@@ -401,6 +403,7 @@ async function readAccountPagesOnce(program, source, onPage) {
           const [first] = steps;
           if (first?.ok) {
             first.warnings = [...first.warnings.filter((warning) => warning !== MARRIOTT_BALANCE_MISSING), note];
+            steps[0] = unblockStep(first, 'points-balance');
           } else {
             first.error = `${first.error} ${note}`;
             steps.unshift({ ...stepSummary(currentPage, backup), warnings: [] });
@@ -425,19 +428,23 @@ async function readAccountPagesOnce(program, source, onPage) {
 
   const [first] = steps;
   if (first?.reason === 'not-selected' && !previous) return { result: 'not-selected', steps, changes: [] };
+  const blocker = steps.find(({ reason }) => reason === 'blocked-by-dialog');
   let result = 'failed';
   if (timedOut) result = 'timeout';
+  else if (blocker) result = 'blocked-by-dialog';
   else if (first?.ok) result = steps.every((step) => step.ok) ? 'ok' : 'partial';
   else if (first?.reason === 'login-needed' || first?.reason === 'no-data') result = 'login-needed';
   const updateStatus = updateAuto(program.id, {
     lastAttemptAt: startedAt,
     lastResult: result,
+    lastBlockedPage: blocker?.page ?? null,
     ...(first?.ok && { lastSuccessAt: new Date().toISOString() }),
   });
   // Report the timeout even if a storage operation from the capture is still settling.
   if (timedOut) updateStatus.catch(() => {});
   else await updateStatus;
   if (timedOut && source !== 'one-click') notifyCaptureTimeout(program);
+  if (blocker && source !== 'one-click' && previous?.lastBlockedPage !== blocker.page) notifyDialogBlock(program, blocker);
   const today = todayISO();
   const settings = await loadSettings();
   const changes = [...updates.values()].flatMap((saved) => {
@@ -541,17 +548,23 @@ async function popupIsOpen() {
 function programSummary(program, res) {
   const { changes, result, steps } = res;
   const base = { programId: program.id, programName: program.name, result, steps, changes };
-  const action = { label: `登录 ${program.site}`, url: program.openUrl };
+  const blocker = steps.find(({ reason }) => reason === 'blocked-by-dialog');
+  const login = { label: `登录 ${program.site}`, url: program.openUrl };
   if (res.result === 'login-needed') {
     return {
       ...base,
       ok: false,
       skipped: true,
       text: `${program.name}：没登录，已跳过。登录 ${program.site} 后再点「一键抓取」。`,
-      action,
+      action: login,
     };
   }
   const first = res.steps[0];
+  if (blocker) {
+    const summary = [result === 'timeout' && CAPTURE_TIMEOUT_ERROR, blocker.error, ...changes].filter(Boolean).join(' · ');
+    return { ...base, ok: Boolean(first?.ok), text: `${program.name}：${summary}`,
+      action: { label: `打开 ${program.name} 账户页`, url: program.pages.find(({ page }) => page === blocker.page)?.url || program.openUrl } };
+  }
   if (res.result === 'timeout') {
     const saved = changes.length ? changes.join(' · ') : '';
     return { ...base, ok: Boolean(first?.ok), text: `${program.name}：${CAPTURE_TIMEOUT_ERROR}${saved}` };
@@ -560,7 +573,7 @@ function programSummary(program, res) {
     return { ...base, ok: false, text: `${program.name}：抓取失败${first?.error ? `：${first.error}` : '。'}` };
   }
   const needsLogin = steps.some((step) => step.reason === 'login-needed');
-  return { ...base, ok: true, ...(needsLogin && { action }), text: `${program.name}：${changes.join(' · ') || '本次无变化'}` };
+  return { ...base, ok: true, ...(needsLogin && { action: login }), text: `${program.name}：${changes.join(' · ') || '本次无变化'}` };
 }
 
 // The permission event and popup can both request the same one-click run.
@@ -612,7 +625,7 @@ async function runOneClick() {
         changes: [],
       }));
       const result = programSummary(program, res);
-      statuses.set(program.id, { text: result.text, done: true, warn: !result.ok || result.result === 'timeout' });
+      statuses.set(program.id, { text: result.text, done: true, warn: !result.ok || ['timeout', 'blocked-by-dialog'].includes(result.result) });
       reportProgress();
       return result;
     }));
@@ -787,6 +800,9 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 // Reminder ids carry the account key ("award|marriott:1234|...") or the program ("relogin|hyatt").
 chrome.notifications.onClicked.addListener((id) => {
   const program = PROGRAMS.find((p) => id.includes(`|${p.id}:`) || id.endsWith(`|${p.id}`));
-  if (program) chrome.tabs.create({ url: program.openUrl });
+  if (program) {
+    const page = id.startsWith('dialog-blocked|') ? program.pages.find((p) => id === `dialog-blocked|${program.id}:${p.page}`) : null;
+    chrome.tabs.create({ url: page?.url || program.openUrl });
+  }
   chrome.notifications.clear(id);
 });

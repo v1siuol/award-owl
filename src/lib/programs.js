@@ -45,11 +45,13 @@ const hyatt = {
           text: "no awards currently available|you (?:don't|do not) have any (?:current )?awards|no (?:current |available )?awards",
         },
         maxClicks: 8,
+        expandField: 'awards',
       };
     }
     if (isActivityPage(url)) {
       // The activity list pages with "Load more"; a few pages are enough to find the latest points row.
-      return { ready: { selector: '[data-js="past-activity-card"]', text: 'no (?:recent |account )?activity' }, maxClicks: 3 };
+      return { ready: { selector: '[data-js="past-activity-card"]', text: 'no (?:recent |account )?activity' },
+        maxClicks: 3, expandField: 'activity' };
     }
     // Year-to-date nights render after the header.
     if (isAccountOverviewPage(url)) return { ready: { selector: '[data-locator="pointBox"]' }, expand: false };
@@ -79,8 +81,8 @@ const marriott = {
       ready,
       pointsBalance: MARRIOTT_POINTS_BALANCE,
       expand: false,
-      open: [{ selector: '[data-testid="account-WalletWidget"] button', text: '^awards\\s*\\d*$', waitFor: '#gift-cards-modal' }],
-      close: '#gift-cards-modal .popup-close',
+      open: [{ selector: '[data-testid="account-WalletWidget"] button', text: '^awards\\s*\\d*$', waitFor: '#gift-cards-modal',
+        requireVisible: true, field: 'awards', close: '.popup-close' }],
     };
   },
   signedIn: { selector: `${MARRIOTT_POINTS_BALANCE.selector}, [data-testid="common-static-SignInDrawer"]` },

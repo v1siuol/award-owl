@@ -112,16 +112,21 @@ function oneClickStatus(res) {
   const changed = res?.results?.some((r) => r.changes?.length);
   let clean = true;
   for (const r of res?.results || []) {
-    if (r.result !== 'timeout' && r.changes?.length > 1) {
+    const blocked = r.steps?.some((step) => step.reason === 'blocked-by-dialog');
+    if (!blocked && r.result !== 'timeout' && r.changes?.length > 1) {
       details.push({ text: r.programName, items: r.changes });
     } else {
       details.push(r.changes?.length ? { text: r.text } : r.text);
     }
-    if (!r.ok || r.result === 'timeout') clean = false;
+    if (!r.ok || r.result === 'timeout' || blocked) clean = false;
     if (r.action) actions.push(r.action);
     const extra = new Set();
     for (const step of r.steps || []) {
-      if (!step.ok && step.error && !r.skipped && step.reason !== 'timeout') extra.add(`${pageName(r.programId, step.page)}：${step.error}`);
+      if (step.reason === 'blocked-by-dialog' && step.error && !r.text?.includes(step.error)) {
+        extra.add(`${pageName(r.programId, step.page)}：${step.error}`);
+      } else if (!step.ok && step.error && !r.skipped && !['timeout', 'blocked-by-dialog'].includes(step.reason)) {
+        extra.add(`${pageName(r.programId, step.page)}：${step.error}`);
+      }
       for (const w of step.warnings || []) extra.add(w);
     }
     if (extra.size) clean = false;
@@ -378,7 +383,8 @@ function permissionView(programs) {
   );
 }
 
-const AUTO_RESULT_TEXT = { ok: '成功', partial: '部分成功', 'login-needed': '需要重新登录', failed: '失败', running: '进行中', timeout: '抓取超时' };
+const AUTO_RESULT_TEXT = { ok: '成功', partial: '部分成功', 'login-needed': '需要重新登录',
+  'blocked-by-dialog': '网页弹窗挡住了抓取', failed: '失败', running: '进行中', timeout: '抓取超时' };
 
 function settingsView() {
   const s = ui.dashboard?.settings || { reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0 };
@@ -428,7 +434,9 @@ function settingsView() {
   };
   const lastRun = PROGRAMS.filter((p) => auto[p.id]?.lastAttemptAt).map((p) => {
     const a = auto[p.id];
-    return `${p.name} 上次刷新：${new Date(a.lastAttemptAt).toLocaleString('zh-CN', { hour12: false })}，${AUTO_RESULT_TEXT[a.lastResult] || a.lastResult}`;
+    const line = `${p.name} 上次刷新：${new Date(a.lastAttemptAt).toLocaleString('zh-CN', { hour12: false })}，${AUTO_RESULT_TEXT[a.lastResult] || a.lastResult}`;
+    const page = p.pages.find(({ page }) => page === a.lastBlockedPage);
+    return h('p', { class: 'muted small' }, line, page ? h('button', { class: 'link', onclick: () => chrome.tabs.create({ url: page.url }) }, '打开账户页') : null);
   });
   const theme = savedTheme();
   const setTheme = (id) => {
@@ -452,7 +460,7 @@ function settingsView() {
     h('label', null, h('span', null, '定时后台刷新间隔（天，0 = 关闭定时刷新）'), refreshDays),
     h('p', { class: 'muted small' },
       '两项独立设置，都只刷新已勾选的同步项目。定时刷新只处理抓过的账户。'),
-    ...lastRun.map((line) => h('p', { class: 'muted small' }, line)),
+    ...lastRun,
     authorized.length
       ? h('p', { class: 'muted small' }, `已授予读取 ${siteNames(authorized)} 的权限。`,
         h('button', { class: 'link', onclick: revoke }, '收回'))
