@@ -21,6 +21,23 @@ function reorder(order, focusKey) {
   if (focusKey) document.querySelector(`.account[data-key="${CSS.escape(focusKey)}"] .drag-handle`)?.focus();
 }
 
+// Scrolls to an account's card (and the award in it, when given) and flashes it, for a line in
+// the summary at the top. Motion follows the reduced-motion setting.
+export function revealAccount(accountKey, awardId = null) {
+  const card = document.querySelector(`.account[data-key="${CSS.escape(accountKey)}"]`);
+  if (!card) return;
+  const award = awardId && card.querySelector(`.award[data-id="${CSS.escape(awardId)}"]`);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  (award || card).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: award ? 'center' : 'start' });
+  for (const el of [card, award].filter(Boolean)) {
+    el.classList.remove('flash');
+    void el.offsetWidth; // restart the animation when the same line is clicked again
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1600);
+  }
+  card.querySelector('.drag-handle, button')?.focus({ preventScroll: true });
+}
+
 // Dragging starts only from the handle, so text in a card can still be selected.
 let dragKey = null;
 const clearDropMarks = () => document.querySelectorAll('.drop-before, .drop-after').forEach((el) => el.classList.remove('drop-before', 'drop-after'));
@@ -74,12 +91,8 @@ function draggable(card, key) {
 
 export function accountsView() {
   const accounts = applyOrder(ui.dashboard?.accounts || [], savedOrder());
-  if (!accounts.length) {
-    return h('section', { class: 'empty' },
-      h('p', null, '还没有数据'),
-      h('p', { class: 'muted small' }, '打开要同步的项目，登录对应的网站，然后点「一键抓取」。'),
-    );
-  }
+  // Before the first capture the start card says what to do.
+  if (!accounts.length) return null;
   return h('section', { class: 'accounts' },
     accounts.map((acc) => (accounts.length > 1 ? draggable(accountView(acc, dragHandle(acc.accountKey)), acc.accountKey) : accountView(acc))));
 }

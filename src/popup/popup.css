@@ -118,6 +118,15 @@ button:not(:disabled):hover.link, button:not(:disabled):hover.ghost { opacity: 0
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: saturate(180%) blur(20px);
 }
+/* The settings page's bar: back on the left, the title in the middle. */
+.top.nav { display: grid; grid-template-columns: 1fr auto 1fr; }
+.nav-title { margin: 0; font-size: 15px; font-weight: 600; text-align: center; }
+button.nav-back { justify-self: start; display: inline-flex; align-items: center; gap: 0; padding: 4px 6px 4px 0; font-size: 15px; }
+button.nav-back svg { width: 20px; height: 20px; stroke-width: 2.5; margin-right: -1px; }
+.masked-chip {
+  padding: 2px 8px; border-radius: 999px; background: var(--accent-tint); color: var(--accent);
+  font-size: 11px; font-weight: 600;
+}
 .brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 .brand img { border-radius: 5px; }
 .top-actions { gap: 0; }
@@ -153,14 +162,13 @@ button.ghost.on { background: var(--accent-tint); }
   content: ""; position: absolute; top: 0; left: var(--row-x); right: 0;
   border-top: 0.5px solid var(--separator);
 }
-.sub-list { position: relative; list-style: none; margin: 0; padding: 0; border: 0; min-width: 0; }
+.sub-list, .sync-programs { position: relative; list-style: none; margin: 0; padding: 0; border: 0; min-width: 0; }
 .sub-list > .list-row { padding-left: calc(var(--row-x) + 12px); }
 .sub-list > .list-row + .list-row::before { left: calc(var(--row-x) + 12px); }
-.row-value { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
-.row-value svg { width: 14px; height: 14px; stroke-width: 2.5; color: var(--faint); transition: transform 0.2s; }
-button.disclosure { width: 100%; border-radius: 0; font-size: 13px; }
-button.disclosure:hover { background: var(--fill); }
-button.disclosure[aria-expanded="true"] .row-value svg { transform: rotate(90deg); }
+/* A whole row that is a button: "导出 CSV", "清空所有数据". */
+button.row-button { width: 100%; border-radius: 0; justify-content: flex-start; font-size: 13px; color: var(--accent); }
+button.row-button.destructive { color: var(--critical); }
+button.row-button:hover { background: var(--fill); }
 .list-row.action { justify-content: stretch; padding-block: 10px 12px; }
 .list-row.action button.primary { flex: 1; }
 
@@ -180,19 +188,76 @@ button.disclosure[aria-expanded="true"] .row-value svg { transform: rotate(90deg
 .check input[type="checkbox"]:checked::after { transform: translateX(15px); }
 .check input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 
-/* --- The 30-day summary ------------------------------------------------------------------- */
+/* --- What to do next: one line, at most one action ------------------------------------ */
+.next-step {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 10px var(--row-x); border-radius: var(--radius-group); background: var(--surface);
+}
+.next-step-line { display: flex; align-items: center; gap: 10px; min-height: 22px; }
+.next-step-line p { flex: 1; min-width: 0; }
+.next-step-line button.link { flex: none; }
+.next-step .dot { background: var(--ok-dot); }
+.next-step.attention .dot { background: var(--critical); }
+.next-step.permission .dot, .next-step.new-program .dot, .next-step.stale .dot { background: var(--soon-dot); }
+.next-step.fresh { background: none; padding-block: 0; }
+.next-step.fresh p { color: var(--muted); font-size: 12px; }
+.next-step.fresh button.link { font-size: 12px; }
+.next-step button.primary { width: 100%; }
+.next-step.prompt { flex-direction: row; align-items: center; justify-content: space-between; }
+.prompt-title { font-weight: 600; }
+.next-step.prompt .row { flex: none; gap: 12px; flex-wrap: nowrap; }
+
+/* The start card: numbered steps, the site switches under the first. */
+.step { justify-content: flex-start; gap: 10px; }
+.step-no {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%; background: var(--accent-tint); color: var(--accent);
+  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.step button.primary { flex: 1; }
+.start .sub-list > .list-row { padding-left: calc(var(--row-x) + 30px); }
+.start .sub-list > .list-row + .list-row::before { left: calc(var(--row-x) + 30px); }
+
+/* --- The summary at the top ----------------------------------------------------------- */
 .expiry-summary .group-head .group-title { color: var(--text); font-size: 15px; font-weight: 600; }
-.expiry-summary-good { color: var(--ok); font-weight: 600; }
+.expiry-summary.is-clear .group-head .group-title { color: var(--ok); }
 .expiry-summary-list { margin: 0; padding: 0; list-style: none; }
-.expiry-summary-item { justify-content: flex-start; padding-block: 7px; }
+.expiry-summary-list > li { position: relative; }
+.expiry-summary-list > li + li::before, .expiry-summary-list + .list-row::before {
+  content: ""; position: absolute; top: 0; left: calc(var(--row-x) + 18px); right: 0;
+  border-top: 0.5px solid var(--separator);
+}
+.expiry-summary-list + .list-row::before { left: var(--row-x); }
+button.expiry-summary-item {
+  width: 100%; justify-content: flex-start; gap: 10px; padding-block: 7px; border-radius: 0; font-size: 13px;
+}
+button.expiry-summary-item:hover { background: var(--fill); }
 .expiry-summary-item .badge { margin-left: auto; }
 .expiry-summary-main { display: grid; gap: 1px; min-width: 0; }
+.expiry-summary-main .count { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
 .expiry-summary-meta {
   display: flex; flex-wrap: wrap; column-gap: 8px;
   color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums;
 }
 .expiry-summary-item.critical .badge { color: var(--critical); background: var(--critical-bg); }
-.expiry-summary-item.soon .badge, .expiry-summary-item.ok .badge { color: var(--soon); background: var(--soon-bg); }
+.expiry-summary-item.soon .badge { color: var(--soon); background: var(--soon-bg); }
+
+/* A card or award line the summary led to: a short glow that fades. */
+.account { scroll-margin-top: 56px; }
+.account.flash { animation: flash-ring 1.6s ease-out; }
+.award.flash { animation: flash-fill 1.6s ease-out; }
+@keyframes flash-ring {
+  from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent); }
+  to { box-shadow: 0 0 0 3px transparent; }
+}
+@keyframes flash-fill {
+  from { background: var(--accent-tint); }
+  to { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account.flash { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent); }
+  .award.flash { animation: none; background: var(--accent-tint); }
+}
 
 /* --- Status: the result of a run, as a tinted banner -------------------------------------- */
 .status { border-radius: var(--radius-group); padding: 10px var(--row-x); background: var(--fill-strong); }
@@ -359,16 +424,6 @@ button.disclosure[aria-expanded="true"] .row-value svg { transform: rotate(90deg
 .acc-foot { display: flex; justify-content: flex-end; margin: -2px 0 0; padding-top: 8px; border-top: 0.5px solid var(--separator); }
 .acc-foot button.link { font-size: 12px; }
 .account > .muted.small { color: var(--muted); }
-
-.empty {
-  display: flex; flex-direction: column; gap: 4px; padding: 28px var(--row-x);
-  text-align: center; background: var(--surface); border-radius: var(--radius-group);
-}
-.empty > p:first-child { font-size: 15px; font-weight: 600; }
-
-.bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 2px; }
-.bottom .muted { font-size: 11px; }
-.bottom button.secondary { padding: 5px 10px; font-size: 12px; }
 
 /* Hover hint (see dom.js). */
 .tip {

@@ -1,0 +1,89 @@
+// What the top of the popup leads with: one state, and at most one action, picked by priority.
+//   onboarding    no account captured yet: the three-step start
+//   attention     a site needs signing in again, a dialog blocked it, or its last run timed out
+//   permission    automatic refresh is on but a site's permission is missing
+//   new-program   a site is switched on but was never captured
+//   stale         some account's data is older than the stale period
+//   auto-prompt   after the first capture, once: offer automatic refresh
+//   fresh         all is well: when the data was last read, and a small refresh button
+// While a run is going the result box shows its progress, so there is no state (null).
+// Pure: no chrome.* here.
+
+import { programById, selectedPrograms, syncablePrograms } from './programs.js';
+
+export const AUTO_PROMPT_DAYS = 7;
+
+const autoEnabled = (settings) => Boolean(settings?.autoCapture || settings?.autoRefreshDays > 0);
+
+// "刚刚", "12 分钟前", "3 小时前", "2 天前".
+export function agoText(iso, now) {
+  const ms = now - Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  return `${Math.floor(hours / 24)} 天前`;
+}
+
+// Problems a site's last run left, worst first.
+const ATTENTION = [
+  ['login-needed', (p) => `${p.name} 需要重新登录`, (p) => ({ type: 'open', label: '去登录', url: p.openUrl })],
+  ['blocked-by-dialog', (p) => `${p.name} 有网页弹窗挡住了`, (p, a) => ({
+    type: 'open', label: '打开账户页', url: p.pages.find(({ page }) => page === a.lastBlockedPage)?.url || p.openUrl,
+  })],
+  ['timeout', (p) => `${p.name} 上次抓取超时`, () => ({ type: 'one-click', label: '重试' })],
+];
+
+const named = (programs, verb) => (programs.length === 1 ? `${programs[0].name} ${verb}` : `${programs.length} 个网站${verb}`);
+
+// dashboard: what the popup gets from the worker; autoPromptDone: the user answered the offer.
+export function nextStep({ dashboard, busy = false, autoPromptDone = false, now = Date.now() }) {
+  if (busy || !dashboard) return null;
+  const { accounts = [], settings, auto = {}, grantedPrograms = [] } = dashboard;
+  if (!accounts.length) return { kind: 'onboarding' };
+  const selected = selectedPrograms(settings);
+
+  for (const [result, text, action] of ATTENTION) {
+    const hit = selected.filter((p) => auto[p.id]?.lastResult === result);
+    if (hit.length) {
+      const [first] = hit;
+      return { kind: 'attention', text: hit.length > 1 ? `${text(first)}，另有 ${hit.length - 1} 个网站也是` : text(first),
+        action: action(first, auto[first.id]) };
+    }
+  }
+
+  const ungranted = syncablePrograms(settings).filter((p) => !grantedPrograms.includes(p.id));
+  if (autoEnabled(settings) && ungranted.length) {
+    return { kind: 'permission', text: '自动刷新需要读取网站的权限', action: { type: 'grant', label: '授权', programs: ungranted } };
+  }
+
+  const captured = new Set(accounts.map((acc) => acc.program));
+  const uncaptured = selected.filter((p) => !captured.has(p.id));
+  if (uncaptured.length) {
+    return { kind: 'new-program', text: named(uncaptured, '还没抓取'), action: { type: 'one-click', label: '抓取', prominent: true } };
+  }
+
+  const stale = accounts.filter((acc) => acc.stale);
+  if (stale.length) {
+    const [one] = stale;
+    const text = stale.length === 1 && one.refreshAge != null
+      ? `${programById(one.program)?.name || one.programName} ${one.refreshAge} 天没更新`
+      : `${stale.length} 个账户的数据较旧`;
+    return { kind: 'stale', text, action: { type: 'one-click', label: '一键抓取', prominent: true } };
+  }
+
+  if (!autoEnabled(settings) && !autoPromptDone) {
+    return { kind: 'auto-prompt', text: '要自动保持最新吗？', detail: `每 ${AUTO_PROMPT_DAYS} 天在后台刷新一次`,
+      action: { type: 'enable-auto', label: '开启' } };
+  }
+
+  // When the data was last read: the latest successful run of a selected site, else the latest capture.
+  const times = [...selected.map((p) => auto[p.id]?.lastSuccessAt), ...accounts.map((acc) => acc.capturedAt)].filter(Boolean);
+  const last = times.sort().at(-1);
+  const ago = last ? agoText(last, now) : null;
+  const updated = ago ? `${ago}更新过` : null;
+  const text = autoEnabled(settings) ? `自动刷新已开启${updated ? `，${updated}` : ''}` : updated || '还没有更新时间';
+  return { kind: 'fresh', text, action: { type: 'one-click', label: '立即刷新' } };
+}

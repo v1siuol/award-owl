@@ -82,7 +82,7 @@ function statsGrid(boxes, ...wide) {
 function awardView(a) {
   const when = a.expiresAt ? `${a.deadlineLabel || '到期'} ${a.expiresAt}` : a.expiresText || '页面没写过期日';
   const { name, value } = rewardParts(a);
-  return h('li', { class: `award ${a.urgency}` },
+  return h('li', { class: `award ${a.urgency}`, 'data-id': a.id },
     h('span', { class: 'dot', 'aria-hidden': 'true' }),
     h('div', { class: 'award-main' },
       h('span', { class: `award-label${a.details?.length ? ' info' : ''}`, 'data-tip': a.details?.join('\n') || null },
@@ -106,7 +106,7 @@ export function accountView(acc, handle = null) {
   // Marriott's Awards panel keeps listing certificates after they expire; they can't be used, so hide them.
   const current = acc.awards.filter((a) => a.daysLeft == null || a.daysLeft >= 0);
   const expired = acc.awards.length - current.length;
-  return h('article', { class: 'card account' },
+  return h('article', { class: 'card account', 'data-key': acc.accountKey },
     h('div', { class: 'acc-head' },
       h('div', { class: 'acc-title' },
         handle,

@@ -138,27 +138,31 @@ export function applyCapture(records, history, record) {
   return { records: all, history: [entry, ...(history || [])].slice(0, HISTORY_LIMIT), saved: { before, after: merged } };
 }
 
+// One rule for "expiring soon" everywhere: the summary at the top, the badge colours on the
+// cards and the toolbar count. Red within a week, orange within UPCOMING_EXPIRY_DAYS.
 export function urgencyOf(daysLeft) {
   if (daysLeft == null) return 'unknown';
   if (daysLeft < 0) return 'expired';
   if (daysLeft <= 7) return 'critical';
-  if (daysLeft <= 60) return 'soon';
+  if (daysLeft <= UPCOMING_EXPIRY_DAYS) return 'soon';
   return 'ok';
 }
 
 const rank = (a) => (a.urgency === 'expired' ? 2 : a.urgency === 'unknown' ? 1 : 0);
-const isUpcoming = (days) => days != null && days >= 0 && days <= UPCOMING_EXPIRY_DAYS;
 
-// Everything across accounts that expires within UPCOMING_EXPIRY_DAYS, soonest first.
-export function upcomingExpirationsFor(accounts) {
-  const upcoming = [];
+// Everything across accounts that has not expired yet and has a date: awards and credits, and
+// points that do expire. Soonest first.
+function datedItems(accounts) {
+  const all = [];
   for (const acc of accounts) {
-    const items = acc.awards.filter(({ daysLeft }) => isUpcoming(daysLeft));
+    const items = acc.awards.filter(({ daysLeft }) => daysLeft != null && daysLeft >= 0);
     const { points, pointsDaysLeft } = acc;
     const program = programById(acc.program);
-    if (isUpcoming(pointsDaysLeft) && (points.balance == null || points.balance > 0) &&
+    if (pointsDaysLeft != null && pointsDaysLeft >= 0 && (points.balance == null || points.balance > 0) &&
         !pointsExpiryExempt(program, acc.account?.tier, points)) {
       items.push({
+        id: null,
+        type: 'points',
         label: program?.balanceLabel || '积分',
         balance: points.balance,
         expiresAt: points.expiresAt,
@@ -168,11 +172,38 @@ export function upcomingExpirationsFor(accounts) {
       });
     }
     for (const item of items) {
-      upcoming.push({ item, programName: acc.programName, memberLast4: acc.account?.memberLast4 });
+      all.push({ item, accountKey: acc.accountKey, programName: acc.programName, memberLast4: acc.account?.memberLast4 });
     }
   }
-  return upcoming.sort((a, b) => a.item.daysLeft - b.item.daysLeft);
+  return all.sort((a, b) => a.item.daysLeft - b.item.daysLeft);
 }
+
+// Two entries that read the same (two Cat 1-4 certificates expiring the same day in one account).
+const sameEntry = ({ item }) => [item.type, item.label, item.amount, item.currency, item.quantity, item.balance,
+  item.expiresAt, item.deadlineLabel, item.expiresInferred].join('|');
+
+// What expires within UPCOMING_EXPIRY_DAYS, soonest first, identical entries of one account as one
+// line with a count: [{ item, count, accountKey, programName, memberLast4 }].
+export function upcomingExpirationsFor(accounts) {
+  const lines = new Map();
+  for (const entry of datedItems(accounts).filter(({ item }) => item.daysLeft <= UPCOMING_EXPIRY_DAYS)) {
+    const key = `${entry.accountKey}|${sameEntry(entry)}`;
+    const line = lines.get(key);
+    if (line) line.count += 1;
+    else lines.set(key, { ...entry, count: 1 });
+  }
+  return [...lines.values()];
+}
+
+export const upcomingCount = (upcoming) => upcoming.reduce((n, { count }) => n + count, 0);
+
+// The first thing to expire after UPCOMING_EXPIRY_DAYS, for "nothing soon; next is …".
+export const nextExpirationFor = (accounts) =>
+  datedItems(accounts).find(({ item }) => item.daysLeft > UPCOMING_EXPIRY_DAYS) || null;
+
+// Accounts whose data is older than the stale period (or was never fully read): the summary can
+// miss what expires there, so it says so instead of reassuring.
+export const staleAccountsFor = (accounts) => accounts.filter((acc) => acc.stale);
 
 export function buildDashboard(records, settings, today) {
   const accounts = Object.values(records || {})
@@ -194,6 +225,7 @@ export function buildDashboard(records, settings, today) {
       };
     })
     .sort((a, b) => a.accountKey.localeCompare(b.accountKey));
-  const expiringSoon = accounts.reduce((n, acc) => n + acc.awards.filter((a) => isUpcoming(a.daysLeft)).length, 0);
+  // The toolbar count: the same items as the summary, points included.
+  const expiringSoon = upcomingCount(upcomingExpirationsFor(accounts));
   return { accounts, expiringSoon, settings, today };
 }

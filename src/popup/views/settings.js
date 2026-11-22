@@ -1,9 +1,12 @@
-// The settings card: appearance, reminders, automatic refresh, permissions and clearing data.
+// The settings page: which sites to sync, automatic refresh, reminders, appearance, the debug log
+// and the data. Every change is saved as it is made; there is no save button.
 
-import { ALL_ORIGINS, PROGRAMS, syncablePrograms } from '../../lib/programs.js';
+import { ALL_ORIGINS, PROGRAMS } from '../../lib/programs.js';
+import { clearAll, exportAs, revokePermissions, saveSettings } from '../actions.js';
 import { group, h } from '../dom.js';
-import { autoEnabled, programsWithoutPermission, requestHostPermission, siteNames } from '../permissions.js';
-import { THEMES, applyTheme, refresh, render, savedTheme, send, showError, ui, writePref } from '../ui.js';
+import { siteNames } from '../permissions.js';
+import { THEMES, applyTheme, render, savedTheme, send, showError, ui, writePref } from '../ui.js';
+import { programSwitches } from './programs.js';
 
 const AUTO_RESULT_TEXT = { ok: '成功', partial: '部分成功', 'login-needed': '需要重新登录',
   'blocked-by-dialog': '网页弹窗挡住了抓取', failed: '失败', running: '进行中', timeout: '抓取超时' };
@@ -100,86 +103,54 @@ function lastRunLines(auto) {
   });
 }
 
+// A row with its text on the left and the input on the right; saved when the value changes.
+function field(text, input, toPatch) {
+  input.addEventListener('change', () => saveSettings(toPatch(input)));
+  return h('label', { class: 'list-row field' }, h('span', null, text), input);
+}
+
 export function settingsView() {
   const s = ui.dashboard?.settings || { reminderDays: [180, 60, 7], staleDays: 30, autoCapture: false, autoRefreshDays: 0 };
-  const programs = syncablePrograms(s);
   const authorized = PROGRAMS.filter((program) => ui.dashboard?.grantedPrograms?.includes(program.id));
-  const days = h('input', { type: 'text', value: s.reminderDays.join(', '), inputmode: 'numeric' });
-  const stale = h('input', { type: 'number', min: 1, value: s.staleDays });
-  const autoCapture = h('input', { type: 'checkbox', checked: s.autoCapture });
-  const refreshDays = h('input', { type: 'number', min: 0, max: 90, value: s.autoRefreshDays });
-
-  const save = async () => {
-    const settings = {
-      reminderDays: days.value,
-      staleDays: stale.value,
-      autoCapture: autoCapture.checked,
-      autoRefreshDays: refreshDays.value,
-    };
-    const saving = send({ type: 'saveSettings', settings });
-    const missing = programsWithoutPermission(programs);
-    let granted = true;
-    if (autoEnabled(settings) && missing.length) {
-      send({ type: 'disarmOneClick' });
-      granted = await requestHostPermission(missing);
-    }
-    const res = await saving;
-    if (!res?.ok) ui.status = { kind: 'error', text: res?.error || '保存失败。' };
-    else if (!granted) ui.status = { kind: 'warn', text: `设置已保存。自动刷新需要读取 ${siteNames(missing)} 的权限。` };
-    else {
-      const parts = [`提前 ${res.settings.reminderDays.join(' / ')} 天提醒`];
-      if (res.settings.autoCapture) parts.push('访问网站时刷新');
-      if (res.settings.autoRefreshDays) parts.push(`每 ${res.settings.autoRefreshDays} 天定时刷新`);
-      ui.status = { kind: 'ok', text: `设置已保存：${parts.join('，')}。` };
-    }
-    await refresh();
-  };
-  const revoke = async () => {
-    await chrome.permissions.remove({ origins: ALL_ORIGINS });
-    ui.status = { kind: 'ok', text: `已收回 ${siteNames(authorized)} 的权限。` };
-    await refresh();
-  };
-  const clear = async () => {
-    if (!confirm('清空这个插件保存的所有数据？')) return;
-    await send({ type: 'clearAll' });
-    ui.status = { kind: 'ok', text: '已清空。' };
-    await refresh();
-  };
   const theme = savedTheme();
   const setTheme = (id) => {
     writePref('theme', id);
     applyTheme(id);
     render();
   };
-  // A row with its text on the left and the input on the right.
-  const field = (text, input) => h('label', { class: 'list-row field' }, h('span', null, text), input);
-  return h('div', { class: 'settings', role: 'region', 'aria-label': '设置' },
+  const autoCapture = h('input', { type: 'checkbox', role: 'switch', checked: s.autoCapture });
+  autoCapture.addEventListener('change', () => saveSettings({ autoCapture: autoCapture.checked }));
+  const masked = ui.masked ? '（已打码）' : '';
+  return h('div', { class: 'settings' },
+    group({
+      title: '网站',
+      note: authorized.length
+        ? h('p', { class: 'group-note' }, `已授予读取 ${siteNames(authorized)} 的权限。`,
+          h('button', { class: 'link', onclick: () => revokePermissions(ALL_ORIGINS, siteNames(authorized)) }, '收回'))
+        : null,
+    }, programSwitches()),
+    group({
+      title: '自动刷新',
+      note: ['只刷新上面打开的网站。定时刷新只处理抓过的账户。', ...lastRunLines(ui.dashboard?.auto || {})],
+    },
+    h('label', { class: 'list-row check' }, h('span', null, '访问这些网站时刷新'), autoCapture),
+    field('定时刷新间隔（天，0 为关闭）', h('input', { type: 'number', min: 0, max: 90, value: s.autoRefreshDays }),
+      (input) => ({ autoRefreshDays: input.value }))),
+    group({ title: '提醒' },
+      field('提前几天提醒（逗号分隔）', h('input', { type: 'text', value: s.reminderDays.join(', '), inputmode: 'numeric' }),
+        (input) => ({ reminderDays: input.value })),
+      field('数据几天没更新就提醒', h('input', { type: 'number', min: 1, value: s.staleDays }),
+        (input) => ({ staleDays: input.value }))),
     group({},
       h('div', { class: 'list-row' },
         h('span', null, '外观'),
         h('div', { class: 'segmented', role: 'group', 'aria-label': '外观' }, THEMES.map(([id, label]) =>
           h('button', { type: 'button', 'aria-pressed': String(theme === id), onclick: () => setTheme(id) }, label))),
       )),
-    group({ title: '提醒' },
-      field('提前几天提醒（逗号分隔）', days),
-      field('账户数据几天没刷新就提醒', stale)),
-    group({
-      title: '自动刷新',
-      note: [
-        '两项独立设置，都只刷新已打开的同步项目。定时刷新只处理抓过的账户。',
-        ...lastRunLines(ui.dashboard?.auto || {}),
-        authorized.length
-          ? h('p', { class: 'group-note' }, `已授予读取 ${siteNames(authorized)} 的权限。`,
-            h('button', { class: 'link', onclick: revoke }, '收回'))
-          : null,
-      ].filter(Boolean),
-    },
-    h('label', { class: 'list-row check' }, h('span', null, '访问已登录的同步项目时刷新'), autoCapture),
-    field('定时后台刷新间隔（天，0 = 关闭定时刷新）', refreshDays)),
     debugLogView(),
-    h('div', { class: 'settings-actions' },
-      h('button', { class: 'primary', onclick: save }, '保存'),
-      h('button', { class: 'danger', onclick: clear }, '清空所有数据'),
-    ),
+    group({ title: '数据', note: '数据只存在这个浏览器里。' },
+      h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('csv') }, `导出 CSV${masked}`),
+      h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('json') }, `导出 JSON${masked}`),
+      h('button', { type: 'button', class: 'list-row row-button destructive', onclick: clearAll }, '清空所有数据')),
   );
 }

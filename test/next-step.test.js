@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { agoText, nextStep } from '../src/lib/next-step.js';
+import { programById } from '../src/lib/programs.js';
+import { normalizeSettings } from '../src/lib/store.js';
+
+const NOW = Date.parse('2026-11-21T12:00:00.000Z');
+const hoursAgo = (h) => new Date(NOW - h * 3600_000).toISOString();
+const account = (program, overrides = {}) => ({
+  program, programName: programById(program).name, accountKey: `${program}:1234`, capturedAt: hoursAgo(2), stale: false, refreshAge: 0, ...overrides,
+});
+const dashboard = ({ settings = {}, accounts = [account('hyatt')], auto = {}, granted = ['hyatt', 'marriott', 'delta'] } = {}) => ({
+  accounts, auto, grantedPrograms: granted, settings: normalizeSettings({ syncPrograms: ['hyatt'], ...settings }),
+});
+const step = (options, extra = {}) => nextStep({ dashboard: dashboard(options), now: NOW, ...extra });
+
+test('ago text', () => {
+  assert.equal(agoText(hoursAgo(0), NOW), '刚刚');
+  assert.equal(agoText(hoursAgo(0.5), NOW), '30 分钟前');
+  assert.equal(agoText(hoursAgo(5), NOW), '5 小时前');
+  assert.equal(agoText(hoursAgo(50), NOW), '2 天前');
+  assert.equal(agoText('nope', NOW), null);
+});
+
+test('nothing while a run is going or before the data arrives; the start before any capture', () => {
+  assert.equal(step({}, { busy: true }), null);
+  assert.equal(nextStep({ dashboard: null, now: NOW }), null);
+  assert.deepEqual(step({ accounts: [] }), { kind: 'onboarding' });
+});
+
+test('a site that needs the user comes first, worst problem first', () => {
+  const settings = { syncPrograms: ['hyatt', 'marriott', 'delta'] };
+  const accounts = [account('hyatt'), account('marriott'), account('delta')];
+  const auto = {
+    delta: { lastResult: 'timeout' },
+    marriott: { lastResult: 'blocked-by-dialog', lastBlockedPage: 'awards' },
+    hyatt: { lastResult: 'login-needed' },
+  };
+  assert.deepEqual(step({ settings, accounts, auto }), {
+    kind: 'attention', text: 'World of Hyatt 需要重新登录', action: { type: 'open', label: '去登录', url: programById('hyatt').openUrl },
+  });
+  const dialog = step({ settings, accounts, auto: { ...auto, hyatt: { lastResult: 'ok' } } });
+  assert.equal(dialog.text, 'Marriott Bonvoy 有网页弹窗挡住了');
+  assert.equal(dialog.action.url, programById('marriott').pages[0].url);
+  const timeouts = step({ settings, accounts, auto: { delta: { lastResult: 'timeout' }, hyatt: { lastResult: 'timeout' } } });
+  assert.deepEqual([timeouts.text, timeouts.action.type], ['World of Hyatt 上次抓取超时，另有 1 个网站也是', 'one-click']);
+  assert.notEqual(step({ settings: { syncPrograms: ['marriott'] }, accounts, auto }).text, 'World of Hyatt 需要重新登录',
+    'a site the user no longer syncs is not their problem');
+});
+
+test('then a missing permission for automatic refresh, a site never captured, and old data', () => {
+  const permission = step({ settings: { autoRefreshDays: 7 }, granted: [] });
+  assert.deepEqual([permission.kind, permission.action.type, permission.action.programs.map((p) => p.id)], ['permission', 'grant', ['hyatt']]);
+  assert.equal(step({ granted: [] }).kind, 'auto-prompt', 'without automatic refresh, one-click asks for the permission itself');
+
+  const added = step({ settings: { syncPrograms: ['hyatt', 'delta'] } });
+  assert.deepEqual([added.kind, added.text, added.action.prominent], ['new-program', 'Delta Air Lines 还没抓取', true]);
+  assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] } }).text, '2 个网站还没抓取');
+
+  const stale = step({ accounts: [account('hyatt', { stale: true, refreshAge: 45 })] });
+  assert.deepEqual([stale.kind, stale.text, stale.action.label], ['stale', 'World of Hyatt 45 天没更新', '一键抓取']);
+  assert.equal(step({ accounts: [account('hyatt', { stale: true, refreshAge: null })] }).text, '1 个账户的数据较旧');
+});
+
+test('after the first capture the offer of automatic refresh, once; then when the data was read', () => {
+  assert.equal(step({}).kind, 'auto-prompt');
+  assert.deepEqual(step({}, { autoPromptDone: true }), {
+    kind: 'fresh', text: '2 小时前更新过', action: { type: 'one-click', label: '立即刷新' },
+  });
+  const auto = step({ settings: { autoRefreshDays: 7 }, auto: { hyatt: { lastSuccessAt: hoursAgo(0.25), lastResult: 'ok' } } });
+  assert.equal(auto.text, '自动刷新已开启，15 分钟前更新过');
+});

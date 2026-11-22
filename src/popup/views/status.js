@@ -1,8 +1,7 @@
-// The result box under the sync card, and the prompt for missing site permissions.
+// The result box: a run's outcome, a save that failed, a permission that was refused.
 
 import { h } from '../dom.js';
-import { requestHostPermission, siteNames } from '../permissions.js';
-import { refresh, render, send, shownText, ui } from '../ui.js';
+import { render, shownText, ui } from '../ui.js';
 
 // Hides the result box. The last one-click result is dropped too, so reopening the popup
 // within 10 minutes doesn't bring it back.
@@ -29,22 +28,5 @@ export function statusView() {
       ? h('div', { class: 'row' }, s.actions.map((a) =>
         h('button', { class: 'secondary', onclick: () => chrome.tabs.create({ url: a.url }) }, a.label)))
       : null,
-  );
-}
-
-export function permissionView(programs) {
-  return h('section', { class: 'status warn', role: 'status' },
-    h('p', null, `自动刷新需要读取 ${siteNames(programs)} 的权限。`),
-    h('div', { class: 'row' },
-      h('button', {
-        class: 'primary',
-        onclick: async () => {
-          send({ type: 'disarmOneClick' });
-          const granted = await requestHostPermission(programs);
-          ui.status = granted ? { kind: 'ok', text: `已授予读取 ${siteNames(programs)} 的权限。` } : { kind: 'error', text: '没有授权。' };
-          await refresh();
-        },
-      }, '授予权限'),
-    ),
   );
 }

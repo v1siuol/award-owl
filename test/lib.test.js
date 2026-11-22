@@ -9,7 +9,9 @@ import { addMonths, calendarSpan, daysBetween, findDate, lastDateIn, spanText, t
 import { csvCell, toCSV, toJSON } from '../src/lib/export.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { shouldAutoRefresh, shouldRefreshOnVisit } from '../src/lib/schedule.js';
-import { applyCapture, buildDashboard, normalizeSettings, staleAge, upcomingExpirationsFor } from '../src/lib/store.js';
+import {
+  applyCapture, buildDashboard, nextExpirationFor, normalizeSettings, staleAccountsFor, staleAge, upcomingCount, upcomingExpirationsFor, urgencyOf,
+} from '../src/lib/store.js';
 import { htmlToLines } from '../src/lib/text.js';
 
 const TODAY = '2026-11-20';
@@ -263,9 +265,38 @@ test('expiry highlights sort points, awards and tracked credits across accounts'
   ]);
   assert.equal(upcoming[0].item.expiresInferred, true);
   assert.equal(upcoming[2].item.amount, 25);
-  assert.equal(dashboard.expiringSoon, 2);
+  assert.equal(dashboard.expiringSoon, 3, 'the toolbar counts what the summary lists, points included');
   const empty = buildDashboard({ empty: record({ points: { balance: 0, expiresAt: TODAY } }) }, SETTINGS, TODAY);
   assert.deepEqual(upcomingExpirationsFor(empty.accounts), []);
+});
+
+test('"expiring soon" is one rule: red within 7 days, orange within 30', () => {
+  assert.deepEqual([0, 7, 8, 30, 31, 60].map(urgencyOf), ['critical', 'critical', 'soon', 'soon', 'ok', 'ok']);
+  assert.equal(urgencyOf(-1), 'expired');
+  assert.equal(urgencyOf(null), 'unknown');
+});
+
+test('the summary merges identical lines of one account and names the next thing after 30 days', () => {
+  const twin = (id) => award(id, '2026-12-10', 'Category 1-4 Free Night Award');
+  const hyatt = record({ awards: [twin('a'), twin('b'), award('later', '2027-02-28', 'Suite Upgrade Award')] });
+  const other = record({ accountKey: 'hyatt:1111', account: { memberLast4: '1111', tier: 'Discoverist' }, awards: [twin('c')] });
+  const { accounts } = buildDashboard({ [hyatt.accountKey]: hyatt, [other.accountKey]: other }, SETTINGS, TODAY);
+  const upcoming = upcomingExpirationsFor(accounts);
+  assert.deepEqual(upcoming.map(({ item, count, accountKey }) => [item.label, count, accountKey]), [
+    ['Category 1-4 Free Night Award', 1, 'hyatt:1111'],
+    ['Category 1-4 Free Night Award', 2, 'hyatt:789A'],
+  ], 'the same award in two accounts stays two lines');
+  assert.equal(upcomingCount(upcoming), 3);
+  assert.equal(nextExpirationFor(accounts).item.label, 'Suite Upgrade Award');
+  assert.equal(nextExpirationFor([]), null);
+});
+
+test('accounts too old to trust are listed for the summary', () => {
+  const fresh = record();
+  const old = record({ accountKey: 'hyatt:1111', capturedAt: '2026-09-01T12:00:00.000Z', awardsCapturedAt: '2026-09-01T12:00:00.000Z' });
+  const { accounts } = buildDashboard(applyCapture(applyCapture({}, [], fresh).records, [], { ...old, account: { memberLast4: '1111' } }).records,
+    SETTINGS, TODAY);
+  assert.deepEqual(staleAccountsFor(accounts).map((acc) => [acc.accountKey, acc.refreshAge]), [['hyatt:1111', 80]]);
 });
 
 test('reminders catch up, fire once per threshold, skip expired', () => {

@@ -8,8 +8,7 @@ import { maskMoney, maskText } from '../lib/mask.js';
 export const ui = {
   dashboard: null,
   status: null, // { kind: 'ok' | 'warn' | 'error', text, details?, actions?, progress? }
-  showSettings: false,
-  showPrograms: null, // the sync program list: open, folded, or null to decide from the selection
+  page: 'main', // 'main' or 'settings'
   busy: false,
   savingPrograms: false,
   masked: false,
@@ -30,7 +29,7 @@ export async function refresh() {
 
 // Popup-only preferences live in the popup's own localStorage, read synchronously before the
 // first render (no flash). Storage can be unavailable; the defaults apply then.
-function readPref(key) {
+export function readPref(key) {
   try {
     return localStorage.getItem(key);
   } catch {
