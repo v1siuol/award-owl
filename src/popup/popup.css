@@ -364,7 +364,7 @@ button.expiry-summary-item:hover { background: var(--fill); }
 
 /* --- Account cards ------------------------------------------------------------------------ */
 .accounts { display: flex; flex-direction: column; gap: 12px; }
-.account { position: relative; padding: 12px var(--row-x) 10px; gap: 12px; }
+.account { position: relative; padding: 14px var(--row-x); gap: 14px; }
 .acc-head { display: flex; align-items: center; gap: 10px; }
 /* The name, and the member number under it in small type, so a long name keeps its room. */
 .acc-title { flex: 1; display: flex; flex-direction: column; min-width: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
@@ -385,7 +385,7 @@ button.more { margin-right: -6px; color: var(--muted); }
 button.more[aria-expanded="true"] { color: var(--accent); background: var(--accent-tint); }
 /* Drag handle: in the card's left margin, hidden until the card is hovered or it has focus. */
 .drag-handle {
-  position: absolute; left: 0; top: 19px; width: var(--row-x); padding: 0; border-radius: 4px;
+  position: absolute; left: 0; top: 21px; width: var(--row-x); padding: 0; border-radius: 4px;
   color: var(--faint); font-size: 13px; line-height: 1; text-align: center; cursor: grab; opacity: 0;
   touch-action: none;
 }
@@ -410,29 +410,30 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 
 /* Balances side by side, split by hairlines, the number large; wide boxes (tier progress) take
    a row of their own under a hairline. Columns are set per card (see statsGrid in account.js). */
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; row-gap: 12px; container-type: inline-size; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; row-gap: 14px; container-type: inline-size; }
 .stats > div { min-width: 0; padding: 0 10px; }
 .stats > div:not(.wide):first-child { padding-left: 0; }
 .stats > div:not(.wide) + div:not(.wide) { border-left: 0.5px solid var(--separator); }
-.stats dt { font-size: 12px; color: var(--muted); }
+/* Label, number and the lines under it stand apart: 4px under the label, 6px under the number. */
+.stats dt { font-size: 12px; line-height: 1.3; color: var(--muted); }
 /* The numbers in a row share one size, smaller with three boxes side by side, so they never
    break across lines. --columns comes from statsGrid in account.js. */
 .stats dd {
-  margin: 1px 0 0; font-size: clamp(15px, calc(15cqi / var(--columns, 1)), 22px); font-weight: 600; line-height: 1.15; letter-spacing: -0.02em;
+  margin: 4px 0 0; font-size: clamp(15px, calc(15cqi / var(--columns, 1)), 22px); font-weight: 600; line-height: 1.15; letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 /* How long the points last, under the balance: "持续有效 / 最近活动 …" or "date 到期 · 推算 / 还有 …".
    An inferred date has a dotted underline; the formula or rule is on hover. */
-.stats .expiry { display: flex; flex-direction: column; margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--muted); }
+.stats .expiry { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-size: 11px; line-height: 1.35; color: var(--muted); }
 .stats .expiry .line { overflow-wrap: anywhere; }
 .stats .expiry .calm { color: var(--text); }
 .stats .expiry .date { color: var(--text); }
 .stats .expiry .inferred { text-decoration: underline dotted var(--faint); text-underline-offset: 3px; }
 .stats .expiry .unknown, .stats .expiry .tag { color: var(--muted); }
-.stats > div.wide { grid-column: 1 / -1; padding: 12px 0 0; border-top: 0.5px solid var(--separator); }
+.stats > div.wide { grid-column: 1 / -1; padding: 14px 0 0; border-top: 0.5px solid var(--separator); }
 .stats > div.wide dd { font-size: 13px; font-weight: 500; letter-spacing: 0; }
-.stats .metric-note { margin: 3px 0 0; font-size: 11px; line-height: 1.4; color: var(--muted); }
-.stats .metric-note + .metric-note { margin-top: 0; }
+.stats .metric-note { margin: 6px 0 0; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.stats .metric-note + .metric-note { margin-top: 2px; }
 
 /* Tier progress bar: the current value above the end of the fill, 0 to the top tier below it,
    a tick per threshold, threshold numbers under the ticks. */

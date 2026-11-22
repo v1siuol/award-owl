@@ -19,7 +19,7 @@ import { MARRIOTT } from '../src/lib/marriott.js';
 import { siteIssue } from '../src/lib/next-step.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS, programById } from '../src/lib/programs.js';
-import { htmlToLines } from '../src/lib/text.js';
+import { htmlElements, htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}.html`, import.meta.url), 'utf8');
@@ -73,7 +73,7 @@ const tabs = new Map([[USER_TAB.id, { ...USER_TAB }]]);
 let nextTab = 2;
 const activate = (id) => { for (const tab of tabs.values()) tab.active = tab.id === id; };
 const blockedOn = new Map(); // url -> fields readPage reports as covered by a site dialog
-const panelsOn = new Map(); // url -> the text of the account selector's individual card labels
+const panelsOn = new Map([[CHASE.overviewUrl, ['Sapphire Preferred (...2468), 36,842 pts']]]);
 const partialOn = new Set(); // urls whose award list a passive read sees only in part ("Show more")
 const notifications = [];
 const cleared = new Set();
@@ -143,10 +143,13 @@ globalThis.chrome = {
       const snapshot = args[0].snapshotReadyText
         ? { textMatches: htmlToLines(html).join('\n').match(new RegExp(args[0].ready.text, 'gi')) || [] }
         : { html };
-      const panel = args[0].open?.find(({ snapshot }) => snapshot)?.snapshot;
-      const entries = panelsOn.get(url);
-      if (panel && entries) snapshot.sectionMatches = {
-        [panel.id]: entries.flatMap((line) => line.match(new RegExp(panel.text, 'gi')) || []),
+      const selector = args[0].snapshotList;
+      const list = selector || args[0].open?.find(({ snapshot }) => snapshot)?.snapshot;
+      const entries = selector
+        ? [...htmlElements(html, /^<label\b/i)].map(({ contents }) => htmlToLines(contents).join(' '))
+        : panelsOn.get(url);
+      if (list && entries) snapshot.sectionMatches = {
+        [list.id]: entries.map((line) => line.match(new RegExp(list.text, 'i'))?.[0] ?? null),
       };
       return [{ result: { ...snapshot, url, title: 'Account', ready: !blocked, opened: [], expandClicks: 0,
         lazyLoaded: false, waitedMs: 1, ...(blocked && { blocked }), ...(args[0].pointsBalance && { pointsBalance: null }),
@@ -420,7 +423,7 @@ test('Chase resumes on the account selector and saves every card with visit refr
   }
 });
 
-test('Chase reads a card that is already showing without opening another tab', async () => {
+test('Chase reads the full chooser from an open home page without opening another tab', async () => {
   const tab = await chrome.tabs.create({ url: CHASE.overviewUrl, active: true });
   try {
     assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
@@ -430,6 +433,32 @@ test('Chase reads a card that is already showing without opening another tab', a
     assert.deepEqual([...tabs.keys()], [USER_TAB.id, tab.id]);
   } finally {
     tabs.delete(tab.id);
+    activate(USER_TAB.id);
+  }
+});
+
+test('Chase refuses to save the home balance alone or any part of an incomplete list', async () => {
+  const url = `${CHASE.overviewUrl}?partial`;
+  const own = await chrome.tabs.create({ url, active: true });
+  PAGES[url] = fixture('chase-overview').replaceAll('36,842', '1,234');
+  const previous = await local.get(['records', 'history']);
+  try {
+    const current = await send({ type: 'startChaseLogin', currentPage: true });
+    assert.equal(current.ok, false);
+    assert.match(current.error, /没能读全 Chase 卡片/);
+    assert.deepEqual(await local.get(['records', 'history']), previous);
+    panelsOn.set(CHASE.overviewUrl, ['Sapphire Preferred (...2468), 1,234 pts', 'Freedom Flex (...0075), loading']);
+    const refresh = await send({ type: 'oneClick', programIds: [CHASE.id] });
+    const [result] = refresh.results;
+    assert.equal(result.ok, false);
+    assert.equal(result.steps[0].reason, 'card-list-incomplete');
+    assert.equal(result.action.url, CHASE.selectorUrl);
+    assert.deepEqual(await local.get(['records', 'history']), previous);
+  } finally {
+    panelsOn.set(CHASE.overviewUrl, ['Sapphire Preferred (...2468), 36,842 pts']);
+    delete PAGES[url];
+    await send({ type: 'cancelChaseLogin' });
+    await chrome.tabs.remove(own.id);
     activate(USER_TAB.id);
   }
 });
@@ -994,8 +1023,7 @@ test('signing in in another tab ends the wait: read by refresh on visit, or on r
 });
 
 test('reading the Chase page in front answers with why nothing was read, and logs what it saw', async () => {
-  const page = 'https://ultimaterewardspoints.chase.com/home';
-  const original = PAGES[CHASE.overviewUrl];
+  const page = `${CHASE.overviewUrl}?no-list`;
   const mine = { id: nextTab++, url: page, status: 'complete', active: true };
   tabs.set(mine.id, mine);
   activate(mine.id);
@@ -1010,7 +1038,6 @@ test('reading the Chase page in front answers with why nothing was read, and log
     assert.match(text, / run\.start program=chase source=read-now\n.* run\.end program=chase result=balance-unavailable ms=\d+/s);
   } finally {
     delete PAGES[page];
-    PAGES[CHASE.overviewUrl] = original;
     await send({ type: 'cancelChaseLogin' });
     tabs.delete(mine.id);
     activate(USER_TAB.id);

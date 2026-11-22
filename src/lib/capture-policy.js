@@ -204,6 +204,9 @@ export function programSummary(program, res) {
   if (program.id === CHASE.id && (result === 'login-needed' || first?.reason === 'balance-unavailable')) {
     return { ...base, ok: false, skipped: true, text: 'Chase 尚未显示可用积分。在官网登录后会自动继续。', action: CHASE_LOGIN_ACTION };
   }
+  if (program.id === CHASE.id && first?.reason === 'card-list-incomplete') {
+    return { ...base, ok: false, text: first.error, action: { label: '打开 Chase 账户列表', url: CHASE.selectorUrl } };
+  }
   const login = loginAction(program, `登录 ${program.site}`);
   if (result === 'login-needed') {
     return {

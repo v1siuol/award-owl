@@ -61,7 +61,7 @@
      - 两页读到的日期取较晚的那个。没看到这类记录时沿用上次的日期。
    - Bilt Cash 从 2026 年 10 月起按每笔赚到的月份 + 12 个月到期、先用旧的，但网页上没有分批明细，所以只记余额，不提醒到期。
    - 页面上没有会员号，一个浏览器只记一个 Bilt 账户。
-   **Chase Ultimate Rewards**：在「设置 › 网站」启用 Chase，点「一键抓取」。插件一次读取账户列表（`/account-selector`）中各张卡的积分，按卡尾号分别保存。Chase 直接打开积分首页（`/home`）时，插件会展开 **Choose account**、读取列表余额，然后关闭自己展开的列表。当前所选的卡片保持原样。
+   **Chase Ultimate Rewards**：在「设置 › 网站」启用 Chase，点「一键抓取」。插件一次读取账户列表（`/account-selector`）中各张卡的积分，按卡尾号分别保存。Chase 直接打开积分首页（`/home`）时，插件会展开 **Choose account**、读取列表余额，然后关闭自己展开的列表。只有列表里的每张卡都读到可用积分后才保存，当前所选的卡片保持原样。
    - 同一个 Chase 账户列表中的卡合并为一张弹窗卡片，顶部显示积分合计，下方保留各卡余额。
    - 需要登录时，点「前往 Chase 官网」，在 Chrome 标签页完成登录。页面显示余额后会自动接着抓取，即使关掉了访问时自动刷新。续抓最多等待 10 分钟。关闭官网标签页或在弹窗点「取消等待」即可结束。等待结束后，可从已打开的账户列表或积分首页点「从当前积分页读取」。
    - 网站权限限于 `ultimaterewardspoints.chase.com`。读取脚本只返回卡尾号和可用积分所在的文字。积分在账户正常开放期间不过期。[Chase 积分规则](https://www.chase.com/personal/credit-cards/education/rewards-benefits/best-way-chase-points)

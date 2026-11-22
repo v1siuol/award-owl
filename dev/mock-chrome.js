@@ -34,7 +34,7 @@ import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
 import { ALL_ORIGINS, PROGRAMS, programFor, syncablePrograms } from '../src/lib/programs.js';
 import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
-import { htmlToLines } from '../src/lib/text.js';
+import { htmlElements, htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
 
 const params = new URLSearchParams(location.search);
@@ -72,6 +72,12 @@ function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
   const snapshot = options.snapshotReadyText
     ? { textMatches: htmlToLines(html).join('\n').match(new RegExp(options.ready.text, 'gi')) || [] }
     : { html };
+  if (options.snapshotList) {
+    const { id, text } = options.snapshotList;
+    const pattern = new RegExp(text, 'i');
+    snapshot.sectionMatches = { [id]: [...htmlElements(html, /^<label\b/i)]
+      .map(({ contents }) => htmlToLines(contents).join(' ').match(pattern)?.[0] ?? null) };
+  }
   const parsed = program.parse({ ...snapshot, url, title: 'Account', capturedAt, today: todayISO(),
     overviewMember: overview?.account?.memberSuffix, overviewTier: overview?.account?.tier, settings: state.settings });
   if (!parsed.ok) return parsed;

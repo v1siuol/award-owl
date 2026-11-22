@@ -17,8 +17,9 @@
 //                  first, for content rendered only on demand. `field` names what the panel holds
 //                  (see FIELDS) so a site dialog covering the button is reported; `close` (and
 //                  `closeText`) is the panel's own close button, clicked after the read
-// open.snapshot    { id, host, row, text }: within the panel, return only matches of `text`
-//                  from the `row` text in each `host` (or its open shadow root)
+// open.snapshot    { id, host, row, text }: within the panel, return one match of `text`
+//                  per `row` in the list, once every row has a value and the list is stable
+// snapshotList     the same list snapshot from the page itself, including open shadow roots
 // shadowHost       selector of an open shadow root's host containing the ready element or opener
 // expand           click "Show more / Load more" controls (default true)
 // expandSelector   the expand controls, when not the usual buttons inside <main>
@@ -59,11 +60,12 @@ const list = (test) => (v) => Array.isArray(v) && v.every(test);
 
 const READY = { selector: isString, text: isPattern, selectorText: isPattern, shadowHost: isString, all: isBool };
 const CONTENT = { selector: isString, text: isPattern };
-const PANEL_SNAPSHOT = { id: isString, host: isString, row: isString, text: isPattern };
+const LIST_SNAPSHOT = { id: isString, host: isString, row: isString, text: isPattern };
+const isListSnapshot = (v) => shape(LIST_SNAPSHOT)(v) && Object.keys(LIST_SNAPSHOT).every((key) => LIST_SNAPSHOT[key](v[key]));
 const OPEN = {
   selector: isString, text: isPattern, waitFor: isString, panelTitle: isPattern, titleSelector: isString, scope: isString, shadowHost: isString,
   content: shape(CONTENT), optional: isBool, requireVisible: isBool, field: isField, close: isString, closeText: isPattern,
-  snapshot: (v) => shape(PANEL_SNAPSHOT)(v) && Object.keys(PANEL_SNAPSHOT).every((key) => PANEL_SNAPSHOT[key](v[key])),
+  snapshot: isListSnapshot,
 };
 const POINTS = {
   selector: isString, text: isPattern, fallbackSelector: isString, fallbackText: isPattern, openFallback: isString, closeFallback: isString,
@@ -83,6 +85,7 @@ const OPTIONS = {
   pointsBalance: shape(POINTS),
   snapshotSelector: isString,
   snapshotHeadings: list(shape(HEADING)),
+  snapshotList: isListSnapshot,
   snapshotReadyText: isBool,
   deepText: isBool,
   readOnly: isBool,

@@ -135,6 +135,37 @@ export async function readPage(options = {}) {
     return true;
   };
   const textOf = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  const findDeep = (root, selector) => [
+    ...(root?.querySelectorAll(selector) || []),
+    ...[...(root?.querySelectorAll('*') || [])].flatMap((el) => el.shadowRoot ? findDeep(el.shadowRoot, selector) : []),
+  ];
+  const findListRows = (scope, snapshot) => {
+    const hosts = [...findDeep(scope, snapshot.host), ...findDeep(scope?.shadowRoot, snapshot.host)];
+    if (hosts.some((host) => host.closest?.('[aria-busy="true"]') || findDeep(host.shadowRoot || host, '[aria-busy="true"]').length)) return [];
+    const rows = [...new Set(hosts.flatMap((host) => [...findDeep(host, snapshot.row), ...findDeep(host.shadowRoot, snapshot.row)]))];
+    if ([...hosts, ...rows].some((node) => {
+      const total = Number(node.getAttribute?.('aria-setsize'));
+      return total === -1 || total > rows.length;
+    })) return [];
+    const pattern = new RegExp(snapshot.text, 'i');
+    return rows.map((row) => row.textContent.match(pattern)?.[0] ?? null);
+  };
+  // Also wait for shadow DOM rows and balances to stop changing. A document-level
+  // MutationObserver cannot see mutations inside a shadow root.
+  const waitForList = async (readRows) => {
+    const until = Date.now() + 8000;
+    let previous = null;
+    let stableAt = 0;
+    while (onExpectedPage() && Date.now() < until) {
+      const rows = readRows();
+      const snapshot = rows.length && rows.every(Boolean) ? JSON.stringify(rows) : null;
+      if (snapshot && snapshot === previous && Date.now() - stableAt >= 600) return rows;
+      if (snapshot !== previous) stableAt = Date.now();
+      previous = snapshot;
+      await sleep(250);
+    }
+    return [];
+  };
   const clickable = (el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true' && isSafeTarget(el);
   const visible = (el) => Boolean(el?.getClientRects().length && getComputedStyle(el).visibility === 'visible');
   const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"]';
@@ -210,6 +241,12 @@ export async function readPage(options = {}) {
     const matchingText = () => bodyText().match(new RegExp(readyText, 'gi')) || [];
     const beforePanels = options.snapshotReadyText && options.open?.length ? matchingText() : null;
     const sectionMatches = {};
+    if (options.snapshotList) {
+      const spec = options.snapshotList;
+      const rows = await waitForList(() => findListRows(document, spec));
+      sectionMatches[spec.id] = rows;
+      ready = rows.length > 0;
+    }
     let opened = 0;
     if (options.open?.length) stage('open');
     for (const spec of options.open || []) {
@@ -220,13 +257,10 @@ export async function readPage(options = {}) {
         el.querySelector(spec.titleSelector) || el.shadowRoot?.querySelector(spec.titleSelector) || el)));
       const panel = () => [...document.querySelectorAll(spec.waitFor)].find((el) => hasTitle(el) && (!spec.requireVisible || visible(el)));
       const snapshot = spec.snapshot;
-      const snapshotPattern = snapshot && new RegExp(snapshot.text, 'gi');
-      const matches = (el) => [...(el?.querySelectorAll(snapshot.host) || [])].flatMap((host) =>
-        [...(host.shadowRoot || host).querySelectorAll(snapshot.row)].flatMap((row) => row.textContent.match(snapshotPattern) || []));
       const loaded = () => {
         if (!spec.waitFor) return true;
         const el = panel();
-        return el && (!snapshot || matches(el).length > 0) &&
+        return el &&
           (!spec.content || (spec.content.selector && el.querySelector(spec.content.selector)) || contentText?.test(textOf(el)));
       };
       const existing = spec.close && panel();
@@ -249,12 +283,18 @@ export async function readPage(options = {}) {
         if (spec.close) openedPanels.push({ panel, spec });
         button.click();
       }
+      if (snapshot) {
+        const rows = await waitForList(() => loaded() ? findListRows(panel(), snapshot) : []);
+        sectionMatches[snapshot.id] = rows;
+        if (!rows.length) ready = false;
+        else if (!existing) opened += 1;
+        continue;
+      }
       const clickedAt = Date.now();
       while (!loaded() && Date.now() - clickedAt < 8000) await sleep(250);
       if (!loaded()) ready = false;
       else if (!existing) opened += 1;
       await settle(500, 3000);
-      if (snapshot) sectionMatches[snapshot.id] = matches(panel());
     }
 
     const startUrl = location.href;

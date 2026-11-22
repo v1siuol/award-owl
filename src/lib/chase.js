@@ -1,3 +1,5 @@
+import { compatibleMemberSuffix } from './member-suffix.js';
+
 const CHASE_ORIGIN = 'https://ultimaterewardspoints.chase.com';
 
 export const CHASE = {
@@ -41,6 +43,10 @@ const CHOOSE_ACCOUNT = 'card-selector button.card-selector-button[wa_lnk="cc_car
 const NAV_HEADER = 'ur-nav-header nav-header';
 const CHOOSER_BALANCE = String.raw`${AMOUNT}\s*pts\b`;
 const CARD_LIST = 'chase-accounts';
+const selectorList = {
+  id: CARD_LIST, host: '.card-section, main fieldset',
+  row: 'li.list-item--navigational, label:has(input[type="radio"][name="account"])', text: SELECTOR,
+};
 export const chaseSignedIn = { selector: 'ur-nav-header[data-displayed-balance]', text: `^${AMOUNT}$`, attribute: 'data-displayed-balance' };
 
 export function chaseReadOptions(url) {
@@ -48,7 +54,7 @@ export function chaseReadOptions(url) {
   // Chase draws its card list inside web components (open shadow roots), which body.innerText
   // leaves out: deepText adds their text.
   const options = { ready: { text: path === '/account-selector' ? SELECTOR : SUMMARY }, snapshotReadyText: true, deepText: true, expand: false };
-  if (path !== '/home') return options;
+  if (path !== '/home') return { ...options, snapshotList: selectorList };
   return {
     ...options,
     ready: { ...options.ready, selector: CHOOSE_ACCOUNT, selectorText: CHOOSER_BALANCE, shadowHost: NAV_HEADER },
@@ -58,7 +64,8 @@ export function chaseReadOptions(url) {
       panelTitle: '^Choose account$', titleSelector: '[role="dialog"] [id="-heading"]',
       close: 'button.mds-slide-in-panel__icon-button--close', closeText: '^Close$',
       snapshot: {
-        id: CARD_LIST, host: '.card-list mds-list[list-type="quick-select"]', row: '.list-item__panel .accessible-text',
+        id: CARD_LIST, host: '.card-list mds-list[list-type="quick-select"]',
+        row: 'li, [role="listitem"]:not(li *), [role="option"]:not(li *)',
         text: SELECTOR,
       },
     }],
@@ -82,39 +89,43 @@ function balancesFrom(textMatches, sourcePattern) {
 
 export function parseChasePage({ url, textMatches = [], sectionMatches, capturedAt = new Date().toISOString() }) {
   const unavailable = { ok: false, reason: 'balance-unavailable', error: 'Chase 积分页面还没显示可用积分。' };
+  const incomplete = { ok: false, reason: 'card-list-incomplete', error: '没能读全 Chase 卡片。请打开 Chase 账户列表，等所有卡片的可用积分显示后再试。' };
   const path = chasePath(url);
   if (path !== '/home' && path !== '/account-selector') return unavailable;
-  const list = sectionMatches?.[CARD_LIST];
-  const listedBalances = balancesFrom(list || [], SELECTOR);
-  const readAccountList = path === '/account-selector' || [...listedBalances.values()].some((balance) => balance != null);
-  const summaries = balancesFrom(textMatches, path === '/home' ? SUMMARY : SELECTOR);
-  if (path === '/home' && summaries.size !== 1) summaries.clear();
-  for (const [suffix, balance] of listedBalances) {
-    // The card's own summary is authoritative when the chooser repeats the same card.
-    if (summaries.get(suffix) == null) summaries.set(suffix, balance);
+  const list = sectionMatches?.[CARD_LIST] || [];
+  if (!list.length) return textMatches.length ? incomplete : unavailable;
+  const cards = balancesFrom(list.filter(Boolean), SELECTOR);
+  // One match per physical row. If two rows share an ending, or a row has no
+  // available balance, saving the other rows would make the total incomplete.
+  if (cards.size !== list.length) return incomplete;
+
+  if (path === '/home') {
+    const home = balancesFrom(textMatches, SUMMARY);
+    const [active] = home;
+    if (home.size === 1 && active[1] != null) {
+      const [suffix, balance] = active;
+      if (cards.has(suffix)) cards.set(suffix, balance);
+      else {
+        const compatible = [...cards].filter(([ending]) => compatibleMemberSuffix(ending, suffix));
+        if (!compatible.length) return incomplete;
+        if (compatible.length === 1 && compatible[0][0].length < suffix.length && compatible[0][1] === balance) {
+          cards.delete(compatible[0][0]);
+          cards.set(suffix, balance);
+        }
+      }
+    }
   }
 
-  // A shorter ending may repeat any matching five-digit row. Keep the five-digit amounts
-  // as read, and retain four-digit rows when there is no longer ending for them.
-  const coveredEndings = new Set([...summaries]
-    .filter(([suffix, balance]) => balance != null && suffix.length === 5)
-    .map(([suffix]) => suffix.slice(-4)));
-  const records = [];
-  for (const [suffix, balance] of summaries) {
-    if (balance == null || coveredEndings.has(suffix)) continue;
-    records.push({
-      program: CHASE.id,
-      programName: CHASE.name,
-      accountKey: `${CHASE.id}:${suffix}`,
-      account: { memberSuffix: suffix, tier: null, status: null },
-      points: { balance, lastActivity: null, expiresAt: null, expiresInferred: false },
-      awards: [],
-      sourcePage: 'overview',
-      capturedAt,
-      ...(readAccountList && { chaseGroupAt: capturedAt }),
-    });
-  }
-  if (!records.length) return unavailable;
-  if (list && !list.length) records[0].warnings = ['账户列表未显示积分，本次读取了 Chase 首页的卡片。'];
+  const records = [...cards].map(([suffix, balance]) => ({
+    program: CHASE.id,
+    programName: CHASE.name,
+    accountKey: `${CHASE.id}:${suffix}`,
+    account: { memberSuffix: suffix, tier: null, status: null },
+    points: { balance, lastActivity: null, expiresAt: null, expiresInferred: false },
+    awards: [],
+    sourcePage: 'overview',
+    capturedAt,
+    chaseGroupAt: capturedAt,
+  }));
   return { ok: true, records };
 }
