@@ -7,15 +7,15 @@
 //   stale         some account's data is older than the stale period
 //   notify-prompt after the first capture, once: does the user want reminder notifications?
 //   auto-prompt   after the first capture, once: offer automatic refresh
-//   fresh         all is well: when the data was last read (one-click is the header's button)
-// While a run is going the result box shows its progress, so there is no state (null).
+// All is well: no state (null), each card says when it was read. While a run is going the result
+// box shows its progress, so there is no state either.
 // Pure: no chrome.* here.
 
 import { loginAction } from './login-wait.js';
 import { shortSite } from './one-click-status.js';
 import { programById, selectedPrograms, syncablePrograms } from './programs.js';
 
-export const AUTO_PROMPT_DAYS = 7;
+export const AUTO_PROMPT_DAYS = 15;
 
 const autoEnabled = (settings) => Boolean(settings?.autoCapture || settings?.autoRefreshDays > 0);
 
@@ -47,7 +47,7 @@ const named = (programs, verb) => (programs.length === 1 ? `${programs[0].name} 
 
 // dashboard: what the popup gets from the worker; autoPromptDone / notifyPromptDone: the user
 // answered that offer.
-export function nextStep({ dashboard, busy = false, autoPromptDone = false, notifyPromptDone = false, now = Date.now() }) {
+export function nextStep({ dashboard, busy = false, autoPromptDone = false, notifyPromptDone = false }) {
   if (busy || !dashboard) return null;
   const { accounts = [], settings, auto = {}, grantedPrograms = [] } = dashboard;
   if (!accounts.length && !dashboard.hasSavedAccounts) return { kind: 'onboarding' };
@@ -97,13 +97,7 @@ export function nextStep({ dashboard, busy = false, autoPromptDone = false, noti
       action: { type: 'enable-auto', label: '开启' } };
   }
 
-  // When the data was last read: the latest successful run of a selected site, else the latest capture.
-  const times = [...selected.map((p) => auto[p.id]?.lastSuccessAt), ...accounts.map((acc) => acc.capturedAt)].filter(Boolean);
-  const last = times.sort().at(-1);
-  const ago = last ? agoText(last, now) : null;
-  const updated = ago ? `${ago}更新过` : null;
-  // Refresh on visit is the default; only the scheduled refresh is worth a mention.
-  const text = settings?.autoRefreshDays > 0 ? `定时刷新已开启${updated ? `，${updated}` : ''}` : updated || '还没有更新时间';
-  // One-click itself is the header's button.
-  return { kind: 'fresh', text };
+  // All is well: nothing to say. Each card says when it was read, and whether the scheduled refresh
+  // is on is a setting, not news.
+  return null;
 }

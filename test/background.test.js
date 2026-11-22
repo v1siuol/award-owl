@@ -861,7 +861,7 @@ test('a visit that reads Chase signed in clears the earlier "需要重新登录"
     await onUpdated(mine.id, { status: 'complete' }, { ...mine });
     for (let i = 0; i < 50 && local.dump().autoRefresh.chase.lastResult !== 'ok'; i += 1) await new Promise(setImmediate);
     assert.equal(local.dump().autoRefresh.chase.lastResult, 'ok');
-    assert.notEqual(nextStep({ dashboard: (await send({ type: 'dashboard' })).dashboard, autoPromptDone: true, notifyPromptDone: true }).kind,
+    assert.notEqual(nextStep({ dashboard: (await send({ type: 'dashboard' })).dashboard, autoPromptDone: true, notifyPromptDone: true })?.kind,
       'attention', 'the popup no longer asks to sign in');
   } finally {
     await send({ type: 'saveSettings', settings: { autoCapture: false } });

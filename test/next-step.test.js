@@ -82,10 +82,10 @@ test('after the first capture the question about notifications, once', () => {
   assert.equal(step({ accounts: [account('hyatt', { stale: true, refreshAge: 45 })] }).kind, 'stale', 'a problem comes first');
 });
 
-test('then the offer of automatic refresh, once; then when the data was read', () => {
+test('then the offer of automatic refresh, once; then nothing', () => {
   const done = { notifyPromptDone: true };
   assert.equal(step({}, done).kind, 'auto-prompt');
-  assert.deepEqual(step({}, { ...done, autoPromptDone: true }), { kind: 'fresh', text: '2 小时前更新过' });
+  assert.equal(step({}, { ...done, autoPromptDone: true }), null, 'each card says when it was read');
   const auto = step({ settings: { autoRefreshDays: 7 }, auto: { hyatt: { lastSuccessAt: hoursAgo(0.25), lastResult: 'ok' } } }, done);
-  assert.equal(auto.text, '定时刷新已开启，15 分钟前更新过');
+  assert.equal(auto, null, 'the scheduled refresh being on is a setting, not a status');
 });

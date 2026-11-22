@@ -206,9 +206,6 @@ button.row-button:hover { background: var(--fill); }
 .next-step .dot { background: var(--ok-dot); }
 .next-step.attention .dot { background: var(--critical); }
 .next-step.permission .dot, .next-step.new-program .dot, .next-step.stale .dot { background: var(--soon-dot); }
-.next-step.fresh { background: none; padding-block: 0; }
-.next-step.fresh p { color: var(--muted); font-size: 12px; }
-.next-step.fresh button.link { font-size: 12px; }
 .next-step button.primary { width: 100%; }
 .next-step.prompt { flex-direction: row; align-items: center; justify-content: space-between; }
 .prompt-title { font-weight: 600; }
