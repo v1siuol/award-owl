@@ -44,10 +44,13 @@ export async function checkNotifications(scope) {
   render();
 }
 
+// On the main page the outcome goes in the status box, marked so a later change of the switch
+// can take it back down.
 function finish(scope, text) {
   ui.notifyCheck = null;
   writePref(NOTIFY_PROMPT_DONE, '1');
-  if (text) report('ok', text, scope === 'main' ? null : scope);
+  if (text && scope === 'main') ui.status = { kind: 'ok', text, notify: true };
+  else if (text) report('ok', text, scope);
   render();
 }
 
@@ -106,10 +109,17 @@ export function notifyPromptView(step) {
 export function notifySettingsRows(settings) {
   const on = settings.notifications !== false;
   const toggle = h('input', { type: 'checkbox', role: 'switch', checked: on });
-  toggle.addEventListener('change', () => {
+  // Whatever an earlier check said ("通知已开启。") no longer holds, so it is replaced by the new state.
+  toggle.addEventListener('change', async () => {
+    const enabled = toggle.checked;
     writePref(NOTIFY_PROMPT_DONE, '1');
     ui.notifyCheck = null;
-    saveSettings({ notifications: toggle.checked }, 'reminders');
+    if (ui.notice?.scope === 'reminders') ui.notice = null;
+    if (ui.status?.notify) ui.status = null;
+    if (await saveSettings({ notifications: enabled }, 'reminders')) {
+      report('ok', enabled ? '已开启系统通知。' : '已关闭系统通知，工具栏角标照常显示快到期的数量。', 'reminders');
+      render();
+    }
   });
   const check = ui.notifyCheck?.scope === 'reminders' ? ui.notifyCheck : null;
   return [
