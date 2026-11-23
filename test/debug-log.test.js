@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LOG_LIMIT, cleanEnv, cleanEvent, formatLog, notificationFields, sanitizeMessage, settingsChanges, trimLog } from '../src/lib/debug-log.js';
+import { LOG_LIMIT, cleanEnv, cleanEvent, formatLog, notificationFields, sanitizeMessage, settingsChanges, sitePath, trimLog } from '../src/lib/debug-log.js';
 import { normalizeSettings } from '../src/lib/store.js';
 
 const AT = Date.UTC(2026, 10, 21, 2, 30, 0);
@@ -102,4 +102,37 @@ test('a notification is logged by kind and site only', () => {
   assert.deepEqual(event, { at: AT, type: 'notify', kind: 'points', program: 'hilton', shown: false, reason: 'setting-off' });
   assert.deepEqual(cleanEvent('hint', { kind: 'stale', programs: ['hyatt', 'nope'], reason: 'no-awards', text: 'World of Hyatt 还没读到券' }, AT),
     { at: AT, type: 'hint', kind: 'stale', programs: ['hyatt'], reason: 'no-awards' });
+});
+
+test('diagnostic exports retain anonymous slots and the requested sites without account details', () => {
+  const sensitive = { profile: 'Alice', accountKey: 'bilt:31415', url: 'https://example.com/private' };
+  const text = formatLog([
+    { at: AT, type: 'capture.click', entry: 'hint', scope: 'selected', requested: ['bilt', 'Alice'], eligible: ['bilt'], ...sensitive },
+    { at: AT, type: 'capture.save', program: 'bilt', owner: 'Alice', current: 9000, created: 1, ...sensitive },
+    { at: AT, type: 'hint', kind: 'new-program', current: 2, programs: ['bilt'], visible: ['hyatt'], captured: ['hyatt', 'chase'] },
+  ], {});
+  assert.match(text, /capture\.click entry=hint scope=selected requested=bilt eligible=bilt/);
+  assert.match(text, /capture\.save program=bilt created=1/);
+  assert.match(text, /hint kind=new-program programs=bilt current=2 visible=hyatt captured=hyatt,chase/);
+  assert.doesNotMatch(text, /Alice|31415|9000|example\.com/);
+});
+
+test('where a tab went keeps only its path, with ids masked', () => {
+  const event = cleanEvent('page', {
+    program: 'bilt', page: 'profile', ok: false, reason: 'page-redirect', landed: 'same-site',
+    landedPath: 'https://www.bilt.com/account/home?member=1000012345#top',
+  }, AT);
+  assert.equal(event.landedPath, '/account/home');
+  assert.equal(sitePath('https://www.bilt.com/'), '/');
+  assert.equal(sitePath('https://www.bilt.com/u/1000012345/verify-identity/'), '/u/#/verify-identity/');
+  assert.equal(sitePath('https://example.com/r/aGVsbG8%3D/jane.doe@example.com'), '/r/*/*');
+  assert.equal(sitePath('https://example.com/a/b/c/d/e/f/g/h'), '/a/b/c/d/e/f/…');
+  for (const path of ['/account/home', '/u/#/verify-identity/', '/r/*/*', '/a/b/c/d/e/f/…']) {
+    assert.equal(sitePath(path), path, 'a cleaned path stays the same when the log is shown');
+  }
+  assert.equal(sitePath('not a url'), undefined);
+  assert.equal(cleanEvent('page', { landedPath: 42 }, AT).landedPath, undefined);
+  const text = formatLog([event], {});
+  assert.match(text, / page program=bilt page=profile ok=false reason=page-redirect landed=same-site landedPath=\/account\/home$/m);
+  assert.doesNotMatch(text, /bilt\.com|1000012345|member=/);
 });

@@ -44,7 +44,7 @@ export function statusView(s) {
     actions?.length
       ? h('div', { class: 'status-actions' }, notes.map((note) => h('p', { class: 'muted small' }, note)),
         h('div', { class: 'row' }, actions.map((a) => h('button', { class: 'secondary small',
-          onclick: () => (a.type === 'chase-login' ? startChaseLogin() : a.type === 'login' ? startLogin(a.programId)
+          onclick: () => (a.type === 'chase-login' ? startChaseLogin(false, a.expect ?? null) : a.type === 'login' ? startLogin(a.programId, false, a.expect ?? null)
             : a.type === 'regrant' ? regrant(a.programIds) : chrome.tabs.create({ url: a.url })) }, a.label))))
       : null,
   );

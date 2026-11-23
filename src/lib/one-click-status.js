@@ -48,7 +48,9 @@ export function oneClickStatus(res, settings) {
         extra.add(`${pageName(r.programId, step.page)}：${step.detail}`);
       } else if (step.reason === 'blocked-by-dialog' && step.error && !r.text?.includes(step.error)) {
         extra.add(`${pageName(r.programId, step.page)}：${step.error}`);
-      } else if (!step.ok && step.error && !r.skipped && !['timeout', 'blocked-by-dialog'].includes(step.reason)) {
+      } else if (!step.ok && step.error && !r.skipped && !['timeout', 'blocked-by-dialog'].includes(step.reason) &&
+        // A first page that failed is already the program's line ("抓取失败：…"): not said twice.
+        !r.text?.includes(step.error)) {
         extra.add(`${pageName(r.programId, step.page)}：${step.error}`);
       }
       for (const w of step.warnings || []) extra.add(w);
@@ -70,7 +72,8 @@ export function oneClickStatus(res, settings) {
       detail: i === 0 ? '点网站去登录，登录后会自动读取：' : undefined,
     }));
   }
-  const allSkipped = results.length > 0 && results.every((r) => r.skipped);
+  const skipped = results.filter((r) => r.skipped);
+  const allSkipped = skipped.length > 0 && skipped.length === results.length;
   const chaseNeedsAction = results.length === 1 && results[0].action?.type === 'chase-login';
   const timedOut = results.some((r) => r.result === 'timeout');
   let text = (filtered ? null : res?.message) || res?.error || '抓取失败。';
@@ -80,9 +83,13 @@ export function oneClickStatus(res, settings) {
   else if (res?.background) text = '后台读取完成';
   else if (timedOut) text = '抓取超时';
   else if (chaseNeedsAction) text = '继续读取 Chase 积分';
-  else if (allSkipped) text = '都没登录，已跳过';
+  else if (allSkipped) text = results.length === 1 ? `已跳过 ${results[0].programName}` : `本次跳过 ${results.length} 个网站`;
   else if (ok) text = clean ? '本次无变化' : '抓取完成';
+  else if (results.length === 1 && results[0].steps?.[0]?.reason === 'page-redirect') text = `${results[0].programName} 页面跳转，未完成同步`;
   else if (results.length) text = '没抓到';
+  if (skipped.length && !allSkipped) {
+    text += skipped.length === 1 ? `，已跳过 ${skipped[0].programName}` : `，已跳过 ${skipped.length} 个网站`;
+  }
   return {
     kind: ok && clean ? 'ok' : ok || allSkipped ? 'warn' : 'error',
     text,

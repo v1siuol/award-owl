@@ -136,8 +136,8 @@ export async function readPage(options = {}) {
   };
   const textOf = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
   const findDeep = (root, selector) => [
-    ...(root?.querySelectorAll(selector) || []),
-    ...[...(root?.querySelectorAll('*') || [])].flatMap((el) => el.shadowRoot ? findDeep(el.shadowRoot, selector) : []),
+    ...(root?.querySelectorAll?.(selector) || []),
+    ...[...(root?.querySelectorAll?.('*') || [])].flatMap((el) => el.shadowRoot ? findDeep(el.shadowRoot, selector) : []),
   ];
   const findListRows = (scope, snapshot) => {
     const hosts = [...findDeep(scope, snapshot.host), ...findDeep(scope?.shadowRoot, snapshot.host)];
@@ -239,7 +239,60 @@ export async function readPage(options = {}) {
     }
 
     const matchingText = () => bodyText().match(new RegExp(readyText, 'gi')) || [];
+    // Read the active card before the chooser can hide its tracker. Return only matched
+    // progress phrases and numeric meter values, never the surrounding account activity.
+    const readMeter = (spec) => {
+      const label = new RegExp(spec.label, 'i');
+      const context = new RegExp(spec.context, 'i');
+      const pattern = new RegExp(spec.text, 'gi');
+      const matches = new Set();
+      const percents = new Set();
+      const meterSelector = 'progress, meter, [role="progressbar"], [role="meter"]';
+      const elements = findDeep(document.body, '*');
+      const scopes = new Set();
+      for (const el of elements) {
+        const isMeter = el.matches(meterSelector);
+        const ownLabel = el.getAttribute('aria-label') || '';
+        // Start at a text label or the meter itself; a nearby wrapper may supply its heading.
+        const labelText = el.childNodes.length && [...el.childNodes].some((node) => node.nodeType === 3 && node.nodeValue.trim())
+          && el.textContent.length <= 180 && label.test(el.textContent);
+        if (!isMeter && !labelText && !label.test(ownLabel)) continue;
+        for (let scope = el; scope && scope !== document.body && scope.localName !== 'main';
+          scope = scope.parentElement || scope.getRootNode()?.host) {
+          if (scopes.has(scope) || scope.querySelector('section, article, main, [role="region"]')) break;
+          const text = [scope.innerText, scope.getAttribute('aria-label'), scope.getAttribute('aria-valuetext'),
+            ...[...(scope.shadowRoot?.children || [])].map((child) => child.innerText)].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+          if (text.length > 1200) break;
+          if (!scope.getClientRects().length || scope.closest('[hidden], [aria-hidden="true"]')) continue;
+          if (!label.test(text) || !context.test(text) || /(?:last|previous|next) quarter/i.test(text)) {
+            if (scope.localName === 'section' || scope.localName === 'article') break;
+            continue;
+          }
+          scopes.add(scope);
+          const phrases = text.match(pattern) || [];
+          for (const match of phrases) matches.add(match);
+          const meters = scope.matches(meterSelector) ? [scope] : [
+            ...findDeep(scope, meterSelector), ...findDeep(scope.shadowRoot, meterSelector),
+          ].filter((bar) => bar.getClientRects().length && !bar.closest('[hidden], [aria-hidden="true"]'));
+          if (meters.length === 1) {
+            const bar = meters[0];
+            for (const match of bar.getAttribute('aria-valuetext')?.match(pattern) || []) matches.add(match);
+            const native = bar.localName === 'progress' || bar.localName === 'meter';
+            const now = bar.getAttribute(native ? 'value' : 'aria-valuenow');
+            const min = Number(bar.getAttribute(native ? 'min' : 'aria-valuemin') ?? 0);
+            const max = Number(bar.getAttribute(native ? 'max' : 'aria-valuemax') ?? (native ? 1 : 100));
+            const val = Number(now);
+            if (now?.trim() && min === 0 && Number.isFinite(max) && max > 0 && val >= 0 && val <= max) {
+              percents.add(Math.round(val / max * 10000) / 100);
+            }
+          }
+          if (phrases.length || meters.length || scope.localName === 'section' || scope.localName === 'article') break;
+        }
+      }
+      return { matches: [...matches], percent: percents.size === 1 ? [...percents][0] : null };
+    };
     const beforePanels = options.snapshotReadyText && options.open?.length ? matchingText() : null;
+    const meter = options.snapshotMeter && (beforePanels ?? matchingText()).length ? readMeter(options.snapshotMeter) : null;
     const sectionMatches = {};
     if (options.snapshotList) {
       const spec = options.snapshotList;
@@ -387,6 +440,7 @@ export async function readPage(options = {}) {
       ...(options.snapshotReadyText
         ? { textMatches: beforePanels?.length ? beforePanels : matchingText() }
         : { html: snapshots.length ? snapshots.map((node) => node.outerHTML).join('\n') : document.body?.outerHTML || '' }),
+      ...(meter && { meter }),
       ...(options.snapshotHeadings?.length && { sections }),
       ...(Object.keys(sectionMatches).length && { sectionMatches }),
       ...(points && { pointsBalance: balance > 0 ? balance : confirmedBalance }),

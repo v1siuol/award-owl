@@ -470,3 +470,20 @@ test("a URL under a program's host permission, any page of the site", async () =
   assert.equal(programForOrigin('https://bilt.com/'), null, 'Bilt is www.bilt.com only');
   assert.equal(matchesOrigins('not a url', ['https://*.hyatt.com/*']), false);
 });
+
+test("an account's tier progress the user does not track stays stored, and is neither reported nor exported", () => {
+  const read = (records, nights, at) => applyCapture(records, [], record({ capturedAt: at, sourcePage: 'overview',
+    tierProgress: { nights, basePoints: 1000, year: 2026 } }));
+  let { records } = read({}, 3, '2026-09-01T12:00:00.000Z');
+  records['hyatt:789A'].progressOff = true;
+  const next = read(records, 5, '2026-11-20T12:00:00.000Z');
+  const after = next.records['hyatt:789A'];
+  assert.equal(after.progressOff, true, 'the choice stays with the account');
+  assert.equal(after.tierProgress.nights, 5, 'the progress is still kept');
+  assert.equal(captureChanges(next.saved, TODAY, SETTINGS).some((line) => /房晚/.test(line)), false);
+  assert.doesNotMatch(toCSV(next.records, TODAY), /tier-nights|nights/);
+  delete next.records['hyatt:789A'].progressOff;
+  assert.match(toCSV(next.records, TODAY), /tier-nights,2026 5 nights/);
+  const tracked = read(next.records, 7, '2026-11-21T12:00:00.000Z');
+  assert.ok(captureChanges(tracked.saved, TODAY, SETTINGS).some((line) => /房晚 5 → 7/.test(line)));
+});

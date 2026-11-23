@@ -4,6 +4,13 @@
 // result shows in the popup; no notification.
 // Chase keeps its own flow (chase-login.js): its balance is read in the very tab the user signed in.
 //
+// A card's sign-in waits for its own account (expect, an account key), when the site is signed in
+// to another one of the user's accounts: the user signs out of that one and in to this one. So the
+// wait first has to see the site signed out (sawSignedOut), then reads once it is signed in again;
+// a read that got another account still (saved, it is real data) goes back to waiting.
+// A profile's sign-in ("抓取老婆的账户", lib/profiles.js) waits the same way for any account of that
+// profile (profile, its id): one it already has, or one new to AwardOwl, which the read gives it.
+//
 // A permission prompt can close the popup before it hears the answer, so the popup "arms" the
 // sign-in it was starting, and granting the permission starts it here (as with one-click).
 
@@ -11,12 +18,14 @@ import { programSummary } from '../lib/capture-policy.js';
 import { CHASE } from '../lib/chase.js';
 import { LOGIN_WAIT_ALARM, LOGIN_WAIT_KEY, LOGIN_WAIT_MS, liveWait } from '../lib/login-wait.js';
 import { canSyncProgram, programById, programFor } from '../lib/programs.js';
+import { readWanted, sameAccount, waitTarget } from '../lib/signed-in.js';
 import { isSignedIn } from '../page/read-page.js';
 import { readAccountPages } from './capture.js';
 import { startChaseLogin } from './chase-login.js';
+import { logEvent } from './debug.js';
 import { showTab } from './tabs.js';
 import { notifyLoginFailed } from './notify.js';
-import { exclusive, hasHostPermission, loadSettings, saveResumedResult } from './state.js';
+import { exclusive, hasHostPermission, loadSettings, loadState, saveResumedResult } from './state.js';
 
 export { LOGIN_WAIT_ALARM };
 const ARM_KEY = 'loginArmedAt';
@@ -41,8 +50,8 @@ async function blocker(program) {
 
 // --- Arming before a permission prompt ------------------------------------------------------
 
-export const armLogin = (programId, currentPage = false) =>
-  chrome.storage.session.set({ [ARM_KEY]: { at: Date.now(), programId, currentPage: currentPage === true } });
+export const armLogin = (programId, currentPage = false, expect = null, profile = null) =>
+  chrome.storage.session.set({ [ARM_KEY]: { at: Date.now(), programId, currentPage: currentPage === true, expect, profile } });
 export const disarmLogin = () => chrome.storage.session.remove(ARM_KEY);
 
 export async function onLoginPermissionAdded(added) {
@@ -51,27 +60,42 @@ export async function onLoginPermissionAdded(added) {
   if (!program || !armed.at || Date.now() - armed.at >= ARM_FOR_MS) return;
   if (!added.origins?.some((origin) => program.origins.includes(origin))) return;
   // A popup that stayed open sends the same request; whichever comes second finds it going.
-  const result = await startLogin(program.id, armed.currentPage);
+  const result = await startLogin(program.id, armed.currentPage, armed.expect ?? null, armed.profile ?? null);
   if (!result.ok) notifyLoginFailed(program, result.error);
 }
 
 // --- The wait --------------------------------------------------------------------------------
 
+const sameTarget = (a, b) => (a.expect ? sameAccount(a.expect, b.expect) : !b.expect && a.profile === b.profile);
+
 // Opens the program's site for the user to sign in, or brings back the tab already waiting.
-export async function startLogin(programId, currentPage = false) {
+// expect: the account key a card wants; profile: the profile whose account to read (see above);
+// neither for whoever signs in.
+export async function startLogin(programId, currentPage = false, expect = null, profile = null) {
   await disarmLogin();
   const program = programById(programId);
   if (!program) return { ok: false, error: '不支持这个网站。' };
-  if (program.id === CHASE.id) return startChaseLogin(currentPage);
+  if (program.id === CHASE.id) return startChaseLogin(currentPage, expect, profile);
   const result = await exclusive(async () => {
     const reason = await blocker(program);
     if (reason) return { ok: false, error: reason };
     const waits = await loadWaits();
     const current = waits[program.id];
-    if (liveWait(current) && await showTab(current.tabId)) return { ok: true };
+    const expecting = waitTarget(await loadState(), program.id, expect, profile);
+    if (liveWait(current) && await showTab(current.tabId)) {
+      // The same tab now waits for this card's account (or profile). One for anyone keeps what it waits for.
+      if ((expecting.expect || expecting.profile) && !sameTarget(expecting, current) && current.status === 'waiting') {
+        const { expect: _, profile: __, sawSignedOut: ___, readAs: ____, ...rest } = current;
+        waits[program.id] = { ...rest, ...expecting };
+        await saveWaits(waits);
+        logEvent('login.wait', { program: program.id, phase: 'retargeted', targetedAccount: Boolean(expecting.expect), targetedProfile: Boolean(expecting.profile) });
+      }
+      return { ok: true };
+    }
     const tab = await chrome.tabs.create({ url: program.openUrl, active: true });
-    waits[program.id] = { status: 'waiting', tabId: tab.id, expiresAt: Date.now() + LOGIN_WAIT_MS };
+    waits[program.id] = { status: 'waiting', tabId: tab.id, expiresAt: Date.now() + LOGIN_WAIT_MS, ...expecting };
     await saveWaits(waits);
+    logEvent('login.wait', { program: program.id, phase: 'started', targetedAccount: Boolean(expecting.expect), targetedProfile: Boolean(expecting.profile) });
     // A sign-in can finish without a page load this listens to; recheck while any wait is going.
     await chrome.alarms.create(LOGIN_WAIT_ALARM, { periodInMinutes: 0.5 });
     return { ok: true };
@@ -80,12 +104,14 @@ export async function startLogin(programId, currentPage = false) {
   return result;
 }
 
-// Ends the waits for a tab that was closed, for one program, or (no arguments) all of them.
-export function cancelLogins({ tabId = null, programId = null } = {}) {
+// Ends the waits for a tab that was closed, for one program, for one profile's accounts, or (no
+// arguments) all of them.
+export function cancelLogins({ tabId = null, programId = null, profile = null } = {}) {
   return exclusive(async () => {
     const waits = await loadWaits();
     for (const [id, wait] of Object.entries(waits)) {
-      if ((tabId == null || wait.tabId === tabId) && (programId == null || id === programId)) delete waits[id];
+      if ((tabId == null || wait.tabId === tabId) && (programId == null || id === programId) &&
+        (profile == null || wait.profile === profile)) delete waits[id];
     }
     await saveWaits(waits);
   });
@@ -104,6 +130,24 @@ const reading = new Set(); // programs whose pages are being read after a sign-i
 const probing = new Map(); // program -> sign-in probes running in its waiting tab
 // Just under the half-minute check, so one probe or the next is always watching the page.
 const PROBE_MS = 25 * 1000;
+// A loaded page that shows no signed-in mark for this long is taken as signed out.
+const SIGNED_OUT_MS = 4 * 1000;
+
+const probe = (tab, program, ms) => {
+  const { selector, text, attribute } = program.signedIn;
+  return chrome.scripting.executeScript({
+    target: { tabId: tab.id }, func: isSignedIn, args: [selector, ms, text ?? null, attribute ?? null],
+  }).then(([result]) => result?.result ?? null, () => null);
+};
+
+// Changes a wait still going (the same one: same tab and deadline).
+const patchWait = (programId, wait, patch) => exclusive(async () => {
+  const waits = await loadWaits();
+  if (!sameWait(wait, waits[programId])) return;
+  waits[programId] = { ...waits[programId], ...patch };
+  await saveWaits(waits);
+  if (patch.readAs) logEvent('login.wait', { program: programId, phase: 'other-account' });
+});
 
 // Checks the waiting tabs (only `tabId`'s, when given): one that now shows the user signed in on
 // its program's site starts the read. True when `tabId` is a waiting tab.
@@ -129,13 +173,15 @@ export async function resumeLogins(tabId = null) {
     probing.set(id, (probing.get(id) || 0) + 1);
     let signedIn = false;
     try {
+      // Waiting for one account (or profile) while another is signed in: first the sign-out. Only a
+      // page that answered counts (one replaced by a page load says nothing).
+      if ((wait.expect || wait.profile) && !wait.sawSignedOut) {
+        if (await probe(tab, program, SIGNED_OUT_MS) === false) await patchWait(id, wait, { sawSignedOut: true });
+        continue;
+      }
       // The probe watches the page for PROBE_MS, so a sign-in that changes the page without
       // loading another (a sign-in panel) is seen within half a second, not at the next check.
-      const { selector, text, attribute } = program.signedIn;
-      const [probe] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: isSignedIn, args: [selector, PROBE_MS, text ?? null, attribute ?? null],
-      }).catch(() => []);
-      signedIn = Boolean(probe?.result);
+      signedIn = Boolean(await probe(tab, program, PROBE_MS));
     } finally {
       probing.set(id, probing.get(id) - 1);
     }
@@ -174,7 +220,13 @@ async function readAfterLogin(program, wait) {
     return true;
   });
   if (!started) return;
-  const res = await readAccountPages(program, 'login-resume');
+  const res = await readAccountPages(program, 'login-resume', undefined, { profile: wait.profile ?? null });
+  // Another of the user's accounts is signed in still: what was read is saved; the wait goes on,
+  // for a sign-out first, and the popup says whose account it read.
+  if (res.accounts?.length && !readWanted(res.accounts, wait, (key) => res.owners?.[key])) {
+    await patchWait(program.id, wait, { status: 'waiting', sawSignedOut: false, readAs: res.accounts[0] });
+    return;
+  }
   const summary = programSummary(program, res);
   // The result goes to the popup only (the last result box), not to a notification: the user is
   // the one who just signed in, and the popup tells them when they look.

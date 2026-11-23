@@ -7,7 +7,10 @@
 import { rewardEntries, rewardLabel } from './awards.js';
 import { daysBetween, localDateOf, spanText } from './dates.js';
 import { memberText } from './mask.js';
+import { multipleProfiles, profileIdOf, profileName } from './profiles.js';
 import { canSyncProgram, lastRefreshAt, programById } from './programs.js';
+import { sameAccount } from './signed-in.js';
+import { listed } from './chase.js';
 
 const LOG_RETENTION_DAYS = 400;
 
@@ -17,7 +20,9 @@ function thresholdFor(daysLeft, thresholds) {
 
 const leftText = (n, today, iso) => (n === 0 ? '今天到期' : `还剩 ${(today && iso && spanText(today, iso)) || `${n} 天`}`);
 
-export function dueReminders({ records, settings, notified, today }) {
+// profiles: with more than one, a title says whose account it is. auto: each site's refresh status,
+// whose signedInAccounts say whether a stale account's site is signed in as another account.
+export function dueReminders({ records, settings, notified, today, profiles = null, auto = {} }) {
   const log = { ...(notified || {}) };
   const notifications = [];
   const thresholds = [...settings.reminderDays].sort((a, b) => a - b);
@@ -32,7 +37,8 @@ export function dueReminders({ records, settings, notified, today }) {
     if (!canSyncProgram(settings, r.program)) continue;
     const program = programById(r.program);
     const who = r.account?.memberSuffix ? ` ${memberText(r.account.memberSuffix)}` : '';
-    const title = `${r.programName}${who}`;
+    const whose = multipleProfiles(profiles) ? `${profileName(profiles, profileIdOf(r, profiles))} · ` : '';
+    const title = `${whose}${r.programName}${who}`;
 
     for (const a of rewardEntries(r)) {
       if (!a.expiresAt) continue;
@@ -61,12 +67,17 @@ export function dueReminders({ records, settings, notified, today }) {
 
     const base = lastRefreshAt(r) || r.capturedAt;
     const baseDay = base ? localDateOf(base) : null;
-    if (baseDay) {
+    // A Chase card gone from its list (chase.js markMissingChaseCards) can't be read again.
+    if (baseDay && listed(r)) {
       const age = daysBetween(baseDay, today);
       if (age >= settings.staleDays) {
         const dataLabel = program?.tracksAwards === false
           ? (r.points ? `${program.balanceLabel || '积分'}余额` : `${program.name} 账户数据`) : '券列表';
-        fire(`stale|${r.accountKey}|${base}`, `${title}：该刷新了`, `${dataLabel}已经 ${age} 天没更新，打开插件点刷新图标再抓一次。`);
+        // Its site signed in as another of the user's accounts: the card's refresh icon switches first.
+        const signedIn = auto?.[r.program]?.signedInAccounts || [];
+        const elsewhere = signedIn.length && !signedIn.some((key) => sameAccount(key, r.accountKey));
+        const how = elsewhere ? '网站当前登录的是别的账户，打开插件点这张卡的刷新图标，切换账户后再抓。' : '打开插件点刷新图标再抓一次。';
+        fire(`stale|${r.accountKey}|${base}`, `${title}：该刷新了`, `${dataLabel}已经 ${age} 天没更新，${how}`);
       }
     }
   }

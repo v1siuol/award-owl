@@ -5,8 +5,11 @@ import { todayISO } from '../lib/dates.js';
 import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { LOGIN_WAIT_ALARM, LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { normalizeMemberAccount } from '../lib/member-suffix.js';
+import { currentProfileOf, normalizeProfiles, profileSlot, stampProfiles } from '../lib/profiles.js';
 import { PROGRAMS } from '../lib/programs.js';
-import { buildDashboard, normalizeSettings } from '../lib/store.js';
+import { readWanted } from '../lib/signed-in.js';
+import { normalizeSettings, profileDashboard } from '../lib/store.js';
+import { logEvent } from './debug.js';
 import { checkCaptureDeadline } from './tabs.js';
 
 let queue = Promise.resolve();
@@ -17,15 +20,21 @@ export function exclusive(task) {
 }
 
 export async function loadState() {
-  const s = await chrome.storage.local.get(['records', 'history', 'settings', 'notified', 'autoRefresh']);
+  const s = await chrome.storage.local.get(['records', 'history', 'settings', 'notified', 'autoRefresh', 'profiles', 'currentProfile']);
   const records = s.records || {};
+  const profiles = normalizeProfiles(s.profiles);
   for (const record of Object.values(records)) record.account = normalizeMemberAccount(record.account);
+  stampProfiles(records, profiles);
   return {
     records,
+    // Whose accounts (lib/profiles.js): the list, and the one the popup shows and new accounts join.
+    profiles,
+    currentProfile: currentProfileOf(s.currentProfile, profiles),
     history: s.history || [],
     settings: normalizeSettings(s.settings),
     notified: s.notified || {},
-    // Refresh status per program: { hyatt: { lastAttemptAt, lastResult, lastSuccessAt, lastBlockedPage }, ... }.
+    // Refresh status per program: { hyatt: { lastAttemptAt, lastResult, lastSuccessAt, lastBlockedPage,
+    // signedInAccounts }, ... }.
     auto: s.autoRefresh || {},
   };
 }
@@ -57,6 +66,32 @@ export const updateAuto = (programId, patch, deadline = Infinity, { ifPresent = 
 
 export const clearStorage = () => exclusive(() => chrome.storage.local.clear());
 
+// Changes the profiles (lib/profiles.js) and, with them, the records: a profile deleted takes its
+// accounts along. edit({ records, profiles, currentProfile }) returns what changes, and may return
+// { error } to change nothing. Returns what edit returned.
+export const editProfiles = (action, target, edit) => exclusive(async () => {
+  const state = await loadState();
+  const next = edit(state);
+  const previous = profileSlot(state.profiles, state.currentProfile);
+  if (next.error) {
+    logEvent('profile.edit', { action, ok: false, previous, target: profileSlot(state.profiles, target) });
+    return next;
+  }
+  const profiles = normalizeProfiles(next.profiles ?? state.profiles);
+  const currentProfile = currentProfileOf(next.currentProfile ?? state.currentProfile, profiles);
+  const affected = next.records ? Object.values(state.records).filter((record) =>
+    next.records[record.accountKey]?.profile !== record.profile) : [];
+  await chrome.storage.local.set({
+    profiles, currentProfile,
+    // Every record with its profile written out, so none moves when the first profile changes.
+    records: stampProfiles(next.records ?? state.records, profiles),
+  });
+  logEvent('profile.edit', { action, ok: action !== 'switch' || currentProfile === target, previous,
+    current: profileSlot(profiles, currentProfile), target: action === 'add' ? profileSlot(profiles, next.id) : profileSlot(state.profiles, target),
+    affected: affected.length, programs: [...new Set(affected.map((record) => record.program))] });
+  return next;
+});
+
 export const hasHostPermission = (origins) => chrome.permissions.contains({ origins });
 
 // Sites whose permission the user took back (in settings or in Chrome's own menu): the popup
@@ -70,6 +105,7 @@ export async function noteRevoked(programIds, revoked) {
   await chrome.storage.local.set({ [REVOKED_KEY]: next });
 }
 
+// The popup's view of the current profile (store.js profileDashboard).
 export async function dashboardData() {
   const [s, granted, { [REVOKED_KEY]: revoked = [] }] = await Promise.all([
     loadState(),
@@ -78,7 +114,7 @@ export async function dashboardData() {
   ]);
   const grantedPrograms = granted.filter(Boolean);
   return {
-    ...buildDashboard(s.records, s.settings, todayISO()),
+    ...profileDashboard(s.records, s.settings, todayISO(), s.profiles, s.currentProfile),
     auto: s.auto,
     grantedPrograms,
     revokedPrograms: revoked.filter((id) => !grantedPrograms.includes(id)),
@@ -87,17 +123,19 @@ export async function dashboardData() {
 
 // The program was just read signed in, some other way than the read a sign-in wait would start
 // (the user signed in in another tab, and refresh on visit or one-click read it): the wait for
-// that sign-in is over. Call inside `exclusive`.
-export async function endLoginWait(programId) {
+// that sign-in is over. A wait for one account (expect) or for one profile's is over only when the
+// read got that: `accounts` are the keys it got, `owners` their profiles. Call inside `exclusive`.
+export async function endLoginWait(programId, accounts = [], owners = {}) {
+  const ownerOf = (key) => owners[key];
   if (programId === CHASE.id) {
     const { [CHASE_LOGIN_KEY]: pending } = await chrome.storage.session.get(CHASE_LOGIN_KEY);
-    if (pending?.status !== 'waiting') return;
+    if (pending?.status !== 'waiting' || !readWanted(accounts, pending, ownerOf)) return;
     await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: null });
     await chrome.alarms.clear(CHASE_LOGIN_ALARM);
     return;
   }
   const { [LOGIN_WAIT_KEY]: waits } = await chrome.storage.session.get(LOGIN_WAIT_KEY);
-  if (!waits?.[programId]) return;
+  if (!waits?.[programId] || !readWanted(accounts, waits[programId], ownerOf)) return;
   delete waits[programId];
   if (Object.keys(waits).length) await chrome.storage.session.set({ [LOGIN_WAIT_KEY]: waits });
   else {

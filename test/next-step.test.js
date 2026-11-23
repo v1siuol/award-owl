@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { agoText, nextStep, siteIssue } from '../src/lib/next-step.js';
+import { accountIssue, agoText, nextStep, siteIssue } from '../src/lib/next-step.js';
+import { otherSignedIn, readExpected, sameAccount, signedInKeys, tellsAccountsApart } from '../src/lib/signed-in.js';
 import { programById } from '../src/lib/programs.js';
 import { normalizeSettings } from '../src/lib/store.js';
 
@@ -72,6 +73,8 @@ test('then a missing permission for automatic refresh, a site never captured, an
 
   const added = step({ settings: { syncPrograms: ['hyatt', 'delta'] } });
   assert.deepEqual([added.kind, added.text, added.action.prominent], ['new-program', 'Delta Air Lines 还没抓取', true]);
+  assert.deepEqual(added.action.programIds, ['delta']);
+  assert.deepEqual(step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] } }).action.programIds.sort(), ['delta', 'marriott']);
   assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] } }).text, '2 个网站还没抓取');
 
   const stale = step({ accounts: [account('hyatt', { stale: true, refreshAge: 45 })] });
@@ -105,4 +108,63 @@ test('then the offer of automatic refresh, once; then nothing', () => {
   assert.equal(step({}, { ...done, autoPromptDone: true }), null, 'each card says when it was read');
   const auto = step({ settings: { autoRefreshDays: 7 }, auto: { hyatt: { lastSuccessAt: hoursAgo(0.25), lastResult: 'ok' } } }, done);
   assert.equal(auto, null, 'the scheduled refresh being on is a setting, not a status');
+});
+
+test('one account under a shorter or longer ending is the same; default and other programs are not', () => {
+  assert.equal(sameAccount('hyatt:6789A', 'hyatt:6789A'), true);
+  assert.equal(sameAccount('hyatt:789A', 'hyatt:6789A'), true, 'a detail page shows fewer characters');
+  assert.equal(sameAccount('hyatt:6789A', 'hyatt:4321Z'), false);
+  assert.equal(sameAccount('hyatt:6789A', 'marriott:6789A'), false);
+  assert.equal(sameAccount('bilt:default', 'bilt:defaul'), false);
+  assert.equal(sameAccount(null, 'hyatt:6789A'), false);
+  assert.deepEqual(signedInKeys([{ accountKey: 'hyatt:6789A', account: { memberSuffix: '6789A' } }, { accountKey: 'bilt:default', account: {} }]),
+    ['hyatt:6789A'], 'only accounts with a member number');
+  assert.equal(readExpected(['hyatt:6789A'], null), true, 'a wait for anyone takes any read');
+  assert.equal(readExpected(['hyatt:6789A'], 'hyatt:4321Z'), false);
+});
+
+test("with two accounts of a site, a card says when the site is signed in as the other one", () => {
+  const hyatt = programById('hyatt');
+  const a = account('hyatt', { accountKey: 'hyatt:4321Z', account: { memberSuffix: '4321Z' } });
+  const b = account('hyatt', { accountKey: 'hyatt:6789A', account: { memberSuffix: '6789A' } });
+  const accounts = [a, b, account('marriott', { account: { memberSuffix: '1234' } })];
+  const signedInB = { lastResult: 'ok', signedInAccounts: ['hyatt:6789A'] };
+  assert.equal(tellsAccountsApart(hyatt, accounts), true);
+  assert.equal(tellsAccountsApart(programById('marriott'), accounts), false, 'one Marriott account');
+  assert.deepEqual(otherSignedIn(signedInB, [a], accounts), [b]);
+  assert.equal(otherSignedIn(signedInB, [b], accounts), null);
+
+  const issue = accountIssue(hyatt, signedInB, [a], accounts);
+  assert.deepEqual([issue.result, issue.text, issue.action.label, issue.action.expect],
+    ['other-account', '网站当前登录的是尾号 6789A', '切换账户并抓取', 'hyatt:4321Z']);
+  assert.match(issue.action.detail, /退出后登录尾号 4321Z/);
+  assert.equal(accountIssue(hyatt, signedInB, [b], accounts), null);
+  assert.equal(accountIssue(hyatt, { lastResult: 'ok' }, [a], accounts), null, 'nobody known to be signed in');
+
+  // Signed out: the sign-in waits for this card's account.
+  const out = accountIssue(hyatt, { lastResult: 'login-needed', signedInAccounts: [] }, [a], accounts);
+  assert.deepEqual([out.result, out.action.expect], ['login-needed', 'hyatt:4321Z']);
+  // One account stored: the site's issue, for whoever signs in.
+  assert.equal(accountIssue(hyatt, { lastResult: 'login-needed' }, [a], [a]).action.expect, undefined);
+  assert.equal(accountIssue(hyatt, signedInB, [a], [a]), null);
+});
+
+test('Chase: each sign-in is a group of cards, and a group card says which group is signed in', () => {
+  const chase = programById('chase');
+  const card = (ending, group) => account('chase', { accountKey: `chase:${ending}`, account: { memberSuffix: ending.split('-')[0] }, chaseGroupAt: group });
+  const g1 = [card('0075', 'g1'), card('1111', 'g1')];
+  const g2 = [card('0075-2', 'g2'), card('2222', 'g2'), card('3333', 'g2')];
+  const accounts = [...g1, ...g2];
+  assert.equal(tellsAccountsApart(chase, g1), false, 'one sign-in');
+  assert.equal(tellsAccountsApart(chase, accounts), true);
+  assert.equal(sameAccount('chase:0075', 'chase:0075-2'), false, 'the same ending in another sign-in is another card');
+
+  const status = { lastResult: 'ok', signedInAccounts: g2.map((c) => c.accountKey) };
+  const issue = accountIssue(chase, status, g1, accounts);
+  assert.deepEqual([issue.result, issue.text, issue.action.type, issue.action.expect],
+    ['other-account', '网站当前登录的是尾号 2222 等 3 张卡', 'chase-login', 'chase:0075'],
+    'each group is named by an ending only it has, not the shared 0075');
+  assert.match(issue.action.detail, /登录有尾号 1111 等 2 张卡的账号/);
+  assert.equal(accountIssue(chase, status, g2, accounts), null);
+  assert.equal(readExpected(['chase:0075-2', 'chase:2222'], 'chase:0075'), false, "g2's cards are not what g1's wait expects");
 });

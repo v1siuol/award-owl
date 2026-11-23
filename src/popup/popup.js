@@ -16,6 +16,7 @@ import { placeAccountMenu } from './views/account.js';
 import { accountsView } from './views/accounts.js';
 import { expirySummaryView } from './views/expiry-summary.js';
 import { nextStepViews } from './views/next-step.js';
+import { profileCaptureView, profileTabs } from './views/profiles.js';
 import { settingsView } from './views/settings.js';
 import { statusView } from './views/status.js';
 
@@ -24,6 +25,7 @@ applyTheme(savedTheme());
 
 function go(page) {
   ui.page = page;
+  ui.renamingProfile = null;
   ui.debugLog = null;
   ui.pageOutline = null;
   ui.outlineHelp = null;
@@ -43,7 +45,7 @@ function headerView() {
   }
   // One-click always has its place at the top once there is something to refresh, whatever the
   // line under it offers (a question, a sign-in): hints on the page can point to it by name.
-  const canRefresh = ui.dashboard && (ui.dashboard.accounts.length || ui.dashboard.hasSavedAccounts) &&
+  const canRefresh = ui.dashboard && (ui.dashboard.accounts.length || ui.dashboard.anySavedAccounts) &&
     syncablePrograms(ui.dashboard.settings).length > 0;
   const allRun = ui.busy && !(ui.runPrograms?.length < syncablePrograms(ui.dashboard?.settings).length);
   return h('header', { class: 'top' },
@@ -77,7 +79,7 @@ setRenderer(() => {
   // Settings report under the group that was used (ui.notice); the status box is the main page's.
   const page = ui.page === 'settings'
     ? [headerView(), settingsView()]
-    : [headerView(), ...lead, expirySummaryView(), accountsView()];
+    : [headerView(), profileTabs(), ...lead, profileCaptureView(), expirySummaryView(), accountsView()];
   app.replaceChildren(...page.filter(Boolean));
   // The "开始抓取" button sits below the site list, so its click may have left the popup scrolled down.
   if (onboardingLogin && !showingOnboardingLogin) window.scrollTo(0, 0);

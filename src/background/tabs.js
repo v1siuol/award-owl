@@ -114,3 +114,18 @@ export async function waitForTabLoad(tabId, deadline, fromUrl, allowReturn = fal
     await new Promise((resolve) => setTimeout(resolve, Math.min(250, deadline - Date.now())));
   }
 }
+
+// A loaded tab on an address the site passes through on its way to the page (`via(url)`, see
+// programs.js): waits for the site to move it on and that page to finish loading, at most
+// WAYPOINT_MS. Bilt moves on about a second after loading; a hidden tab can take longer. The tab
+// as it is then (still on the way: the caller treats it as having landed elsewhere).
+const WAYPOINT_MS = 5000;
+export async function waitPastWaypoint(tabId, deadline, via) {
+  const until = Math.min(deadline, Date.now() + WAYPOINT_MS);
+  while (true) {
+    checkCaptureDeadline(deadline);
+    const tab = await chrome.tabs.get(tabId);
+    if ((!via(tab.pendingUrl || tab.url || '') && tab.status === 'complete') || Date.now() >= until) return tab;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(250, until - Date.now()))));
+  }
+}

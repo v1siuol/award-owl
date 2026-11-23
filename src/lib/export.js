@@ -2,6 +2,7 @@ import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
 import { extraBalances } from './balances.js';
 import { daysBetween } from './dates.js';
 import { memberText } from './mask.js';
+import { multipleProfiles, profileIdOf, profileName } from './profiles.js';
 
 const HEADER = [
   'program', 'account', 'tier', 'points', 'points_expires', 'points_expiry_inferred',
@@ -16,10 +17,13 @@ export function csvCell(value) {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function toCSV(records, today) {
-  const rows = [HEADER];
+// profiles: with more than one, each row starts with whose account it is (lib/profiles.js).
+export function toCSV(records, today, profiles = null) {
+  const whose = multipleProfiles(profiles);
+  const rows = [whose ? ['profile', ...HEADER] : HEADER];
   for (const r of Object.values(records || {})) {
     const account = [
+      ...(whose ? [profileName(profiles, profileIdOf(r, profiles))] : []),
       r.programName,
       r.account?.memberSuffix ? memberText(r.account.memberSuffix) : '',
       r.account?.tier ?? '',
@@ -29,7 +33,8 @@ export function toCSV(records, today) {
     ];
     const awards = rewardEntries(r);
     const balances = extraBalances(r);
-    const progress = r.premierProgress;
+    // Tier progress the user does not track (record.progressOff) is left out.
+    const progress = !r.progressOff && r.premierProgress;
     for (const b of balances) {
       rows.push([...account, b.exportType, `${b.label} ${b.money ? creditAmount(b.balance) : b.balance}`, '', '', '', b.credit.capturedAt]);
     }
@@ -37,7 +42,7 @@ export function toCSV(records, today) {
       rows.push([...account, 'premier-progress', `${progress.year ? `${progress.year} ` : ''}${progress.pqp} PQP / ${progress.pqf} PQF`,
         '', '', '', r.capturedAt]);
     }
-    const tierProgress = r.tierProgress;
+    const tierProgress = !r.progressOff && r.tierProgress;
     if (tierProgress) {
       const { year, nights, basePoints, qualifyingPoints, stays, eligibleSpend, mqd, loyaltyPoints, statusPoints, capturedAt } = tierProgress;
       const metrics = [nights != null && `${nights} nights`, basePoints != null && `${basePoints} base points`,
@@ -70,6 +75,6 @@ export function toCSV(records, today) {
   return `﻿${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
-export function toJSON(records, exportedAt = new Date().toISOString()) {
-  return JSON.stringify({ exportedAt, records: Object.values(records || {}) }, null, 2);
+export function toJSON(records, exportedAt = new Date().toISOString(), profiles = null) {
+  return JSON.stringify({ exportedAt, ...(multipleProfiles(profiles) && { profiles }), records: Object.values(records || {}) }, null, 2);
 }

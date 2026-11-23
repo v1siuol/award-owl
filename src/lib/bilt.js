@@ -12,7 +12,17 @@
 //     date headings ("Yesterday", "November 17, 2026"), with rows such as
 //     "Transferred Bilt Points" / "-10,000 pts" and "Earn Bilt Cash" / "+$4.80".
 //   In a background tab Bilt never loads transactions (neither list above), so one-click reads
-//   Bilt in a foreground tab; see `foregroundRead` in programs.js.
+//   Bilt in a foreground tab; see `foregroundRead` in programs.js;
+//   - Account settings › Personal information (/account/personal-information) is the one page with
+//     the account's number: "Member ID" followed by ten digits (<span title="Member ID"> then a
+//     <span> with the number). It also shows the name, date of birth and masked phone and email:
+//     only the "Member ID …" text leaves the page (snapshotReadyText), and only its last five
+//     digits are kept, like every program's member number. Read first, it says whose account the
+//     other pages belong to (the overview member of programs.js). Account settings open over
+//     another page: at times the site answers this address with
+//     /rewards/neighborhood?openAccountSettings=%2Faccount%2Fpersonal-information, and about a
+//     second after that page loads it opens the settings and moves the address back here
+//     (isBiltProfileWaypoint; a run waits for it, see `via` in programs.js).
 //
 // Bilt Points: the Bilt Rewards terms ("Account inactivity") remove points after 18 months with
 // none of: rent payments through the account, purchases with a co-branded card, redeeming points,
@@ -25,11 +35,15 @@
 // earned; the website shows no per-batch dates, so only the balance is kept.
 
 import { addMonths, findDate } from './dates.js';
+import { memberSuffixOf } from './member-suffix.js';
+import { tierTicks } from './tiers.js';
 import { htmlToLines, stripNonContent } from './text.js';
 
 export const BILT = {
   id: 'bilt',
   name: 'Bilt Rewards',
+  profileUrl: 'https://www.bilt.com/account/personal-information',
+  statusUrl: 'https://www.bilt.com/account/status-tracker',
   walletUrl: 'https://www.bilt.com/wallet',
   activityUrl: 'https://www.bilt.com/rewards/activity',
   origins: ['https://www.bilt.com/*'],
@@ -55,6 +69,20 @@ const pathIs = (url, re) => {
   }
 };
 export const isBiltWalletPage = (url) => pathIs(url, /^\/wallet\/?$/i);
+export const isBiltStatusPage = (url) => pathIs(url, /^\/account\/status-tracker\/?$/i);
+export const isBiltProfilePage = (url) => pathIs(url, /^\/account\/personal-information\/?$/i);
+// The address Personal information is sometimes sent to first (see the header), on any page.
+export function isBiltProfileWaypoint(url) {
+  try {
+    const target = isBiltUrl(url) && new URL(url).searchParams.get('openAccountSettings');
+    return Boolean(target) && /^\/account\/personal-information\/?$/i.test(target);
+  } catch {
+    return false;
+  }
+}
+// The label and the number as the page's text has them ("Member ID\n1234567890"): readPage waits
+// for it and returns only this match from the profile page.
+export const BILT_MEMBER_ID = 'member id\\s+\\d{6,}';
 export const isBiltActivityPage = (url) => pathIs(url, /^\/rewards\/activity\/?$/i);
 
 // Text of the first <a> whose href is exactly `href`.
@@ -65,6 +93,37 @@ function linkText(source, href) {
 }
 
 const amount = (text) => Number(String(text).replace(/[,\s]/g, ''));
+
+// The tracker shows this year's totals above the two scales. Limit the read to that
+// section so menu points, milestone labels and the "more points" gap cannot count as earned.
+function statusProgress(lines, day) {
+  const text = lines.join('\n');
+  const section = text.split(/\bview progress\b/i)[0];
+  const start = section.search(/\bprogress to\b/i);
+  if (start < 0) return null;
+  const validity = section.slice(0, start).match(/\b(blue|silver|gold|platinum)\s+good through\s+([a-z]+\.?\s+\d{1,2},?\s+\d{4})\b/i);
+  const through = validity && findDate(validity[2]);
+  const heldStatus = through ? { tier: TIERS.find((t) => t.toLowerCase() === validity[1].toLowerCase()), through } : null;
+  const chart = section.slice(start);
+  const points = chart.match(/(?:^|\n)([\d,]+)\s+points\b/i);
+  const spend = chart.match(/(?:^|\n)\$\s*([\d,]+(?:\.\d{1,2})?)\s+spend\b/i);
+  // Some renditions draw the labels in SVG (omitted from the snapshot). The tracker also
+  // states both shortfalls in text, with the exact target tier.
+  const gap = chart.match(/\b(?:maintain|earn|achieve|reach)\s+(silver|gold|platinum)\s+status by earning\s+([\d,]+)\s+more points or spending\s+\$([\d,.]+)\s+more in eligible spend/i);
+  const fromGap = (measure, remaining) => {
+    if (!gap || !amount(remaining)) return null;
+    const target = tierTicks(BILT.id, measure).find((tick) => tick.name.toLowerCase() === gap[1].toLowerCase());
+    if (!target) return null;
+    const total = target.at - amount(remaining);
+    return total >= 0 ? Math.round(total * 100) / 100 : null;
+  };
+  const qualifyingPoints = points ? amount(points[1]) : fromGap('qualifyingPoints', gap?.[2]);
+  const eligibleSpend = spend ? amount(spend[1]) : fromGap('eligibleSpend', gap?.[3]);
+  if (qualifyingPoints == null && eligibleSpend == null) return null;
+  const maintain = chart.match(/^progress to maintain\s+(silver|gold|platinum)\b/i);
+  return { year: Number(day.slice(0, 4)), heldStatus, maintainTier: maintain ? TIERS.find((t) => t.toLowerCase() === maintain[1].toLowerCase()) : null,
+    ...(qualifyingPoints != null && { qualifyingPoints }), ...(eligibleSpend != null && { eligibleSpend }) };
+}
 
 function biltCashFrom(lines) {
   const i = lines.findIndex((l) => /^(?:redeem your )?bilt cash(?: balance)?$/i.test(l));
@@ -82,12 +141,7 @@ function lastPointsActivity(lines, today) {
   let day = null;
   let latest = null;
   for (const [i, line] of lines.entries()) {
-    if (/^today$/i.test(line)) day = today;
-    else if (/^yesterday$/i.test(line)) day = today ? addDays(today, -1) : null;
-    else {
-      const date = MONTH_DAY_YEAR.test(line) ? findDate(line) : null;
-      if (date) day = date;
-    }
+    day = dayOf(line, today) ?? day;
     const pts = line.match(/^([+\-−])\s?(\d[\d,]*) pts?$/i);
     if (!pts || !day || !amount(pts[2])) continue;
     const qualifies = pts[1] !== '+' || QUALIFYING_EARN.test(lines[i - 1] || '');
@@ -96,10 +150,19 @@ function lastPointsActivity(lines, today) {
   return latest;
 }
 
-// Latest purchase date in the Bilt card's "Recent activity" on Wallet. Only a Bilt card's panel
-// counts (other linked cards share the carousel); payments, refunds and credits are not purchases.
+// The day a date line names: "Today", "Yesterday" (both pages use them for the newest rows) or
+// "November 17, 2026"; null for any other line.
 const MONTH_DAY_YEAR = /^[a-z]+ \d{1,2}, \d{4}$/i;
-function lastCardPurchase(lines) {
+function dayOf(line, today) {
+  if (/^today$/i.test(line)) return today || null;
+  if (/^yesterday$/i.test(line)) return today ? addDays(today, -1) : null;
+  return MONTH_DAY_YEAR.test(line) ? findDate(line) : null;
+}
+
+// Latest purchase date in the Bilt card's "Recent activity" on Wallet. Only a Bilt card's panel
+// counts (other linked cards share the carousel); payments, refunds and credits are not purchases,
+// and a pending one ("Pending" between the merchant and the amount) counts once it posts.
+function lastCardPurchase(lines, today) {
   const start = lines.findIndex((l) => /^bilt (?:palladium |obsidian |blue )?(?:card|mastercard)\b/i.test(l));
   if (start === -1) return { panel: false, latest: null };
   const end = lines.findIndex((l, i) => i > start && /^your card multipliers$/i.test(l));
@@ -107,11 +170,11 @@ function lastCardPurchase(lines) {
   if (recent === -1) return { panel: true, latest: null };
   let latest = null;
   for (let i = recent + 1; i < (end === -1 ? lines.length : end); i += 1) {
-    if (!MONTH_DAY_YEAR.test(lines[i])) continue;
+    const date = dayOf(lines[i], today);
+    if (!date) continue;
     const [merchant = '', price = ''] = [lines[i + 1], lines[i + 2]];
     const purchase = /^\$\s?\d/.test(price) && !/payment|refund|credit|return|reversal|adjustment/i.test(merchant);
-    const date = purchase ? findDate(lines[i]) : null;
-    if (date && (!latest || date > latest)) latest = date;
+    if (purchase && (!latest || date > latest)) latest = date;
   }
   return { panel: true, latest };
 }
@@ -121,12 +184,54 @@ function addDays(iso, days) {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+const pagePath = (url) => {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return null;
+  }
+};
+
+// Personal information: the Member ID and nothing else (see the header). The record only says
+// whose account this is; its balance and dates stay as stored until Wallet is read.
+function parseProfilePage({ textMatches = [], url, title, capturedAt }) {
+  const number = textMatches.map((text) => String(text).match(/member id\s+(\d{6,})/i)?.[1]).find(Boolean);
+  if (!number) {
+    return { ok: false, reason: 'no-member',
+      error: '没读到 Bilt 的 Member ID（Account settings › Personal information）。确认已经登录 bilt.com、页面加载完了，再试一次。' };
+  }
+  const memberSuffix = memberSuffixOf(number);
+  return {
+    ok: true,
+    diagnostics: { strategy: 'member-id' },
+    record: {
+      program: BILT.id,
+      programName: BILT.name,
+      accountKey: `${BILT.id}:${memberSuffix}`,
+      account: { memberSuffix, tier: null, status: null },
+      points: { balance: null, lastActivity: null, expiresAt: null, expiresInferred: false },
+      awards: [],
+      sourcePage: 'other',
+      noAwards: false,
+      url: pagePath(url),
+      title: String(title || '').slice(0, 200),
+      capturedAt,
+      warnings: [],
+    },
+  };
+}
+
 /**
  * Parses one captured Bilt page.
  * `ready` / `waitedMs` come from readPage: whether the page showed its data before the wait ran out.
- * @param {{html: string, url: string, title?: string, capturedAt: string, today: string, ready?: boolean, waitedMs?: number}} page
+ * overviewMember: the Member ID's ending read on Personal information first in the same run.
+ * @param {{html?: string, textMatches?: string[], url: string, title?: string, capturedAt: string, today: string, ready?: boolean,
+ *   waitedMs?: number, overviewMember?: string}} page
  */
-export function parseBiltPage({ html, url = '', title = '', capturedAt = new Date().toISOString(), today, ready, waitedMs }) {
+export function parseBiltPage({ html, textMatches, url = '', title = '', capturedAt = new Date().toISOString(), today, ready, waitedMs,
+  overviewMember = null }) {
+  if (isBiltProfilePage(url)) return parseProfilePage({ textMatches, url, title, capturedAt });
   if (!html || !String(html).trim()) return { ok: false, error: '页面是空的，等它加载完再试。' };
   const source = stripNonContent(html);
   const day = today || capturedAt.slice(0, 10);
@@ -137,6 +242,8 @@ export function parseBiltPage({ html, url = '', title = '', capturedAt = new Dat
   const statusText = linkText(source, '/account/status-tracker') || '';
   const tier = TIERS.find((t) => new RegExp(`^your status\\s*${t}$`, 'i').test(statusText)) || null;
   const lines = htmlToLines(source);
+  const onStatus = isBiltStatusPage(url);
+  const tierProgress = onStatus ? statusProgress(lines, day) : null;
   const onWallet = isBiltWalletPage(url);
   const onActivity = isBiltActivityPage(url);
   // Wallet shows "$0.00" until the Bilt Cash balance arrives, so a zero is only trusted once the
@@ -144,7 +251,7 @@ export function parseBiltPage({ html, url = '', title = '', capturedAt = new Dat
   const shownCash = onWallet ? biltCashFrom(lines) : null;
   const cashUnsure = Boolean(shownCash && shownCash.amount === 0 && ready === false);
   const cash = cashUnsure ? null : shownCash;
-  const card = onWallet ? lastCardPurchase(lines) : { panel: false, latest: null };
+  const card = onWallet ? lastCardPurchase(lines, day) : { panel: false, latest: null };
   const lastActivity = onActivity ? lastPointsActivity(lines, day) : card.latest;
   // The activity list is enough on its own: its points rows only show when signed in.
   const activityListed = onActivity && lines.some((l) => /^[+\-−]\s?\d[\d,]* pts?$/i.test(l));
@@ -152,7 +259,7 @@ export function parseBiltPage({ html, url = '', title = '', capturedAt = new Dat
   const seen = `等了 ${Math.round((waitedMs || 0) / 1000)} 秒，页头积分${balance == null ? '没有' : '有'}，活动行${activityListed ? '有' : '没有'}`;
   // Rewards Activity is the second page, after Wallet has confirmed the account: if its list never
   // rendered, keep the stored activity date instead of failing the whole capture.
-  if (balance == null && !tier && !activityListed && !onActivity) {
+  if (balance == null && !tier && !activityListed && !onActivity && !tierProgress) {
     return { ok: false, error: '没识别到 Bilt 账户信息。确认已经登录 bilt.com、页面加载完了，再试一次。' };
   }
 
@@ -165,7 +272,9 @@ export function parseBiltPage({ html, url = '', title = '', capturedAt = new Dat
   if (card.panel && !card.latest) {
     warnings.push(`Wallet 上没看到 Bilt 卡最近的消费（等了 ${Math.round((waitedMs || 0) / 1000)} 秒），积分过期日沿用上次的推算。后台刷新时 Bilt 不加载交易记录，点 Bilt 卡片上的刷新图标会在前台读。`);
   }
-  if (!onWallet && !onActivity) warnings.push('这个页面不是 Bilt 的 Wallet 或 Rewards Activity，只更新了等级和积分。');
+  if (onStatus && !tierProgress) warnings.push('Status Tracker 没读到今年的会籍进度。');
+  if (!onWallet && !onActivity && !onStatus) warnings.push('这个页面不是 Bilt 的 Wallet 或 Rewards Activity，只更新了等级和积分。');
+  const memberSuffix = overviewMember || null;
 
   return {
     ok: true,
@@ -173,8 +282,9 @@ export function parseBiltPage({ html, url = '', title = '', capturedAt = new Dat
     record: {
       program: BILT.id,
       programName: BILT.name,
-      accountKey: `${BILT.id}:default`, // the pages show no member number
-      account: { memberSuffix: null, tier, status: null },
+      // Only Personal information shows the number: these pages take it from that read.
+      accountKey: `${BILT.id}:${memberSuffix || 'default'}`,
+      account: { memberSuffix, tier, status: null },
       points: {
         balance,
         lastActivity,
@@ -182,18 +292,12 @@ export function parseBiltPage({ html, url = '', title = '', capturedAt = new Dat
         expiresInferred: Boolean(lastActivity),
       },
       awards: [],
+      ...(tierProgress && { tierProgress }),
       ...(cash && { credits: { biltCash: { balance: cash, capturedAt } } }),
       // Not 'activity': neither page sees every kind of activity, so the later date always wins.
       sourcePage: 'other',
       noAwards: false,
-      url: (() => {
-        try {
-          const u = new URL(url);
-          return `${u.origin}${u.pathname}`;
-        } catch {
-          return null;
-        }
-      })(),
+      url: pagePath(url),
       title: String(title || '').slice(0, 200),
       capturedAt,
       warnings,

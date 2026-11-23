@@ -40,10 +40,39 @@ async function popupIsOpen() {
   }
 }
 
+const userTab = () => chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => tab ?? null, () => null);
+
+// A read in front (Bilt, Delta) switches tabs, which closes the popup the run was started from.
+// Once the user is back on the tab they started on, in a Chrome window still in front, the popup
+// opens again and shows the result there instead of a notification. Not when they moved on to
+// another tab or app, or on a Chrome without action.openPopup (before 127): then the notification.
+async function reopenPopup(startTab) {
+  const outcome = await (async () => {
+    if (!chrome.action?.openPopup) return 'unsupported';
+    if (!startTab || (await userTab())?.id !== startTab.id) return 'moved-on';
+    const window = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+    if (!window?.focused) return 'unfocused';
+    try {
+      await chrome.action.openPopup({ windowId: window.id });
+    } catch {
+      return 'failed';
+    }
+    // The popup's page registers a moment after it opens.
+    for (let i = 0; i < 8; i += 1) {
+      if (await popupIsOpen()) return 'ok';
+      await new Promise((resolve) => setTimeout(resolve, 125));
+    }
+    return 'failed';
+  })();
+  logEvent('popup.reopen', { ok: outcome === 'ok', reason: outcome === 'ok' ? undefined : outcome });
+  return outcome === 'ok';
+}
+
 // The permission event and popup can both request the same one-click run. One run at a time: a
 // request while one is going gets that run's result.
 let oneClickRun = null;
 export function oneClick(programIds) {
+  if (oneClickRun) logEvent('capture.dispatch', { programs: programIds, reason: 'joined' });
   oneClickRun ??= runOneClick(programIds).finally(() => { oneClickRun = null; });
   return oneClickRun;
 }
@@ -54,12 +83,19 @@ const scoped = (programs, programIds) =>
 async function runOneClick(programIds) {
   await disarmOneClick();
   const programs = scoped(syncablePrograms(await loadSettings()), programIds);
+  const ids = programs.map((program) => program.id);
   if (!programs.length) {
+    logEvent('capture.dispatch', { programs: ids, reason: 'no-selection' });
     return { ok: false, result: 'no-selection', results: [], message: '请先选择要同步的项目。' };
   }
   if (!(await hasHostPermission(programs.flatMap((program) => program.origins)))) {
+    logEvent('capture.dispatch', { programs: ids, reason: 'no-permission' });
     return { ok: false, result: 'no-permission', results: [], message: '请授予所选项目的网站读取权限。' };
   }
+  logEvent('capture.dispatch', { programs: ids, reason: 'start' });
+  // Started from the popup (not after a permission prompt closed it), and on which tab.
+  const [fromPopup, startTab] = await Promise.all([popupIsOpen(), userTab()]);
+  let handedBack = false; // a read in front closed the popup and brought the user back
   await recovered;
   const total = programs.length;
   const statuses = new Map(programs.map((program) => [program.id, { text: `${program.name}：准备抓取` }]));
@@ -89,6 +125,7 @@ async function runOneClick(programIds) {
         steps: [{ page: 'error', ok: false, error: err?.message || String(err) }],
         changes: [],
       }));
+      if (res.handedBack) handedBack = true;
       const result = programSummary(program, res);
       statuses.set(program.id, { text: result.text, done: true, warn: !result.ok || ['timeout', 'blocked-by-dialog'].includes(result.result) });
       reportProgress();
@@ -103,7 +140,7 @@ async function runOneClick(programIds) {
   // Kept for a popup opened after the run (e.g. the permission prompt closed the one that started it).
   await chrome.storage.session.set({ lastOneClick: finished }).catch(() => {});
   const dashboard = await dashboardData();
-  if (!(await popupIsOpen())) {
+  if (!(await popupIsOpen()) && !(fromPopup && handedBack && await reopenPopup(startTab))) {
     const visible = results.filter((item) => canSyncProgram(dashboard.settings, item.programId));
     if (visible.length) notifyOneClick(oneClickTitle(visible), visible.map((item) => item.text).join('\n'));
   }

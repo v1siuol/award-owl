@@ -107,6 +107,12 @@ export function offPageStep(page, program, loadedUrl) {
   const error = signIn ? '新开的后台页面要求重新登录。' : '新开的后台页面跳转到了其他页面，请检查登录状态。';
   // For the debug log: what kind of page it went to (a hidden address: a host AwardOwl may not see).
   const landed = signIn ? 'sign-in' : !loadedUrl ? 'hidden' : program.isSiteUrl?.(loadedUrl) ? 'same-site' : 'other-site';
+  if (program.id === 'bilt' && !signIn) {
+    const error = page.page === 'profile'
+      ? '未能打开 Bilt 个人信息页核对会员号，本次未同步。'
+      : `未能打开 Bilt 的 ${page.label} 页面。`;
+    return { step: { page: page.page, ok: false, reason: 'page-redirect', error, landed }, stop: true };
+  }
   return { step: { page: page.page, ok: false, reason: 'login-needed', error, landed }, stop: true };
 }
 

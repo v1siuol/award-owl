@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { CHASE, chaseReadOptions, isChaseAccountPage, parseChasePage } from '../src/lib/chase.js';
+import { CHASE, chaseCardKeys, chaseReadOptions, isChaseAccountPage, markMissingChaseCards, parseChasePage } from '../src/lib/chase.js';
+import { accountIssue } from '../src/lib/next-step.js';
+import { programById } from '../src/lib/programs.js';
 import { readOptionsProblems } from '../src/lib/read-options.js';
-import { accountGroupsForDisplay } from '../src/lib/store.js';
+import { dueReminders } from '../src/lib/reminders.js';
+import { shouldAutoRefresh } from '../src/lib/schedule.js';
+import { accountGroupsForDisplay, applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
 import { htmlElements, htmlToLines } from '../src/lib/text.js';
 import { readPage } from '../src/page/read-page.js';
 
@@ -76,7 +80,7 @@ test('Chase reads the account list in its November 2026 layout ("Available Point
   const { id, text } = chaseReadOptions(CHASE.overviewUrl).open[0].snapshot;
   const label = 'Chase Freedom Flex Credit Card, Freedom Flex (...0075), Available Points: 1,250 pts';
   const match = label.match(new RegExp(text, 'i'))?.[0];
-  assert.equal(match, '...0075), Available Points: 1,250 pts');
+  assert.equal(match, 'Freedom Flex (...0075), Available Points: 1,250 pts');
   const home = parseChasePage({ url: CHASE.overviewUrl, sectionMatches: { [id]: [match] } });
   assert.deepEqual(home.records.map((r) => [r.accountKey, r.points.balance]), [['chase:0075', 1_250]]);
   assert.equal(parseChasePage({ url, textMatches: ['...0075), Available Points: 1,250 pts pending'] }).ok, false, 'pending points are not available points');
@@ -168,4 +172,103 @@ test('Chase totals group each full list and ignore a later single-card read', ()
     ['chase:2468', 'chase:0075', 'chase:6004'], ['chase:0987', 'chase:5555'],
   ]);
   assert.deepEqual(groups.map((group) => group.reduce((sum, card) => sum + card.points.balance, 0)), [10_250, 32_200]);
+});
+
+test("a card of another Chase sign-in with the same ending keeps its own record", () => {
+  const card = (ending, group, extra = {}) => ({ program: 'chase', accountKey: `chase:${ending}`, account: { memberSuffix: ending.split('-')[0] }, chaseGroupAt: group, ...extra });
+  const read = (...endings) => endings.map((ending) => ({ program: 'chase', accountKey: `chase:${ending}`, account: { memberSuffix: ending } }));
+  const keys = (stored, incoming) => chaseCardKeys(Object.fromEntries(stored.map((r) => [r.accountKey, r])), incoming).map((r) => r.accountKey);
+  const first = [card('0075', 'g1'), card('1111', 'g1')];
+
+  assert.deepEqual(keys(first, read('0075', '1111')), ['chase:0075', 'chase:1111'], 'the same sign-in again');
+  assert.deepEqual(keys(first, read('0075', '1111', '3333')), ['chase:0075', 'chase:1111', 'chase:3333'], 'a new card');
+  assert.deepEqual(keys(first, read('0075', '2222')), ['chase:0075-2', 'chase:2222'],
+    'another sign-in: of g1 only 0075 is here (not more than half), so its 0075 is another card');
+  const both = [...first, card('0075-2', 'g2'), card('2222', 'g2')];
+  assert.deepEqual(keys(both, read('0075', '2222')), ['chase:0075-2', 'chase:2222'], 'and it keeps that key');
+  assert.deepEqual(keys(both, read('0075', '1111')), ['chase:0075', 'chase:1111']);
+  assert.deepEqual(keys([card('0075', 'g1')], read('0075', '2222')), ['chase:0075', 'chase:2222'],
+    'a group of one card cannot be told apart: taken as the same');
+});
+
+test('a card gone from its Chase list stays with its sign-in, marked, and is neither out of date nor another sign-in', () => {
+  const card = (ending, at) => ({ program: 'chase', programName: 'Chase Ultimate Rewards', accountKey: `chase:${ending}`,
+    account: { memberSuffix: ending, tier: null, status: null }, points: { balance: 100 }, awards: [], sourcePage: 'overview',
+    capturedAt: at, chaseGroupAt: at });
+  let records = {};
+  // As background/capture.js saves a list read.
+  const read = (endings, at) => {
+    const before = records;
+    const saved = [];
+    for (const record of chaseCardKeys(records, endings.map((ending) => card(ending, at)))) {
+      const applied = applyCapture(records, [], record);
+      records = applied.records;
+      saved.push(applied.saved.after.accountKey);
+    }
+    records = markMissingChaseCards(before, records, saved, at);
+  };
+  const SEP = '2026-09-01T10:00:00.000Z';
+  const NOV = '2026-11-20T10:00:00.000Z';
+  const settings = normalizeSettings({ syncPrograms: ['chase'] });
+  read(['2468', '0075', '6004'], SEP);
+  read(['2468', '0075'], NOV); // 6004 closed
+
+  assert.equal(records['chase:6004'].chaseMissingSince, NOV);
+  assert.equal(records['chase:6004'].points.balance, 100, 'its last balance stays');
+  const { accounts } = buildDashboard(records, settings, '2026-11-22');
+  const groups = accountGroupsForDisplay(accounts);
+  assert.deepEqual(groups.map((group) => group.map(({ accountKey }) => accountKey).sort()), [['chase:0075', 'chase:2468', 'chase:6004']],
+    'still one card on the main page');
+  assert.equal(accounts.find(({ accountKey }) => accountKey === 'chase:6004').stale, false);
+  const status = { lastResult: 'ok', signedInAccounts: ['chase:2468', 'chase:0075'] };
+  assert.equal(accountIssue(programById('chase'), status, groups[0], accounts), null, 'not taken for another sign-in');
+  assert.deepEqual(dueReminders({ records, settings, notified: {}, today: '2027-01-30' }).notifications.map(({ id }) => id.split('|')[1]).sort(),
+    ['chase:0075', 'chase:2468'], 'no "该刷新了" for it');
+  assert.equal(shouldAutoRefresh({ records, settings: { ...settings, autoRefreshDays: 7 }, auto: {}, now: Date.parse('2026-11-22T12:00:00Z'), program: 'chase' }).due,
+    false, 'nor does it keep the schedule reading Chase');
+
+  // Read again without it: it stays marked since the first time. Another card goes: the sign-in is still known by the one left.
+  read(['2468', '0075'], '2026-11-21T10:00:00.000Z');
+  assert.equal(records['chase:6004'].chaseMissingSince, NOV);
+  read(['2468'], '2026-11-22T10:00:00.000Z');
+  assert.deepEqual(Object.keys(records).sort(), ['chase:0075', 'chase:2468', 'chase:6004'], 'the card left keeps its record, no "-2"');
+  assert.ok(records['chase:0075'].chaseMissingSince);
+
+  // Back on the list: read, and the mark is gone.
+  read(['2468', '6004'], '2026-11-23T10:00:00.000Z');
+  assert.equal(records['chase:6004'].chaseMissingSince, undefined);
+  assert.equal(records['chase:6004'].capturedAt, '2026-11-23T10:00:00.000Z');
+
+  // Another sign-in's list leaves this one's cards alone.
+  read(['7777', '8888'], '2026-11-24T10:00:00.000Z');
+  assert.equal(records['chase:2468'].chaseMissingSince, undefined);
+  assert.equal(records['chase:6004'].chaseMissingSince, undefined);
+});
+
+test('only the selected Freedom Flex gets its quarterly tracker and keeps it on balance-only refreshes', () => {
+  const rows = ['Freedom Flex (...0075) 25 pts', 'Freedom Flex (...6004) 22 pts', '...2468) 23 pts'];
+  const capturedAt = '2026-11-22T12:00:00Z';
+  const read = (meter, ending = '0075', list = rows) => parseChasePage({ url: CHASE.overviewUrl,
+    textMatches: [`...${ending}) 25 Available points`], sectionMatches: sectionMatches(list), meter, capturedAt }).records;
+  for (const [meter, unit, value] of [
+    [{ matches: ['$0.00/$75.00 earned'] }, 'cash', 0],
+    [{ matches: ['$25.43 earned'] }, 'cash', 25.43],
+    [{ matches: ['You earned your $75 max in 5% cash back rewards for this quarter'] }, 'cash', 75],
+    [{ matches: ['$1,250.25 of $1,500 spent'] }, 'spend', 1250.25],
+    [{ matches: [], percent: 42.5 }, 'percent', 42.5],
+  ]) {
+    const [flex, ...other] = read(meter);
+    assert.deepEqual(flex.chaseQuarterlyProgress, { unit, value, capturedAt, quarter: '2026 Q4' });
+    assert.ok(other.every((r) => !r.chaseQuarterlyProgress));
+    const { records } = applyCapture({}, [], flex);
+    const next = applyCapture(records, [], read(undefined)[0]);
+    assert.deepEqual(next.saved.after.chaseQuarterlyProgress, flex.chaseQuarterlyProgress);
+  }
+  assert.ok(read({ matches: ['$22/$75 earned'] }, '2468').every((r) => !r.chaseQuarterlyProgress));
+  assert.ok(read({ matches: ['$22/$75 earned'] }, '0075',
+    ['Freedom Flex (...00075) 25 pts', 'Freedom Flex (...10075) 25 pts']).every((r) => !r.chaseQuarterlyProgress));
+  for (const meter of [{ matches: ['$0', '$75'] }, { matches: ['$79/$75 earned'] },
+    { matches: ['$12/$75 earned', '$19/$75 earned'] }, { percent: 105 }]) {
+    assert.equal(read(meter)[0].chaseQuarterlyProgress, undefined);
+  }
 });

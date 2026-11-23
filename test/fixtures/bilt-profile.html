@@ -1,0 +1,27 @@
+<!--
+  SYNTHETIC fixture with made-up values. Its structure copies the live Bilt Account settings ›
+  Personal information page (https://www.bilt.com/account/personal-information, checked November
+  2026): the hidden account menu, then one row per field, each a label <span title="…"> and the
+  value's <span title="…">. Phone and email are masked by the site itself. Only "Member ID" and its
+  number may ever be read. Class names on the live site are generated, so none are used.
+-->
+<html>
+  <body>
+    <header>
+      <nav><a href="/rewards/neighborhood">Neighborhood</a><a href="/account/home">My Home</a><a href="/rewards/home">Rewards</a><a href="/wallet">Wallet</a><div>TM</div></nav>
+      <div class="menu-row">
+        <li role="link"><a href="/account/status-tracker"><div><div></div><div><span>Your Status</span><span>Gold</span></div></div></a></li>
+        <li role="link"><div><a href="/rewards/activity"><div><div></div><div><span>Your Points</span><span>58,240</span></div></div></a></div></li>
+        <li role="menuitem"><a href="/account">Account settings</a></li>
+      </div>
+    </header>
+    <main>
+      <div><span>Personal information</span></div>
+      <div><div><span title="Name">Name</span></div><div><span title="Test Member">Test Member</span></div><button>Edit</button></div>
+      <div><div><span title="Date of birth">Date of birth</span></div><div><span title="Jan 1, 1990">Jan 1, 1990</span></div></div>
+      <div><div><span title="Phone">Phone</span><span>Verified</span></div><div><span>••••••••••••</span></div><button>Edit</button></div>
+      <div><div><span title="Email">Email</span><span>Verified</span></div><div><span>••••••••••••</span></div><button>Edit</button></div>
+      <div><div><span title="Member ID">Member ID</span></div><div><span title="1000012345">1000012345</span></div></div>
+    </main>
+  </body>
+</html>

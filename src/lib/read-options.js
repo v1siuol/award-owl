@@ -27,6 +27,7 @@
 // maxClicks        at most this many expand clicks (default 8)
 // pointsBalance    { selector, text, fallbackSelector, fallbackText, openFallback, closeFallback }:
 //                  read the balance from a widget, else from the account drawer it opens
+// snapshotMeter    { label, context, text }: progress phrases and the numeric meter near a matching label, before panels open
 // snapshotSelector return only these elements' HTML instead of the whole body
 // snapshotHeadings [{ id, title, content }]: also return the text of the sections under matching headings
 // snapshotReadyText return only the visible text matched by ready.text, omitting the page HTML
@@ -83,6 +84,7 @@ const OPTIONS = {
   expandField: isField,
   maxClicks: isNumber,
   pointsBalance: shape(POINTS),
+  snapshotMeter: shape({ label: isPattern, context: isPattern, text: isPattern }),
   snapshotSelector: isString,
   snapshotHeadings: list(shape(HEADING)),
   snapshotList: isListSnapshot,

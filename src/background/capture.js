@@ -6,9 +6,12 @@ import {
   awardsApplied, capturedRecord, leftForSignIn, listsAwards, recordFound, offPageStep, runChanges, runResult, stepTiming, syncDisabled, timeoutStep,
   withOpenTabBalance,
 } from '../lib/capture-policy.js';
+import { CHASE, chaseCardKeys, markMissingChaseCards } from '../lib/chase.js';
 import { todayISO } from '../lib/dates.js';
 import { stepSummary } from '../lib/dialog-block.js';
 import { PROGRAMS, canSyncProgram, programFor } from '../lib/programs.js';
+import { profileSlot } from '../lib/profiles.js';
+import { signedInKeys } from '../lib/signed-in.js';
 import { applyCapture } from '../lib/store.js';
 import { readPage, readProgress } from '../page/read-page.js';
 import { notifyCaptureTimeout, notifyDialogBlock, runChecksUnlocked } from './notify.js';
@@ -16,8 +19,31 @@ import { flushLog, logEvent } from './debug.js';
 import { dashboardData, endLoginWait, exclusive, loadSettings, loadState, updateAuto } from './state.js';
 import {
   CaptureTimeout, checkCaptureDeadline, closeInactiveTab, isRefreshTab, normalWindowId, trackRefreshTab, waitForTabLoad,
-  withCaptureTimeout,
+  waitPastWaypoint, withCaptureTimeout,
 } from './tabs.js';
+
+const pageOf = (url) => {
+  try {
+    const u = new URL(url);
+    return u.origin + u.pathname;
+  } catch {
+    return null;
+  }
+};
+
+// Where a tab went from `expectedPage`, once it has finished loading (or after a few seconds):
+// { url }, or null when it is still on that page.
+async function whereTabWent(tabId, expectedPage, deadline) {
+  const until = Math.min(deadline, Date.now() + 5000);
+  for (;;) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab) return null;
+    const url = tab.pendingUrl || tab.url;
+    const left = pageOf(url) !== expectedPage;
+    if (tab.status === 'complete' || Date.now() >= until) return left ? { url } : null;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
 
 /**
  * Reads a program tab and saves what it finds.
@@ -29,9 +55,10 @@ import {
  */
 async function capture(tabId, source, deadline,
   { readOnly = false, passive = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {},
-    overview = null, expectedProgram = null, canSave = null } = {}) {
+    overview = null, expectedProgram = null, matchesPage = null, canSave = null, profile = null } = {}) {
   const tab = await chrome.tabs.get(tabId);
   checkCaptureDeadline(deadline);
+  if (matchesPage && !matchesPage(tab.url)) return { ok: false, reason: 'left-page', landedUrl: tab.url };
   const program = programFor(tab.url);
   if (expectedProgram && program?.id !== expectedProgram) return { ok: false, reason: 'not-account-page' };
   if (!program) {
@@ -65,6 +92,15 @@ async function capture(tabId, source, deadline,
     return { ok: false, reason: 'inject-failed', error: `读不到页面内容（${err.message}）。刷新页面后重新点开插件再试。` };
   }
   checkCaptureDeadline(deadline);
+  // No answer at all: readPage stops once the tab leaves the page it reads (a page navigating away
+  // answers nothing either). Hyatt, signed out, sends an account page that has already loaded on
+  // to its sign-in page. A run treats that like landing elsewhere (offPageStep); `landedUrl` is
+  // where the tab went (undefined: a host AwardOwl may not see).
+  if (read == null) {
+    const left = await whereTabWent(tabId, options.expectedPage, deadline);
+    checkCaptureDeadline(deadline);
+    if (left) return { ok: false, reason: 'left-page', error: '读取时页面跳到了别的页面。', landedUrl: left.url };
+  }
   if (!read?.html && !read?.textMatches) return { ok: false, reason: 'empty', error: '页面还没加载出内容，稍等再试。' };
 
   const parsed = program.parse({ ...read, capturedAt: new Date().toISOString(), today: todayISO(), overviewMember, overviewTier, settings });
@@ -81,11 +117,25 @@ async function capture(tabId, source, deadline,
     checkCaptureDeadline(deadline);
     if (!canSyncProgram(state.settings, program.id)) return syncDisabled(program);
     let { records, history } = state;
+    // A read without the member number can't tell several stored accounts of the site apart: saving
+    // it would write one person's data over another's (Bilt shows its number on one page only).
+    const known = Object.values(records).filter((r) => r.program === program.id && r.account?.memberSuffix);
+    if (known.length > 1 && results.some(({ record }) => !record.account?.memberSuffix)) {
+      return { ok: false, reason: 'member-unknown', error: `没读到 ${program.name} 的会员号，分不清是哪个账户，这次没有保存。` };
+    }
     const saves = [];
-    for (const { record } of results) {
-      const applied = applyCapture(records, history, record, overview);
+    // A new account joins the profile a sign-in waited for, else the one the popup shows.
+    const owner = state.profiles.some(({ id }) => id === profile) ? profile : state.currentProfile;
+    // Chase cards of another sign-in with the same ending keep their own records (chaseCardKeys).
+    const incoming = program.id === CHASE.id ? chaseCardKeys(records, results.map(({ record }) => record)) : results.map(({ record }) => record);
+    for (const record of incoming) {
+      const applied = applyCapture(records, history, record, overview, owner);
       ({ records, history } = applied);
       saves.push(applied.saved);
+    }
+    // A Chase list read is the whole list: a card of this sign-in it no longer shows is marked.
+    if (program.id === CHASE.id && incoming.length) {
+      records = markMissingChaseCards(state.records, records, saves.map(({ after }) => after.accountKey), incoming[0].capturedAt);
     }
     checkCaptureDeadline(deadline);
     // A read that worked means the user is signed in: a "需要重新登录" left by an earlier run (and a
@@ -94,12 +144,22 @@ async function capture(tabId, source, deadline,
     const status = state.auto[program.id];
     const signedInAgain = status && (status.lastResult === 'login-needed' || status.loginFailures > 0);
     // signedInAt: the signed-out attempt before it no longer counts as today's refresh on visit.
+    // signedInAccounts: who the site is signed in as now (lib/signed-in.js).
     const now = new Date().toISOString();
-    const autoRefresh = signedInAgain && {
-      ...state.auto, [program.id]: { ...status, lastResult: 'ok', lastSuccessAt: now, signedInAt: now, loginFailures: 0 },
+    const accounts = signedInKeys(saves.map(({ after }) => after));
+    const patch = {
+      ...(signedInAgain && { lastResult: 'ok', lastSuccessAt: now, signedInAt: now, loginFailures: 0 }),
+      ...(accounts.length && { signedInAccounts: accounts }),
     };
+    const autoRefresh = Object.keys(patch).length && { ...state.auto, [program.id]: { ...status, ...patch } };
     await chrome.storage.local.set({ records, history, ...(autoRefresh && { autoRefresh }) });
-    if (source !== 'login-resume') await endLoginWait(program.id);
+    for (const profile of new Set(saves.map(({ after }) => after.profile))) {
+      const owned = saves.filter(({ after }) => after.profile === profile);
+      const created = owned.filter(({ before, replacedKey }) => !before && !replacedKey).length;
+      logEvent('capture.save', { program: program.id, source, current: profileSlot(state.profiles, state.currentProfile),
+        owner: profileSlot(state.profiles, profile), created, updated: owned.length - created });
+    }
+    if (source !== 'login-resume') await endLoginWait(program.id, accounts, ownersOf(saves));
     if (listsAwards(program, read.url)) {
       logEvent('awards.apply', awardsApplied({ program, source, outcome, incoming: parsed.record?.awards?.length ?? 0, saved: saves[0] }));
     }
@@ -108,13 +168,18 @@ async function capture(tabId, source, deadline,
   });
 }
 
+// Each saved account's profile, by its key.
+const ownersOf = (saves) => Object.fromEntries(saves.map(({ after }) => [after.accountKey, after.profile]));
+
 export async function captureCurrentPage(tabId, source, options) {
   try {
     const { saves, ...result } = await withCaptureTimeout((deadline) => capture(tabId, source, deadline, options));
     if (!saves) return result;
     const updates = new Map();
     for (const saved of saves) trackCapture(updates, saved);
-    return { ...result, changes: runChanges(updates, todayISO(), result.dashboard.settings).changes };
+    // accounts / owners: whose data this was, for a wait that expects one account or one profile's.
+    return { ...result, accounts: signedInKeys(saves.map(({ after }) => after)), owners: ownersOf(saves),
+      changes: runChanges(updates, todayISO(), result.dashboard.settings).changes };
   } catch (err) {
     if (!(err instanceof CaptureTimeout)) throw err;
     return { ok: false, reason: 'timeout', error: err.message };
@@ -122,13 +187,13 @@ export async function captureCurrentPage(tabId, source, options) {
 }
 
 // Reuse an account tab the user already has open when the program supports it.
-async function captureOpenAccount(program, refreshTabId, source, deadline, { readOnly = false, expectedMember = null } = {}) {
+async function captureOpenAccount(program, refreshTabId, source, deadline, { readOnly = false, expectedMember = null, profile = null } = {}) {
   const tabs = await chrome.tabs.query({ url: program.origins, status: 'complete' });
   tabs.sort((a, b) => Number(b.active) - Number(a.active));
   for (const tab of tabs) {
     if (tab.id === refreshTabId || isRefreshTab(tab.id) || !program.isAccountPage(tab.url)) continue;
     try {
-      const result = await capture(tab.id, source, deadline, { readOnly, expectedMember, expectedProgram: program.id });
+      const result = await capture(tab.id, source, deadline, { readOnly, expectedMember, expectedProgram: program.id, profile });
       if (result.ok) return result;
       if (result.reason === 'not-selected') return null;
     } catch (err) {
@@ -173,7 +238,11 @@ function logSteps(program, steps, seen) {
   }
 }
 
-async function readAccountPagesOnce(program, source, onPage) {
+// Where a tab that left its page went, for the debug log, which keeps only the path: a sign-in page
+// or another page of the site. Nothing for another site or a host AwardOwl may not see.
+const landedPathOf = (step, url) => (step.landed === 'same-site' || step.landed === 'sign-in' ? url : undefined);
+
+async function readAccountPagesOnce(program, source, onPage, profile) {
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
   const steps = [];
@@ -182,12 +251,14 @@ async function readAccountPagesOnce(program, source, onPage) {
   let previous;
   let tabId = null;
   let accountRecord;
+  let accountSaved; // the stored account the first page read, with the user's choices for it
   let memberRead;
   let currentPage = 'error';
   let timedOut = false;
   const foreground = readsInFront(program, source);
   logEvent('run.start', { program: program.id, source, foreground });
   let returnTo = null;
+  let handedBack = false; // a read in front switched the user back to their own tab
   let phase = null;
   let phaseAt = 0;
   const enter = (name) => {
@@ -217,6 +288,7 @@ async function readAccountPagesOnce(program, source, onPage) {
           break;
         }
         if (shouldVisit && !shouldVisit(accountRecord)) continue;
+        if (page.progressOnly && accountSaved?.progressOff) continue;
         const overview = requiresOverviewMember ? memberRead : null;
         const overviewMember = overview?.record.account?.memberSuffix;
         if (requiresOverviewMember && !overviewMember) {
@@ -231,7 +303,7 @@ async function readAccountPagesOnce(program, source, onPage) {
           checkCaptureDeadline(deadline);
           if (program.preferOpenTab && source === 'one-click') {
             enter('open-tab');
-            const res = await captureOpenAccount(program, null, source, deadline);
+            const res = await captureOpenAccount(program, null, source, deadline, { profile });
             checkCaptureDeadline(deadline);
             if (res) {
               recordStep(res, { loadMs: 0, readMs: Date.now() - phaseAt });
@@ -261,34 +333,41 @@ async function readAccountPagesOnce(program, source, onPage) {
           checkCaptureDeadline(deadline);
           await chrome.tabs.update(tabId, { url });
         }
+        const overviewTier = requiresOverviewMember ? accountRecord?.account?.tier : null;
         enter('loading');
         const loadStarted = phaseAt;
-        // Sent to a sign-in page: known as soon as the tab heads there, without waiting for that
-        // (often slow) page to load.
-        const loaded = await waitForTabLoad(tabId, deadline, fromUrl, Boolean(page.returnsToAccount), leftForSignIn);
-        const loadMs = Date.now() - loadStarted;
+        let loaded = await waitForTabLoad(tabId, deadline, fromUrl, Boolean(page.returnsToAccount), leftForSignIn);
+        // On its way to the page (page.via): judged where the site takes it next, not here.
+        if (page.via?.(loaded.pendingUrl || loaded.url || '')) loaded = await waitPastWaypoint(tabId, deadline, page.via);
         const landed = loaded.pendingUrl || loaded.url || '';
-        if (!matches(landed)) {
-          const { step, stop } = offPageStep(page, program, landed);
+        const readStarted = Date.now();
+        const res = matches(landed)
+          ? await capture(tabId, source, deadline, { overview, overviewMember, overviewTier,
+            onPhase: enter, expectedProgram: program.id, matchesPage: matches, profile })
+          : { reason: 'left-page', landedUrl: landed };
+        const timing = { loadMs: readStarted - loadStarted, readMs: Date.now() - readStarted };
+        checkCaptureDeadline(deadline);
+        if (res.reason === 'left-page') {
+          const { step, stop } = offPageStep(page, program, res.landedUrl);
+          seen.set(step, { landedPath: landedPathOf(step, res.landedUrl) });
           steps.push(step);
           if (stop) break;
           continue;
         }
-        const overviewTier = requiresOverviewMember ? accountRecord?.account?.tier : null;
-        const readStarted = Date.now();
-        const res = await capture(tabId, source, deadline, { overview, overviewMember, overviewTier, onPhase: enter, expectedProgram: program.id });
-        checkCaptureDeadline(deadline);
-        if (index === 0) accountRecord = res.record;
+        if (index === 0) {
+          accountRecord = res.record;
+          accountSaved = res.saves?.[0]?.after ?? null;
+        }
         if (res.saves?.length === 1 && (index === 0 || (overviewMember && res.record.account.memberSuffix.length > overviewMember.length))) {
           memberRead = { record: res.record, saved: res.saves[0] };
         }
-        recordStep(res, { loadMs, readMs: Date.now() - readStarted });
+        recordStep(res, timing);
         if (steps.length === 1 && !res.ok) break; // the first page carries the account header; no point going on
       }
       if (program.openTabBalance && steps[0]?.reason !== 'not-selected' && accountRecord?.points?.balance == null) {
         enter('open-tab');
         const backup = await captureOpenAccount(program, tabId, source, deadline,
-          { readOnly: true, expectedMember: accountRecord?.account?.memberSuffix });
+          { readOnly: true, expectedMember: accountRecord?.account?.memberSuffix, profile });
         checkCaptureDeadline(deadline);
         if (backup) {
           for (const saved of backup.saves) trackCapture(updates, saved);
@@ -311,7 +390,11 @@ async function readAccountPagesOnce(program, source, onPage) {
     if (tabId != null) {
       // Give the user their tab back, unless they have moved on from ours themselves.
       const handBack = foreground && returnTo != null
-        ? chrome.tabs.get(tabId).then((tab) => tab.active && chrome.tabs.update(returnTo, { active: true })).catch(() => {})
+        ? chrome.tabs.get(tabId).then(async (tab) => {
+          if (!tab.active) return;
+          await chrome.tabs.update(returnTo, { active: true });
+          handedBack = true;
+        }).catch(() => {})
         : Promise.resolve();
       const cleanup = handBack.then(() => closeInactiveTab(tabId)).then(() => trackRefreshTab(tabId, false));
       if (timedOut) cleanup.catch(() => {});
@@ -334,6 +417,7 @@ async function readAccountPagesOnce(program, source, onPage) {
     loginFailures: loginFailuresAfter(previous?.loginFailures, result, source, steps),
     lastAttemptAt: startedAt,
     lastResult: result,
+    ...(result === 'login-needed' && { signedInAccounts: [] }),
     lastBlockedPage: blocker?.page ?? null,
     lastTimeout: timeout ? { page: timeout.page, detail: timeout.detail, diagnostics: timeout.diagnostics } : null,
     ...(steps[0]?.ok && { lastSuccessAt: new Date().toISOString() }),
@@ -351,7 +435,11 @@ async function readAccountPagesOnce(program, source, onPage) {
     logEvent('awards.diff', { program: program.id, source, added, removed, changes: changes.length });
   }
   end(result, changes);
-  return { result, steps, changes, previousResult: previous?.lastResult ?? null };
+  // accounts / owners: the keys this run saved and their profiles, so a caller waiting for one
+  // account (or one profile's) can tell if it got it.
+  const owners = Object.fromEntries([...updates].map(([key, { after }]) => [key, after.profile]));
+  // handedBack: switching to the read's tab closed the popup, and the user is back on their tab.
+  return { result, steps, changes, accounts: [...updates.keys()], owners, previousResult: previous?.lastResult ?? null, handedBack };
 }
 
 // Scheduled refreshes in a row that found the site signed out (lib/schedule.js pauses them after a
@@ -379,21 +467,24 @@ function inFrontTurn(read) {
 const runs = new Map();
 export const isRunning = (programId) => runs.has(programId);
 
-export function readAccountPages(program, source, onPage) {
+// profile: whose a new account read here is (a sign-in that waits for one profile's); else the
+// current profile's.
+export function readAccountPages(program, source, onPage, { profile = null } = {}) {
   const existing = runs.get(program.id);
   if (existing) {
+    logEvent('run.join', { program: program.id, source, running: existing.source });
     if (onPage) {
       existing.onPage = onPage;
       if (existing.label) onPage(existing.label);
     }
     return existing.promise;
   }
-  const run = { onPage, label: null, promise: null };
+  const run = { source, onPage, label: null, promise: null };
   runs.set(program.id, run);
   const read = () => readAccountPagesOnce(program, source, (label) => {
     run.label = label;
     run.onPage?.(label);
-  });
+  }, profile);
   run.promise = (readsInFront(program, source) ? inFrontTurn(read) : read()).finally(() => runs.delete(program.id));
   return run.promise;
 }

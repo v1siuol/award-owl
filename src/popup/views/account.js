@@ -6,11 +6,13 @@ import { entriesCoverBalance, extraBalances } from '../../lib/balances.js';
 import { localDateOf, spanText } from '../../lib/dates.js';
 import { expiryIsFar, firstReminderDays } from '../../lib/expiry.js';
 import { pointsExpiryExempt, programById } from '../../lib/programs.js';
+import { chaseQuarter, listed } from '../../lib/chase.js';
 import { staleAge } from '../../lib/store.js';
-import { agoText, siteIssue } from '../../lib/next-step.js';
+import { accountIssue, agoText, siteIssue } from '../../lib/next-step.js';
 import { memberText } from '../../lib/mask.js';
 import { tierTone } from '../../lib/tiers.js';
-import { deleteAccount, oneClick } from '../actions.js';
+import { deleteAccount, moveAccounts, oneClick, setProgressTracking } from '../actions.js';
+import { whoseText } from '../../lib/profiles.js';
 import { h, icon } from '../dom.js';
 import { badgeText, render, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
 import { brandIcon } from './brand.js';
@@ -154,13 +156,22 @@ document.addEventListener('keydown', (event) => {
 });
 document.addEventListener('scroll', () => closeMenu(), true);
 
-function accountActions(acc, label = acc.programName) {
+// The card's menu: move it to another profile (it was read for the wrong one; a Chase group moves
+// whole: `group`), and delete its record (a single card only).
+function accountActions(acc, label = acc.programName, group = null) {
   const remove = async () => {
     const who = acc.account?.memberSuffix ? ` ${memberText(shownMember(acc.account.memberSuffix))}` : '';
     if (!confirm(`删除 ${acc.programName}${who} 的本地数据？`)) return;
     await deleteAccount(acc.accountKey);
   };
-  menuItems.set(acc.accountKey, [{ label: '删除这条记录', cls: 'destructive', run: remove }]);
+  const keys = (group || [acc]).map(({ accountKey }) => accountKey);
+  const moves = (ui.dashboard?.profiles || []).filter(({ id }) => id !== acc.profile)
+    .map(({ id, name }) => ({ label: `移到「${name}」`, run: () => moveAccounts(keys, id) }));
+  // Tier progress, for an account that has some (or had it turned off): not everyone chases a tier.
+  const progress = !group && (acc.tierProgress || acc.premierProgress || acc.progressOff)
+    ? [{ label: acc.progressOff ? '跟踪会籍进度' : '不跟踪会籍进度', run: () => setProgressTracking(acc.accountKey, Boolean(acc.progressOff)) }]
+    : [];
+  menuItems.set(acc.accountKey, [...progress, ...moves, ...(group ? [] : [{ label: '删除这条记录', cls: 'destructive', run: remove }])]);
   const menuOpen = ui.openMenu === acc.accountKey;
   const toggleMenu = () => {
     ui.openMenu = menuOpen ? null : acc.accountKey;
@@ -173,38 +184,85 @@ function accountActions(acc, label = acc.programName) {
   };
 }
 
+function freedomFlexProgress(account) {
+  if (!account.chaseFreedomFlex || !listed(account)) return null;
+  const quarter = chaseQuarter(ui.dashboard?.today);
+  const progress = account.chaseQuarterlyProgress;
+  const label = `Freedom Flex · ${quarter} 季度 5%`;
+  if (!progress || progress.quarter !== quarter) {
+    return h('div', { class: 'flex-quarter' }, h('span', null, label),
+      h('span', { class: 'muted info', 'data-tip': '在 Chase Ultimate Rewards 选中这张 Freedom Flex，等积分首页显示季度进度后，点卡片上的刷新图标。' }, '待同步'));
+  }
+  const { value, unit } = progress;
+  const max = unit === 'percent' ? 100 : unit === 'cash' ? 75 : 1500;
+  const amount = unit === 'percent' ? `${value}%` :
+    `${unit === 'cash' ? '返现' : '消费'} ${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
+  return h('div', { class: 'flex-quarter' },
+    h('span', null, label, staleMark(progress.capturedAt)),
+    h('span', null, ui.masked ? '•••' : amount),
+    ui.masked ? null : h('progress', { max, value, 'aria-label': label, 'aria-valuetext': amount }));
+}
+
 export function chaseGroupView(accounts, handle) {
   const [first] = accounts;
-  const balance = accounts.reduce((sum, account) => sum + (account.points?.balance ?? 0), 0);
-  const capturedAt = accounts.map((account) => account.pointsCapturedAt ?? account.capturedAt).filter(Boolean).sort()[0];
+  // A card gone from Chase's list (chase.js markMissingChaseCards) is not in the total or its age.
+  const shown = accounts.filter(listed);
+  const balance = shown.reduce((sum, account) => sum + (account.points?.balance ?? 0), 0);
+  const capturedAt = shown.map((account) => account.pointsCapturedAt ?? account.capturedAt).filter(Boolean).sort()[0];
+  // A group has no record of its own to delete; its menu only moves it, with two profiles or more.
+  const actions = (ui.dashboard?.profiles?.length ?? 0) > 1 ? accountActions(first, first.programName, accounts) : null;
   return h('article', { class: 'card account', 'data-key': first.accountKey },
     h('div', { class: 'acc-head' }, handle, brandIcon(first.program, 28), h('span', { class: 'acc-title' }, first.programName),
-      refreshView(first.program, accounts.map((account) => account.capturedAt).filter(Boolean).sort().at(-1))),
+      refreshView(first.program, accounts.map((account) => account.capturedAt).filter(Boolean).sort().at(-1), accounts),
+      actions?.button),
+    otherAccountView(accounts),
     statsGrid([balanceStat({ points: { balance }, capturedAt }, programById(first.program), '积分合计')]),
     h('ul', { class: 'chase-cards', 'aria-label': 'Chase 卡片明细' }, accounts.map((account) => {
       const suffix = memberText(shownMember(account.account.memberSuffix));
       const actions = accountActions(account, `Chase ${suffix}`);
+      if (!listed(account)) {
+        const since = localDateOf(account.chaseMissingSince);
+        const tip = `${since} 起 Chase 的卡片列表里没有这张卡（销卡或换了卡号）。上次读到 ${shownNumber(account.points?.balance)} 分，` +
+          '不计入合计，也不用再刷新。不需要了，点右边的「…」删除这条记录。';
+        return h('li', { class: 'missing' },
+          h('div', { class: 'chase-card-line' }, h('span', { class: 'chase-card-number' }, suffix),
+            h('span', { class: 'chase-card-points info', 'data-tip': tip }, '已不在列表'), actions.button));
+      }
       return h('li', null,
         h('div', { class: 'chase-card-line' }, h('span', { class: 'chase-card-number' }, suffix,
           staleMark(account.pointsCapturedAt ?? account.capturedAt)),
-          h('span', { class: 'chase-card-points' }, shownNumber(account.points?.balance)), actions.button));
+          h('span', { class: 'chase-card-points' }, shownNumber(account.points?.balance)), actions.button),
+        freedomFlexProgress(account));
     })));
+}
+
+// A card's issue (lib/next-step.js): its site's, or, with several sign-ins of the program stored,
+// that the site is signed in as another one. login: the card's accounts (one, or a Chase group).
+function issueFor(programId, login) {
+  const program = programById(programId);
+  const status = ui.dashboard?.auto?.[programId];
+  // Another profile's sign-in is named with its profile: "网站当前登录的是老婆的尾号 1234".
+  const whose = (other, mine) => (other[0].profile !== mine[0].profile ? whoseText(ui.dashboard?.profiles, other[0].profile) : '');
+  return login
+    ? accountIssue(program, status, login, ui.dashboard?.allAccounts || ui.dashboard?.accounts || [], (suffix) => memberText(shownMember(suffix)), whose)
+    : siteIssue(program, status);
 }
 
 // The card's top right: when its data was last read ("3 分钟前更新"), every time, so a read that found
 // nothing new still shows it happened (a failed last run is in the hover text); then the refresh
 // icon, which reads this site alone. Signed out, it goes to the sign-in instead, and the site is
-// read once the user has signed in, whether that was known before or this read found it.
-function refreshView(programId, capturedAt) {
+// read once the user has signed in, whether that was known before or this read found it. Signed
+// in as another of the user's accounts, it opens the site to switch to this card's, then reads.
+function refreshView(programId, capturedAt, login = null) {
   const program = programById(programId);
-  const issue = siteIssue(program, ui.dashboard?.auto?.[programId]);
+  const issue = issueFor(programId, login);
   const ago = capturedAt && agoText(capturedAt, Date.now());
   const read = capturedAt && `上次读取：${new Date(capturedAt).toLocaleString('zh-CN', { hour12: false })}`;
   const turning = ui.busy && ui.runPrograms?.includes(programId);
   const refreshSite = async () => {
     if (issue?.action) return act(issue.action);
     await oneClick([programId]);
-    const after = siteIssue(program, ui.dashboard?.auto?.[programId]);
+    const after = issueFor(programId, login);
     if (!after?.action) return null;
     // The sign-in line replaces the result box that would say the same.
     ui.status = null;
@@ -215,8 +273,17 @@ function refreshView(programId, capturedAt) {
       ago === '刚刚' ? '刚刚更新' : `${ago}更新`) : null,
     h('button', {
       type: 'button', class: `ghost icon-button card-refresh${turning ? ' spinning' : ''}`, disabled: ui.busy,
-      'aria-label': `重新抓取 ${program?.name || ''}`.trim(), 'data-tip': issue?.action ? '登录并抓取' : '重新抓取', onclick: refreshSite,
+      'aria-label': `重新抓取 ${program?.name || ''}`.trim(), 'data-tip': issue?.action?.label || '重新抓取', onclick: refreshSite,
     }, icon('refresh')));
+}
+
+// Signed in as another of the user's accounts: said on the card, since its refresh icon then
+// switches accounts instead of reading. Plain text, like the note below.
+function otherAccountView(login) {
+  const issue = issueFor(login[0].program, login);
+  return issue?.result === 'other-account'
+    ? h('p', { class: 'card-note' }, h('span', { class: 'info', 'data-tip': `要更新这张卡，点右上角的刷新图标：${issue.action.detail}` }, issue.text))
+    : null;
 }
 
 // What the stored record still lacks (Bilt: what a background read leaves out), the why on hover.
@@ -230,7 +297,8 @@ export function accountView(acc, handle = null) {
   const program = programById(acc.program);
   const tracksAwards = program?.tracksAwards !== false;
   const actions = accountActions(acc);
-  const premier = acc.premierProgress;
+  // Tier progress the user does not track (its menu): not shown.
+  const premier = !acc.progressOff && acc.premierProgress;
   // Marriott's Awards panel keeps listing certificates after they expire; they can't be used, so hide them.
   const current = acc.awards.filter((a) => a.daysLeft == null || a.daysLeft >= 0);
   const expired = acc.awards.length - current.length;
@@ -246,13 +314,15 @@ export function accountView(acc, handle = null) {
           acc.account?.memberSuffix ? h('span', { class: 'acc-member' }, memberText(shownMember(acc.account.memberSuffix))) : null,
           acc.account?.tier ? h('span', { class: `chip${tierTone(acc.account.tier) ? ` tier-${tierTone(acc.account.tier)}` : ''}` }, acc.account.tier) : null)
           : null),
-      refreshView(acc.program, acc.capturedAt),
+      refreshView(acc.program, acc.capturedAt, [acc]),
       actions.button,
     ),
+    otherAccountView([acc]),
     // A record without points is one whose balance the user does not track (United's miles).
     statsGrid([acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
       premier ? premierProgressMetric(premier, acc.account?.tier, staleMark(premier.capturedAt ?? acc.capturedAt)) : null,
-      tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)),
+      acc.progressOff ? null : tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)),
+    freedomFlexProgress(acc),
     readHintView(acc),
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)
       ? h('p', { class: 'awards-head' }, '券列表', staleMark(acc.awardsCapturedAt))

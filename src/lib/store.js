@@ -1,8 +1,9 @@
 // Pure functions for merging captures and building the popup view. No chrome.* here.
 
 import { rewardEntries } from './awards.js';
-import { chaseAccountGroup } from './chase.js';
+import { chaseAccountGroup, listed } from './chase.js';
 import { daysBetween, localDateOf } from './dates.js';
+import { currentProfileOf, normalizeProfiles, profileIdOf } from './profiles.js';
 import { canSyncProgram, lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -59,6 +60,9 @@ export function staleAge(timestamp, today, staleDays) {
   return age >= staleDays ? age : null;
 }
 
+// record.progressOff: the user does not track this account's tier progress (its card's menu). The
+// progress stays stored, but is not shown, reported or exported, and pages read only for it are
+// skipped (programs.js progressOnly). Kept across reads like the profile.
 export function mergeRecord(prev, next) {
   const tookAwards = next.sourcePage === 'awards';
   if (!prev) {
@@ -128,7 +132,8 @@ function targetKey(records, record) {
   return { key: defaultKey, from: defaultKey };
 }
 
-export function applyCapture(records, history, record, overview) {
+// profile: whose a new account is (lib/profiles.js); an account already stored keeps its own.
+export function applyCapture(records, history, record, overview, profile = null) {
   const all = { ...(records || {}) };
   const { key, from } = targetKey(all, record);
   const before = all[from] || null;
@@ -139,6 +144,11 @@ export function applyCapture(records, history, record, overview) {
   const promote = shortSuffix?.length === 4 && suffix?.length === 5 && suffix.endsWith(shortSuffix) &&
     shortRead.program === record.program && all[shortKey]?.capturedAt === shortRead.capturedAt;
   let previous = before;
+  // A record found under the shorter ending is that account, read earlier in this same run: the
+  // user's choices for it (its profile, progressOff) come along.
+  const shortRecord = promote ? all[shortKey] : null;
+  const owner = before?.profile ?? shortRecord?.profile ?? profile;
+  const progressOff = before?.progressOff ?? shortRecord?.progressOff;
   if (promote) {
     // The two pages belong to this refresh tab. Transfer only what it actually read,
     // since a record from an earlier run with the short ending could belong to another account.
@@ -149,7 +159,7 @@ export function applyCapture(records, history, record, overview) {
     history = history?.map((entry) => entry.accountKey === shortKey && entry.capturedAt === shortRead.capturedAt
       ? { ...entry, accountKey: key } : entry);
   }
-  const merged = mergeRecord(previous, { ...record, accountKey: key });
+  const merged = mergeRecord(previous, { ...record, accountKey: key, ...(owner && { profile: owner }), ...(progressOff && { progressOff }) });
   if (from !== key) delete all[from];
   all[key] = merged;
   const entry = {
@@ -245,8 +255,11 @@ export function accountGroupsForDisplay(accounts) {
   return [...groups.values()];
 }
 
-export function buildDashboard(records, settings, today) {
-  const saved = Object.values(records || {});
+// profiles / profile: only that profile's accounts (lib/profiles.js); without one, everyone's.
+export function buildDashboard(records, settings, today, { profiles = null, profile = null } = {}) {
+  const saved = Object.values(records || {})
+    .map((record) => (profiles ? { ...record, profile: profileIdOf(record, profiles) } : record))
+    .filter((record) => !profile || record.profile === profile);
   const accounts = saved
     .filter((record) => canSyncProgram(settings, record.program))
     .map((r) => {
@@ -262,7 +275,8 @@ export function buildDashboard(records, settings, today) {
         ...r,
         awards,
         refreshAge,
-        stale: refreshAge == null || refreshAge >= settings.staleDays,
+        // A Chase card gone from its list (chase.js markMissingChaseCards) can't be read again.
+        stale: listed(r) && (refreshAge == null || refreshAge >= settings.staleDays),
         pointsDaysLeft: r.points?.expiresAt ? daysBetween(today, r.points.expiresAt) : null,
       };
     })
@@ -270,4 +284,23 @@ export function buildDashboard(records, settings, today) {
   // The toolbar count: the same items as the summary, points included.
   const expiringSoon = upcomingCount(upcomingExpirationsFor(accounts));
   return { accounts, hasSavedAccounts: saved.length > 0, expiringSoon, settings, today };
+}
+
+// The popup's view with profiles (lib/profiles.js): the current profile's dashboard, plus
+// allAccounts (every profile's, to tell who a site is signed in as), anySavedAccounts, and
+// profileStats (per profile: its cards as the main page shows them, a Chase sign-in's cards as one;
+// how many of those are out of date; what expires soon).
+export function profileDashboard(records, settings, today, profileList, current) {
+  const profiles = normalizeProfiles(profileList);
+  const currentProfile = currentProfileOf(current, profiles);
+  const view = (profile) => buildDashboard(records, settings, today, { profiles, profile });
+  const everyone = view(null);
+  const profileStats = Object.fromEntries(profiles.map(({ id }) => {
+    const { accounts, expiringSoon } = view(id);
+    const cards = accountGroupsForDisplay(accounts);
+    return [id, { accounts: cards.length, stale: cards.filter((card) => card.some((acc) => acc.stale)).length, expiringSoon }];
+  }));
+  return {
+    ...view(currentProfile), allAccounts: everyone.accounts, anySavedAccounts: everyone.hasSavedAccounts, profiles, currentProfile, profileStats,
+  };
 }

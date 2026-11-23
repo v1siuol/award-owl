@@ -1,11 +1,19 @@
 // A Chase login continues only the capture the user requested, in the tab they opened for it.
-import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY, isChaseAccountPage } from '../lib/chase.js';
+//
+// A group card's sign-in waits for its own Chase sign-in (expect: one of its card keys) when Chase
+// is signed in as another of the user's: as in login-wait.js, first the sign-out (the tab leaves the
+// rewards site: Chase signs in on another host), then the read; a read that got the other sign-in's
+// cards (saved: real data) goes back to waiting. A profile's sign-in (profile) waits the same way for
+// any Chase sign-in of that profile, or one new to AwardOwl (login-wait.js).
+import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY, isChaseAccountPage, isChaseRewardsUrl } from '../lib/chase.js';
+import { memberText } from '../lib/mask.js';
+import { readWanted, waitTarget } from '../lib/signed-in.js';
 import { canSyncProgram } from '../lib/programs.js';
 import { recordFound } from '../lib/capture-policy.js';
 import { captureCurrentPage } from './capture.js';
 import { showTab } from './tabs.js';
 import { logEvent } from './debug.js';
-import { exclusive, hasHostPermission, loadSettings, saveResumedResult, updateAuto } from './state.js';
+import { exclusive, hasHostPermission, loadSettings, loadState, saveResumedResult, updateAuto } from './state.js';
 
 export { CHASE_LOGIN_ALARM };
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
@@ -25,13 +33,24 @@ const eligible = async () => (await blocker()) == null;
 // Started through login-wait.js's startLogin, which also handles a permission prompt closing the popup.
 // currentPage: read the Chase page in front now (the user signed in in a tab of their own) and
 // answer with how that went, instead of waiting for the page to show the balance.
-export async function startChaseLogin(currentPage = false) {
+export async function startChaseLogin(currentPage = false, expect = null, profile = null) {
   const result = await exclusive(async () => {
     const reason = await blocker();
     if (reason) return { ok: false, error: reason };
-    if (!currentPage) {
-      const pending = await loginState();
-      if (valid(pending) && await showTab(pending.tabId)) return { ok: true };
+    const current = await loginState();
+    // Signed out, or already signed in as that sign-in: no sign-out to wait for (waitTarget).
+    // "读取当前页" reads now, for the sign-in a wait going on expects.
+    const going = currentPage && !expect && !profile && valid(current);
+    const target = waitTarget(await loadState(), CHASE.id, going ? current.expect ?? null : expect, going ? current.profile ?? null : profile);
+    const expecting = target.expect || target.profile ? { ...target, sawSignedOut: currentPage || target.sawSignedOut } : {};
+    if (!currentPage && valid(current) && await showTab(current.tabId)) {
+      // The same tab now waits for this card's sign-in (or profile). One for anyone keeps what it waits for.
+      if ((expecting.expect || expecting.profile) && (current.expect !== expecting.expect || current.profile !== expecting.profile)) {
+        const { expect: _, profile: __, sawSignedOut: ___, readAs: ____, ...rest } = current;
+        await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: { ...rest, ...expecting } });
+        logEvent('login.wait', { program: CHASE.id, phase: 'retargeted', targetedAccount: Boolean(target.expect), targetedProfile: Boolean(target.profile) });
+      }
+      return { ok: true };
     }
     let [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (!isChaseAccountPage(tab?.url)) {
@@ -39,8 +58,9 @@ export async function startChaseLogin(currentPage = false) {
       // Start at the official rewards address so Chase can return the user here after signing in.
       tab = await chrome.tabs.create({ url: CHASE.selectorUrl, active: true });
     }
-    const pending = { status: 'waiting', tabId: tab.id, expiresAt: Date.now() + LOGIN_WINDOW_MS };
+    const pending = { status: 'waiting', tabId: tab.id, expiresAt: Date.now() + LOGIN_WINDOW_MS, ...expecting };
     await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: pending });
+    logEvent('login.wait', { program: CHASE.id, phase: 'started', targetedAccount: Boolean(target.expect), targetedProfile: Boolean(target.profile) });
     // The list can fill in without a tab navigation. Recheck only this tab while the request is pending.
     await chrome.alarms.create(CHASE_LOGIN_ALARM, { periodInMinutes: 0.5 });
     return { ok: true, pending };
@@ -70,17 +90,34 @@ export async function startChaseLogin(currentPage = false) {
   if (read === 'late') {
     return { ok: false, error: '读取超过 1 分钟还没完成。请刷新 Chase 页面再试；还是不行的话，请在「设置 › 诊断信息」复制调试日志发给开发者。' };
   }
+  if (read?.otherAccount) return { ok: false, error: read.error };
   if (read?.ok) return { ok: true };
   const why = read ? read.error || '这一页没读到可用积分。' : '页面还在加载，稍等再点一次。';
   return { ok: false, error: read ? `${why} 如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。` : why };
 }
 
-export async function cancelChaseLogin(tabId) {
-  if (tabId != null && (await loginState())?.tabId !== tabId) return;
+// tabId: only the wait in that tab; profile: only a wait for that profile's sign-in.
+export async function cancelChaseLogin(tabId, profile = null) {
+  const mine = (pending) => (tabId == null || pending?.tabId === tabId) && (profile == null || pending?.profile === profile);
+  if (!mine(await loginState())) return;
   await exclusive(async () => {
-    if (tabId != null && (await loginState())?.tabId !== tabId) return;
+    if (!mine(await loginState())) return;
     await chrome.storage.session.remove(CHASE_LOGIN_KEY);
     await chrome.alarms.clear(CHASE_LOGIN_ALARM);
+  });
+}
+
+// The waiting tab left the rewards site (to Chase's sign-in, on another host): a wait for another
+// sign-in has seen the sign-out.
+export async function noteChaseLeft(tabId, url) {
+  if (isChaseRewardsUrl(url)) return;
+  const waiting = await loginState(); // every tab's page load comes here: look before taking the lock
+  const targeted = (wait) => Boolean(wait?.expect || wait?.profile);
+  if (waiting?.tabId !== tabId || !targeted(waiting) || waiting.sawSignedOut) return;
+  await exclusive(async () => {
+    const pending = await loginState();
+    if (!valid(pending) || pending.tabId !== tabId || !targeted(pending) || pending.sawSignedOut) return;
+    await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: { ...pending, sawSignedOut: true, misses: 0 } });
   });
 }
 
@@ -125,9 +162,11 @@ function readPending(pending) {
       return null;
     }
     if (tab.status !== 'complete' || !isChaseAccountPage(tab.url)) return null;
+    // Still signed in as the other sign-in: nothing to read until it signs out.
+    if ((pending.expect || pending.profile) && !pending.sawSignedOut) return null;
     const canSave = async () => valid(pending) && sameAttempt(pending, await loginState()) &&
       await hasHostPermission(CHASE.origins) && isChaseAccountPage((await chrome.tabs.get(tab.id).catch(() => null))?.url);
-    const result = await captureCurrentPage(tab.id, 'login-resume', { expectedProgram: CHASE.id, canSave });
+    const result = await captureCurrentPage(tab.id, 'login-resume', { expectedProgram: CHASE.id, canSave, profile: pending.profile ?? null });
     // The other reads log their pages as part of a run; this one stands alone.
     logEvent('page', { program: CHASE.id, page: 'overview', source: 'login-resume', ok: Boolean(result.ok), reason: result.reason,
       found: recordFound(result.record), checks: result.diagnostics?.checks, anchors: result.diagnostics?.anchors });
@@ -136,6 +175,19 @@ function readPending(pending) {
         const current = await loginState();
         if (sameAttempt(pending, current)) await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: { ...current, misses: (current.misses || 0) + 1 } });
       });
+    }
+    // The other sign-in's cards: saved; the wait goes on, for a sign-out first.
+    if (result.ok && !readWanted(result.accounts || [], pending, (key) => result.owners?.[key])) {
+      await exclusive(async () => {
+        const current = await loginState();
+        if (sameAttempt(pending, current)) {
+          await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: { ...current, sawSignedOut: false, readAs: result.accounts?.[0] ?? null, misses: 0 } });
+          logEvent('login.wait', { program: CHASE.id, phase: 'other-account' });
+        }
+      });
+      const ending = result.accounts?.[0]?.split(':')[1]?.split('-')[0];
+      return { ...result, ok: false, otherAccount: true, reason: 'other-account',
+        error: `读到的是另一个 Chase 账号${ending ? `（${memberText(ending)} 等）` : ''}，已保存到它的卡片。在 Chase 官网退出、换成要更新的账号登录后会自动读取。` };
     }
     if (result.ok) {
       const finishedAt = new Date().toISOString();

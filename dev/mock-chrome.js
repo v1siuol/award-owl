@@ -15,6 +15,12 @@
 //   &os=win                           -> the system the notification steps are for (default mac)
 //   &chaseread=fail                   -> "读取当前页" on Chase finds no balance
 //   &here=1                           -> the popup is over the Chase tab a sign-in waits on
+//   /dev/preview.html?unread=1        -> Hyatt read on its overview only (no award page yet)
+//   /dev/preview.html?twohyatt=1      -> a second Hyatt account; the site is signed in as the first
+//   &twochase=1 (with all=1)          -> a second Chase sign-in (one card shares an ending); Chase is signed in as it
+//   &chasegone=1 (with all=1)         -> a Chase card (6004) is no longer on Chase's list
+//   /dev/preview.html?profiles=1      -> two profiles (我, 老婆); with twohyatt=1 the second Hyatt account is 老婆's
+//   &empty2=1                         -> ...and 老婆 has no accounts yet, shown first
 
 import { trackCapture } from '../src/lib/capture-changes.js';
 import { runChanges } from '../src/lib/capture-policy.js';
@@ -33,7 +39,7 @@ import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
 import { ALL_ORIGINS, PROGRAMS, programFor, syncablePrograms } from '../src/lib/programs.js';
-import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
+import { applyCapture, normalizeSettings, profileDashboard } from '../src/lib/store.js';
 import { htmlElements, htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
 
@@ -44,6 +50,7 @@ const fixtures = {
   [HYATT.awardsUrl]: await (await fetch('../test/fixtures/hyatt-awards.html')).text(),
   [HYATT.activityUrl]: await (await fetch('../test/fixtures/hyatt-activity.html')).text(),
   [HYATT.overviewUrl]: await (await fetch('../test/fixtures/hyatt-overview.html')).text(),
+  [BILT.profileUrl]: await (await fetch('../test/fixtures/bilt-profile.html')).text(),
   [BILT.walletUrl]: await (await fetch('../test/fixtures/bilt-wallet.html')).text(),
   [BILT.activityUrl]: await (await fetch('../test/fixtures/bilt-activity.html')).text(),
   [CHASE.selectorUrl]: await (await fetch('../test/fixtures/chase-account-selector.html')).text(),
@@ -64,6 +71,8 @@ const fixtures = {
 };
 
 let state = { records: {}, history: [], settings: normalizeSettings() };
+let profiles = [{ id: 'me', name: '我' }];
+let currentProfile = 'me';
 
 function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
   const program = programFor(url);
@@ -83,7 +92,7 @@ function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
   if (!parsed.ok) return parsed;
   const recordsToSave = parsed.records || [parsed.record];
   const saves = recordsToSave.map((record) => {
-    const { records, history, saved } = applyCapture(state.records, state.history, record);
+    const { records, history, saved } = applyCapture(state.records, state.history, record, undefined, currentProfile);
     Object.assign(state, { records, history });
     return saved;
   });
@@ -124,8 +133,43 @@ if (params.get('paused') === '1') {
   auto = { hyatt: { lastAttemptAt: new Date(Date.now() - 3600000).toISOString(), lastResult: 'login-needed', loginFailures: 2 } };
 }
 
+// twohyatt=1: a second Hyatt account, while the site is signed in as the first.
+if (params.get('twohyatt') === '1') {
+  const first = Object.values(state.records).find((r) => r.program === 'hyatt');
+  const key = 'hyatt:4321Z';
+  state.records[key] = { ...first, accountKey: key, account: { ...first.account, memberSuffix: '4321Z' }, points: { ...first.points, balance: 8200 } };
+  auto = { ...auto, hyatt: { ...auto.hyatt, lastResult: 'ok', signedInAccounts: [first.accountKey] } };
+}
+
+if (params.get('twochase') === '1') {
+  const cards = Object.values(state.records).filter((r) => r.program === 'chase');
+  const group = new Date(Date.now() - 3600000).toISOString();
+  const second = cards.map((card, i) => {
+    const ending = i === 0 ? card.account.memberSuffix : ['7777', '8888', '9999'][i % 3];
+    const key = i === 0 ? `chase:${ending}-2` : `chase:${ending}`;
+    return { ...card, accountKey: key, account: { ...card.account, memberSuffix: ending }, chaseGroupAt: group, points: { ...card.points, balance: 4000 + i * 1000 } };
+  });
+  for (const card of second) state.records[card.accountKey] = card;
+  auto = { ...auto, chase: { lastResult: 'ok', signedInAccounts: second.map((card) => card.accountKey) } };
+}
+
+if (params.get('chasegone') === '1' && state.records['chase:6004']) {
+  const old = new Date(Date.now() - 50 * 86400000).toISOString();
+  state.records['chase:6004'] = { ...state.records['chase:6004'], capturedAt: old, chaseMissingSince: new Date(Date.now() - 86400000).toISOString() };
+}
+
+// profiles=1: 我 and 老婆; the second Hyatt account (twohyatt=1) is 老婆's.
+if (params.get('profiles') === '1') {
+  profiles = [{ id: 'me', name: '我' }, { id: 'pwife', name: '老婆' }];
+  for (const record of Object.values(state.records)) record.profile = record.accountKey === 'hyatt:4321Z' ? 'pwife' : 'me';
+  if (params.get('empty2') === '1') {
+    for (const record of Object.values(state.records)) record.profile = 'me';
+    currentProfile = 'pwife';
+  }
+}
+
 const dashboard = () => ({
-  ...buildDashboard(state.records, state.settings, todayISO()),
+  ...profileDashboard(state.records, state.settings, todayISO(), profiles, currentProfile),
   auto,
   grantedPrograms: PROGRAMS.filter((program) => program.origins.every((origin) => grantedOrigins.has(origin))).map((program) => program.id),
   revokedPrograms: [...revoked].filter((id) => !PROGRAMS.find((p) => p.id === id).origins.every((origin) => grantedOrigins.has(origin))),
@@ -262,21 +306,56 @@ const handlers = {
     delete state.records[msg.accountKey];
     return { ok: true };
   },
+  setCurrentProfile: (msg) => {
+    if (profiles.some(({ id }) => id === msg.profile)) currentProfile = msg.profile;
+    return { ok: true, dashboard: dashboard() };
+  },
+  addProfile: (msg) => {
+    const name = String(msg.name ?? '').trim();
+    if (!name) return { ok: false, error: '请填写名字。' };
+    const id = `p${Date.now().toString(36)}`;
+    for (const record of Object.values(state.records)) record.profile ??= profiles[0].id;
+    profiles = [...profiles, { id, name }];
+    currentProfile = id;
+    return { ok: true, profile: id, dashboard: dashboard() };
+  },
+  renameProfile: (msg) => {
+    profiles = profiles.map((p) => (p.id === msg.profile ? { ...p, name: String(msg.name).trim() } : p));
+    return { ok: true, dashboard: dashboard() };
+  },
+  deleteProfile: (msg) => {
+    if (profiles.length === 1) return { ok: false, error: '至少要留一个 profile。' };
+    for (const [key, record] of Object.entries(state.records)) if ((record.profile ?? profiles[0].id) === msg.profile) delete state.records[key];
+    profiles = profiles.filter(({ id }) => id !== msg.profile);
+    if (currentProfile === msg.profile) currentProfile = profiles[0].id;
+    return { ok: true, dashboard: dashboard() };
+  },
+  setProgressTracking: (msg) => {
+    const record = state.records[msg.accountKey];
+    if (record) record.progressOff = msg.on === true ? undefined : true;
+    return { ok: true };
+  },
+  moveAccounts: (msg) => {
+    for (const key of msg.accountKeys) if (state.records[key]) state.records[key].profile = msg.profile;
+    return { ok: true, dashboard: dashboard() };
+  },
   // The preview has no Chase tab to wait on: it only checks what the worker checks first.
   // Signing in again: the preview has no site tab, so a wait just shows until it is cancelled.
-  startLogin: async ({ programId, currentPage }) => {
+  startLogin: async ({ programId, currentPage, expect, profile }) => {
     const program = PROGRAMS.find((p) => p.id === programId);
     if (!state.settings.syncPrograms.includes(programId)) return { ok: false, error: `请先在「设置 › 网站」开启 ${program.name}。` };
     if (!program.origins.every((origin) => grantedOrigins.has(origin))) return { ok: false, error: `请授予读取 ${program.site} 的权限。` };
     console.log('[mock] sign-in started', programId);
     if (programId !== CHASE.id) {
-      await sessionSet({ loginWaits: { ...session.loginWaits, [programId]: { status: 'waiting', tabId: 99, expiresAt: Date.now() + 600000 } } });
+      const expecting = expect ? { expect, sawSignedOut: false } : profile ? { profile, sawSignedOut: false } : {};
+      await sessionSet({ loginWaits: { ...session.loginWaits, [programId]: { status: 'waiting', tabId: 99, expiresAt: Date.now() + 600000, ...expecting } } });
     } else if (currentPage && params.get('chaseread') === 'fail') {
       await sleep(800);
       return { ok: false, error: 'Chase 积分页面还没显示可用积分。 如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。' };
     } else {
       // "读取当前页" finishes the wait at once; otherwise Chase waits like the real one.
-      await sessionSet({ chaseLogin: currentPage ? null : { status: 'waiting', tabId: 98, expiresAt: Date.now() + 600000 } });
+      await sessionSet({ chaseLogin: currentPage ? null : { status: 'waiting', tabId: 98, expiresAt: Date.now() + 600000,
+        ...(expect && { expect, sawSignedOut: false }), ...(!expect && profile && { profile, sawSignedOut: false }) } });
     }
     return { ok: true };
   },

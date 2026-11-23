@@ -239,6 +239,9 @@ test('sites skipped as signed out share one line and one row of short buttons; o
     changes: ['积分 +10', 'Bilt Cash $1.00'], steps: [{ page: 'wallet', ok: true }] };
   const one = { programId: 'delta', programName: 'Delta Air Lines', ok: true, result: 'ok', text: 'Delta Air Lines：里程 +5', changes: ['里程 +5'], steps: [] };
   const status = oneClickStatus({ ok: true, results: [skipped('hyatt'), skipped('marriott'), bilt, one, skipped('chase')] });
+  assert.equal(status.text, '已更新，已跳过 3 个网站');
+  assert.equal(oneClickStatus({ ok: true, results: [bilt, skipped('hyatt')] }).text, '已更新，已跳过 World of Hyatt');
+  assert.equal(oneClickStatus({ ok: false, results: [skipped('bilt'), skipped('hyatt')] }).text, '本次跳过 2 个网站');
   assert.deepEqual(status.details, [
     { name: 'Bilt Rewards', items: ['积分 +10', 'Bilt Cash $1.00'], open: true },
     { name: 'Delta Air Lines', text: '里程 +5' },

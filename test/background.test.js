@@ -16,7 +16,10 @@ import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
-import { siteIssue } from '../src/lib/next-step.js';
+import { memberText } from '../src/lib/mask.js';
+import { accountIssue, nextStep, siteIssue } from '../src/lib/next-step.js';
+import { whoseText } from '../src/lib/profiles.js';
+import { accountGroupsForDisplay } from '../src/lib/store.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS, programById } from '../src/lib/programs.js';
 import { htmlElements, htmlToLines } from '../src/lib/text.js';
@@ -40,7 +43,9 @@ const PAGES = {
   [AMERICAN.travelCreditsUrl]: fixture('american-travel-credits'),
   [ALASKA.overviewUrl]: fixture('alaska-overview'),
   [ALASKA.walletUrl]: fixture('alaska-wallet'),
+  [BILT.profileUrl]: fixture('bilt-profile'),
   [BILT.walletUrl]: fixture('bilt-wallet'),
+  [BILT.statusUrl]: fixture('bilt-status'),
   [BILT.activityUrl]: fixture('bilt-activity'),
   [CHASE.selectorUrl]: fixture('chase-account-selector'),
   [CHASE.overviewUrl]: fixture('chase-overview'),
@@ -71,10 +76,20 @@ const area = () => {
 const USER_TAB = { id: 1, url: 'https://example.com/', status: 'complete', active: true };
 const tabs = new Map([[USER_TAB.id, { ...USER_TAB }]]);
 let nextTab = 2;
-const activate = (id) => { for (const tab of tabs.values()) tab.active = tab.id === id; };
+const activate = (id) => {
+  for (const tab of tabs.values()) tab.active = tab.id === id;
+  popupOpen = false;
+};
 const blockedOn = new Map(); // url -> fields readPage reports as covered by a site dialog
 const panelsOn = new Map([[CHASE.overviewUrl, ['Sapphire Preferred (...2468), 36,842 pts']]]);
 const partialOn = new Set(); // urls whose award list a passive read sees only in part ("Show more")
+const leavesTo = new Map(); // url -> where the page sends the tab while it is read (readPage then answers nothing)
+const movesOn = new Map(); // url -> where the page moves the tab by itself a moment after loading (Bilt's settings)
+// A tab that has just loaded `tab.url`: a page in movesOn changes its address a moment later.
+const arrived = (tab) => {
+  const from = tab.url;
+  if (movesOn.has(from)) setTimeout(() => { if (tab.url === from) tab.url = movesOn.get(from); }, 300);
+};
 const notifications = [];
 const cleared = new Set();
 let notificationLevel = 'granted';
@@ -84,6 +99,8 @@ const onMessage = event();
 const alarmSettings = new Map();
 const injections = [];
 let windowOpen = true;
+let windowFocused = true; // whether Chrome is the app in front
+let popupOpen = false; // the toolbar popup; switching tabs closes it, as in Chrome
 let hostGranted = true;
 let signedIn = async () => true; // what the sign-in probe finds in a tab
 let probes = 0; // sign-in probes run
@@ -95,7 +112,7 @@ globalThis.chrome = {
     getURL: (path) => `chrome-extension://award-owl/${path}`,
     getPlatformInfo: async () => ({ os: 'mac' }),
     getManifest: () => ({ version: '0.2.0' }),
-    getContexts: async () => [],
+    getContexts: async () => (popupOpen ? [{ contextType: 'POPUP' }] : []),
     onMessage,
     onInstalled: event(),
     onStartup: event(),
@@ -110,6 +127,7 @@ globalThis.chrome = {
       const landed = REDIRECTS[url] || url;
       const tab = { id: nextTab++, url: landed, status: slowPages.has(landed) ? 'loading' : 'complete', active: false };
       tabs.set(tab.id, tab);
+      arrived(tab);
       if (active) activate(tab.id);
       return { ...tab };
     },
@@ -118,6 +136,7 @@ globalThis.chrome = {
       if (url) {
         tab.url = REDIRECTS[url] || url;
         tab.status = slowPages.has(tab.url) ? 'loading' : 'complete';
+        arrived(tab);
       }
       if (active) activate(id);
       return { ...tab };
@@ -136,6 +155,10 @@ globalThis.chrome = {
       }
       if (func.name === 'pageOutline') return [{ result: `${url}\n<main>` }];
       if (func.name !== 'readPage') return [{ result: true }];
+      if (leavesTo.has(url)) {
+        Object.assign(tabs.get(target.tabId), { url: leavesTo.get(url), status: 'complete' });
+        return [{ result: null }];
+      }
       injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage, passive: args[0].passive, expand: args[0].expand,
         anchors: args[0].anchors?.map(({ id }) => id), readyText: args[0].ready?.text });
       const blocked = blockedOn.get(url);
@@ -156,7 +179,7 @@ globalThis.chrome = {
         ...(args[0].passive && partialOn.has(url) && { partial: [args[0].expandField] }) } }];
     },
   },
-  windows: { update: async (id) => ({ id, focused: true }), getLastFocused: async () => (windowOpen ? { id: 1, type: 'normal' } : Promise.reject(new Error('No last-focused window'))) },
+  windows: { update: async (id) => ({ id, focused: true }), getLastFocused: async () => (windowOpen ? { id: 1, type: 'normal', focused: windowFocused } : Promise.reject(new Error('No last-focused window'))) },
   permissions: { contains: async () => hostGranted, onAdded: event(), onRemoved: event() },
   notifications: {
     create: async (id, options) => { notifications.push({ id, ...options }); cleared.delete(id); return id; },
@@ -165,7 +188,13 @@ globalThis.chrome = {
     getPermissionLevel: async () => notificationLevel,
     onClicked: event(),
   },
-  action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {} },
+  action: {
+    setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {},
+    openPopup: async () => {
+      if (!windowFocused) throw new Error('Could not find an active browser window.');
+      popupOpen = true;
+    },
+  },
   alarms: {
     get: async (name) => alarmSettings.get(name),
     create: async (name, settings) => alarmSettings.set(name, settings),
@@ -864,6 +893,121 @@ test('Bilt read in a background tab waits only for what Bilt shows there', async
   }
 });
 
+test("Bilt is read under its Member ID; without it nothing is saved over another person's account", async () => {
+  const saved = structuredClone({ records: local.dump().records, autoRefresh: local.dump().autoRefresh });
+  const profilePage = PAGES[BILT.profileUrl];
+  const bilt = () => Object.values(local.dump().records).filter((r) => r.program === 'bilt');
+  try {
+    // One-click: Personal information first, then Wallet, saved under the Member ID's last five digits.
+    await send({ type: 'oneClick', programIds: ['bilt'] });
+    assert.deepEqual(bilt().map((r) => r.accountKey), ['bilt:12345']);
+    assert.equal(bilt()[0].tierProgress.eligibleSpend, 9000);
+    assert.equal(bilt()[0].tierProgress.qualifyingPoints, 45000);
+    const fromProfile = injections.filter(({ url }) => url === BILT.profileUrl).at(-1);
+    assert.match(fromProfile.readyText, /member id/, 'it waits for the Member ID');
+
+    // A second person's account is read under its own number; the first keeps its points.
+    PAGES[BILT.profileUrl] = profilePage.replaceAll('1000012345', '2000067890');
+    const before = bilt()[0].points.balance;
+    await send({ type: 'oneClick', programIds: ['bilt'] });
+    assert.deepEqual(bilt().map((r) => r.accountKey).sort(), ['bilt:12345', 'bilt:67890']);
+    assert.equal(local.dump().records['bilt:12345'].points.balance, before);
+
+    // No Member ID on the page: the run stops there, and neither account is written.
+    PAGES[BILT.profileUrl] = profilePage.replaceAll('1000012345', '');
+    const stamps = bilt().map((r) => r.capturedAt);
+    const res = await send({ type: 'oneClick', programIds: ['bilt'] });
+    assert.equal(res.results[0].ok, false);
+    assert.deepEqual(bilt().map((r) => r.capturedAt), stamps);
+  } finally {
+    PAGES[BILT.profileUrl] = profilePage;
+    await local.set(saved);
+  }
+});
+
+test("Bilt's Personal information may open through its settings address: the run waits for the page", async () => {
+  const saved = structuredClone(local.dump());
+  // What bilt.com does at times (November 2026): the settings open over Neighborhood, and the
+  // address moves back to Personal information a second after that page loads.
+  const waypoint = 'https://www.bilt.com/rewards/neighborhood?openAccountSettings=%2Faccount%2Fpersonal-information';
+  const run = async () => (await send({ type: 'oneClick', programIds: ['bilt'] })).results[0];
+  try {
+    REDIRECTS[BILT.profileUrl] = waypoint;
+    movesOn.set(waypoint, BILT.profileUrl);
+    const from = injections.length;
+    const read = await run();
+    assert.equal(read.result, 'ok');
+    const reads = injections.slice(from);
+    assert.deepEqual(reads.filter(({ url }) => url === BILT.profileUrl).map(({ expectedPage }) => expectedPage), [BILT.profileUrl],
+      'Personal information is read once the site has moved on to it');
+    assert.equal(reads.some(({ url }) => url === waypoint), false, 'nothing is read on the way');
+
+    // The site never moves on: not a sign-in, and nothing saved.
+    movesOn.delete(waypoint);
+    const before = structuredClone(local.dump().records);
+    const stuck = await run();
+    assert.deepEqual([stuck.result, stuck.steps[0].reason, stuck.steps[0].landed], ['failed', 'page-redirect', 'same-site']);
+    assert.deepEqual(local.dump().records, before);
+    assert.doesNotMatch(oneClickStatus({ results: [stuck] }).text, /登录/);
+
+    // Elsewhere on the site: the same, at once; a sign-in page asks for a sign-in.
+    REDIRECTS[BILT.profileUrl] = BILT.walletUrl;
+    assert.equal((await run()).steps[0].reason, 'page-redirect');
+    REDIRECTS[BILT.profileUrl] = 'https://www.bilt.com/login';
+    const login = await run();
+    assert.equal(login.result, 'login-needed');
+    assert.equal(oneClickStatus({ results: [login] }).text, '已跳过 Bilt Rewards');
+    // The debug log says where the tab went, by its path.
+    const log = (await send({ type: 'debugLog' })).text;
+    assert.match(log, / page program=bilt page=profile ok=false reason=page-redirect landed=same-site landedPath=\/rewards\/neighborhood\n/);
+    assert.match(log, / page program=bilt page=profile ok=false reason=page-redirect landed=same-site landedPath=\/wallet\n/);
+    assert.match(log, / page program=bilt page=profile ok=false reason=login-needed landed=sign-in landedPath=\/login\n/);
+    assert.doesNotMatch(log, /openAccountSettings/);
+  } finally {
+    delete REDIRECTS[BILT.profileUrl];
+    movesOn.clear();
+    await local.set(saved);
+  }
+});
+
+test('a read in front closes the popup it was started from: the popup opens again instead of a notification', async () => {
+  const run = async () => {
+    await send({ type: 'clearDebugLog' });
+    const res = await send({ type: 'oneClick', programIds: ['bilt'] });
+    for (let i = 0; i < 20; i += 1) await new Promise(setImmediate); // the notification is not awaited
+    return { res, log: (await send({ type: 'debugLog' })).text };
+  };
+  try {
+    activate(USER_TAB.id);
+    popupOpen = true;
+    const back = await run();
+    assert.deepEqual(back.res.results.map((r) => [r.programId, r.ok]), [['bilt', true]]);
+    assert.equal(popupOpen, true, 'the popup is open again, on the tab the user started on');
+    assert.equal(tabs.get(USER_TAB.id).active, true);
+    assert.match(back.log, / popup\.reopen ok=true$/m);
+    assert.doesNotMatch(back.log, / notify kind=one-click/);
+
+    // Chrome is no longer the app in front: a notification, as before.
+    popupOpen = true;
+    windowFocused = false;
+    const away = await run();
+    assert.equal(popupOpen, false);
+    assert.match(away.log, / popup\.reopen ok=false reason=unfocused$/m);
+    assert.match(away.log, / notify kind=one-click /);
+
+    // Not started from the popup (a permission prompt had closed it): nothing to reopen.
+    windowFocused = true;
+    popupOpen = false;
+    const prompted = await run();
+    assert.doesNotMatch(prompted.log, /popup\.reopen/);
+    assert.match(prompted.log, / notify kind=one-click /);
+  } finally {
+    windowFocused = true;
+    popupOpen = false;
+    activate(USER_TAB.id);
+  }
+});
+
 test('the scheduled refresh waits while no browser window is open', async () => {
   const onAlarm = chrome.alarms.onAlarm.listeners[0];
   await send({ type: 'saveSettings', settings: { autoRefreshDays: 1 } });
@@ -877,6 +1021,7 @@ test('the scheduled refresh waits while no browser window is open', async () => 
     await onAlarm({ name: 'perk-check' });
     assert.equal(injections.length, before, 'no page was opened or read');
     assert.deepEqual(local.dump().autoRefresh, {}, 'nothing counts as an attempt');
+    assert.match((await send({ type: 'debugLog' })).text, /auto\.check trigger=alarm due=false reason=no-window/);
   } finally {
     windowOpen = true;
   }
@@ -965,6 +1110,255 @@ test('signed out at the run, signed in at the visit: the overview visit goes on 
     await chrome.tabs.onRemoved.listeners[0](mine.id);
     activate(USER_TAB.id);
     await send({ type: 'saveSettings', settings: { autoCapture: false } });
+  }
+});
+
+test('two Hyatt accounts: a card whose account is not signed in waits for the switch, and reads only that one', async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done = () => false) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const hyatt = programById('hyatt');
+  const { records, autoRefresh } = local.dump();
+  const B = Object.values(records).find((r) => r.program === 'hyatt').accountKey; // the fixtures' account
+  const A = 'hyatt:4321Z';
+  await local.set({
+    records: { ...records, [A]: { ...records[B], accountKey: A, account: { ...records[B].account, memberSuffix: '4321Z' } } },
+    autoRefresh: { ...autoRefresh, hyatt: { ...autoRefresh.hyatt, lastResult: 'ok', signedInAccounts: [B] } },
+  });
+  const issue = async (key) => {
+    const { dashboard } = await send({ type: 'dashboard' });
+    return accountIssue(hyatt, dashboard.auto.hyatt, [dashboard.accounts.find((acc) => acc.accountKey === key)], dashboard.accounts);
+  };
+  const wait = () => session.dump().loginWaits?.hyatt;
+  const hyattPages = [HYATT.awardsUrl, HYATT.activityUrl, HYATT.overviewUrl];
+  const original = hyattPages.map((url) => PAGES[url]);
+  try {
+    const a = await issue(A);
+    assert.deepEqual([a.result, a.text, a.action.type, a.action.expect], ['other-account', `网站当前登录的是尾号 ${B.split(':')[1]}`, 'login', A]);
+    assert.equal(await issue(B), null, 'the signed-in one can be read now');
+
+    // A's card: the site opens and waits for the sign-out first. Signed in as B, nothing is read.
+    const before = injections.length;
+    assert.equal((await send({ type: 'startLogin', programId: 'hyatt', expect: A })).ok, true);
+    assert.deepEqual([wait().expect, wait().sawSignedOut], [A, false]);
+    const tab = tabs.get(wait().tabId);
+    await onUpdated(tab.id, { status: 'complete' }, { ...tab });
+    await settle();
+    assert.equal(injections.length, before, 'still B: no read');
+
+    // "已切换" while B is still in: B is read and saved, and the wait goes on.
+    await send({ type: 'loginReadNow', programId: 'hyatt' });
+    assert.deepEqual([wait().status, wait().sawSignedOut, wait().readAs], ['waiting', false, B]);
+
+    // Signed out, then in as A: A is read and the wait is over.
+    signedIn = async () => false;
+    await onUpdated(tab.id, { status: 'complete' }, { ...tab });
+    await settle(() => wait()?.sawSignedOut);
+    assert.equal(wait().sawSignedOut, true);
+    hyattPages.forEach((url, i) => { PAGES[url] = original[i].replaceAll('123456789A', '987654321Z'); });
+    const capturedA = local.dump().records[A].capturedAt;
+    signedIn = async () => true;
+    await onUpdated(tab.id, { status: 'complete' }, { ...tab });
+    await settle(() => !wait());
+    assert.equal(wait(), undefined);
+    assert.notEqual(local.dump().records[A].capturedAt, capturedA, "A's card was read");
+    assert.deepEqual(local.dump().autoRefresh.hyatt.signedInAccounts, [A]);
+    assert.equal((await issue(B)).result, 'other-account', "now B's card is the one to switch to");
+  } finally {
+    signedIn = async () => true;
+    hyattPages.forEach((url, i) => { PAGES[url] = original[i]; });
+    await send({ type: 'cancelLogins' });
+    const { records: now, autoRefresh: status } = local.dump();
+    delete now[A];
+    await local.set({ records: now, autoRefresh: { ...status, hyatt: { ...status.hyatt, signedInAccounts: [B] } } });
+    activate(USER_TAB.id);
+  }
+});
+
+test("a second profile: its sign-in waits for the switch, the new account is its own, and the popup shows one profile at a time", async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done = () => false) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const hyatt = programById('hyatt');
+  const saved = structuredClone(local.dump());
+  const B = Object.values(saved.records).find((r) => r.program === 'hyatt').accountKey; // the fixtures' account: mine
+  const A = 'hyatt:4321Z';
+  await local.set({ autoRefresh: { ...saved.autoRefresh, hyatt: { ...saved.autoRefresh.hyatt, lastResult: 'ok', signedInAccounts: [B] } } });
+  const wait = () => session.dump().loginWaits?.hyatt;
+  const hyattPages = [HYATT.awardsUrl, HYATT.activityUrl, HYATT.overviewUrl];
+  const original = hyattPages.map((url) => PAGES[url]);
+  try {
+    // A profile is added and shown: it has no accounts yet, while every stored one stays the first's.
+    const added = await send({ type: 'addProfile', name: ' 老婆 ' });
+    assert.equal(added.ok, true);
+    const wife = added.profile;
+    let { dashboard } = added;
+    assert.deepEqual(dashboard.profiles.map(({ name }) => name), ['我', '老婆']);
+    assert.deepEqual([dashboard.currentProfile, dashboard.accounts.length, dashboard.anySavedAccounts], [wife, 0, true]);
+    assert.equal(nextStep({ dashboard }).kind, 'profile-empty');
+    assert.ok(Object.values(local.dump().records).every((record) => record.profile === 'me'));
+    assert.equal((await send({ type: 'addProfile', name: '老婆' })).dashboard.profiles.at(-1).name, '老婆 2', 'a name is not used twice');
+    await send({ type: 'deleteProfile', profile: local.dump().profiles.at(-1).id });
+    await send({ type: 'setCurrentProfile', profile: wife });
+
+    // Her Hyatt: the site is signed in as mine, so the wait is for the sign-out first.
+    assert.equal((await send({ type: 'startLogin', programId: 'hyatt', profile: wife })).ok, true);
+    assert.deepEqual([wait().profile, wait().sawSignedOut], [wife, false]);
+    const tab = tabs.get(wait().tabId);
+    // "已切换" while mine is still signed in: mine is read and stays mine, and the wait goes on.
+    await send({ type: 'loginReadNow', programId: 'hyatt' });
+    assert.deepEqual([wait().status, wait().sawSignedOut, wait().readAs], ['waiting', false, B]);
+    assert.equal(local.dump().records[B].profile, 'me');
+
+    // Signed out, then in as hers: read, given to her profile, and the wait is over.
+    signedIn = async () => false;
+    await onUpdated(tab.id, { status: 'complete' }, { ...tab });
+    await settle(() => wait()?.sawSignedOut);
+    hyattPages.forEach((url, i) => { PAGES[url] = original[i].replaceAll('123456789A', '987654321Z'); });
+    signedIn = async () => true;
+    await onUpdated(tab.id, { status: 'complete' }, { ...tab });
+    await settle(() => !wait());
+    assert.equal(wait(), undefined);
+    assert.equal(local.dump().records[A].profile, wife);
+
+    // Her view has her account only; mine says whose account the site is signed in as now.
+    ({ dashboard } = await send({ type: 'dashboard' }));
+    assert.deepEqual(dashboard.accounts.map(({ accountKey }) => accountKey), [A]);
+    assert.equal(dashboard.profileStats[wife].accounts, 1);
+    const myCards = accountGroupsForDisplay(dashboard.allAccounts.filter(({ profile }) => profile === 'me'));
+    assert.equal(dashboard.profileStats.me.accounts, myCards.length, 'as many as the cards the main page shows');
+    const mine = dashboard.allAccounts.find(({ accountKey }) => accountKey === B);
+    const whose = (other, login) => (other[0].profile !== login[0].profile ? whoseText(dashboard.profiles, other[0].profile) : '');
+    assert.equal(accountIssue(hyatt, dashboard.auto.hyatt, [mine], dashboard.allAccounts, memberText, whose).text, '网站当前登录的是老婆的尾号 4321Z');
+
+    // A card read for the wrong profile moves; deleting a profile takes its accounts along, not the last one.
+    await send({ type: 'moveAccounts', accountKeys: [A], profile: 'me' });
+    assert.equal(local.dump().records[A].profile, 'me');
+    await send({ type: 'moveAccounts', accountKeys: [A], profile: wife });
+    assert.equal((await send({ type: 'deleteProfile', profile: wife })).ok, true);
+    assert.equal(local.dump().records[A], undefined);
+    assert.equal(local.dump().currentProfile, 'me');
+    assert.deepEqual(await send({ type: 'deleteProfile', profile: 'me' }), { ok: false, error: '至少要留一个 profile。' });
+    const { text } = await send({ type: 'debugLog' });
+    assert.match(text, /profile\.edit action=switch ok=true previous=1 current=2/);
+    assert.match(text, /profile\.edit action=delete ok=true previous=2 current=1 target=2 affected=1 programs=hyatt/);
+    assert.match(text, /capture\.save program=hyatt source=login-resume current=2 owner=1 created=0/);
+    assert.match(text, /capture\.save program=hyatt source=login-resume current=2 owner=2 created=1/);
+    assert.match(text, /login\.wait program=hyatt phase=other-account/);
+    assert.doesNotMatch(text, /老婆|4321Z/);
+    assert.ok(!text.includes(wife));
+  } finally {
+    signedIn = async () => true;
+    hyattPages.forEach((url, i) => { PAGES[url] = original[i]; });
+    await send({ type: 'cancelLogins' });
+    await local.clear();
+    await local.set(saved);
+    activate(USER_TAB.id);
+  }
+});
+
+test('two Chase sign-ins: a shared card ending stays apart, and a group card waits for its own sign-in', async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done = () => false) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const chase = programById('chase');
+  const saved = structuredClone({ records: local.dump().records, autoRefresh: local.dump().autoRefresh });
+  const loginUrl = 'https://secure01ea.chase.com/web/auth/';
+  const page = `${CHASE.selectorUrl}?two=1`;
+  const firstList = fixture('chase-account-selector'); // 2468, 0075, 6004
+  const secondList = firstList.replaceAll('2468', '7777').replaceAll('6004', '8888').replaceAll('1,250', '9,999'); // 7777, 0075, 8888
+  const records = () => local.dump().records;
+  const wait = () => session.dump()[CHASE_LOGIN_KEY];
+  const issue = async (keys) => {
+    const { dashboard } = await send({ type: 'dashboard' });
+    return accountIssue(chase, dashboard.auto.chase, dashboard.accounts.filter((acc) => keys.includes(acc.accountKey)), dashboard.accounts);
+  };
+  const mine = { id: nextTab++, url: page, status: 'complete', active: true };
+  tabs.set(mine.id, mine);
+  activate(mine.id);
+  try {
+    // The first sign-in, read on its page.
+    PAGES[page] = firstList;
+    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    const first = ['chase:2468', 'chase:0075', 'chase:6004'];
+    assert.ok(first.every((key) => records()[key]));
+    const balance0075 = records()['chase:0075'].points.balance;
+
+    // The second sign-in also has a card ending in 0075: it gets a record of its own.
+    PAGES[page] = secondList;
+    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    const second = ['chase:7777', 'chase:0075-2', 'chase:8888'];
+    assert.ok(second.every((key) => records()[key]), 'the second sign-in has three cards');
+    assert.equal(records()['chase:0075'].points.balance, balance0075, "the first sign-in's 0075 is untouched");
+    assert.equal(records()['chase:0075-2'].points.balance, 9_999);
+    assert.deepEqual(local.dump().autoRefresh.chase.signedInAccounts.sort(), [...second].sort());
+
+    const firstIssue = await issue(first);
+    const expect = firstIssue.action.expect;
+    assert.deepEqual([firstIssue.result, firstIssue.action.type, first.includes(expect)], ['other-account', 'chase-login', true]);
+    assert.equal(await issue(second), null);
+
+    // The first group's card: Chase is signed in as the second, so its page is not read yet.
+    const before = injections.length;
+    assert.equal((await send({ type: 'startChaseLogin', expect })).ok, true);
+    assert.deepEqual([wait().expect, wait().sawSignedOut], [expect, false]);
+    const tabId = wait().tabId;
+    await onUpdated(tabId, { status: 'complete' }, await chrome.tabs.update(tabId, { url: page }));
+    await settle();
+    assert.equal(injections.length, before, 'still the second sign-in: no read');
+
+    // Signed out (the tab goes to Chase's sign-in), then in as the first: read, and the wait is over.
+    await onUpdated(tabId, { url: loginUrl }, await chrome.tabs.update(tabId, { url: loginUrl }));
+    await settle(() => wait()?.sawSignedOut);
+    assert.equal(wait().sawSignedOut, true);
+    PAGES[page] = firstList.replaceAll('1,250', '1,300');
+    await onUpdated(tabId, { status: 'complete' }, await chrome.tabs.update(tabId, { url: page }));
+    await settle(() => !wait());
+    assert.equal(wait(), null);
+    assert.equal(records()['chase:0075'].points.balance, 1_300, "the first sign-in's card was read");
+    assert.equal(records()['chase:0075-2'].points.balance, 9_999, "and the second's card with that ending kept its own");
+    assert.equal((await issue(second)).result, 'other-account');
+  } finally {
+    delete PAGES[page];
+    await send({ type: 'cancelChaseLogin' });
+    for (const [id, tab] of tabs) if (tab.url === page || tab.url === loginUrl) tabs.delete(id);
+    await local.set(saved);
+    activate(USER_TAB.id);
+  }
+});
+
+test('a card gone from the Chase list is marked when the list is saved, and back on it loses the mark', async () => {
+  const saved = structuredClone({ records: local.dump().records, autoRefresh: local.dump().autoRefresh });
+  const page = `${CHASE.selectorUrl}?gone=1`;
+  const full = fixture('chase-account-selector'); // 2468, 0075, 6004
+  const closed = full.replace(/<label>(?:(?!<\/label>).)*6004(?:(?!<\/label>).)*<\/label>/, '');
+  const records = () => local.dump().records;
+  const mine = { id: nextTab++, url: page, status: 'complete', active: true };
+  tabs.set(mine.id, mine);
+  activate(mine.id);
+  try {
+    PAGES[page] = full;
+    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    assert.equal(records()['chase:6004'].chaseMissingSince, undefined);
+    PAGES[page] = closed;
+    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    const gone = records()['chase:6004'];
+    assert.equal(gone.chaseMissingSince, records()['chase:2468'].capturedAt);
+    assert.equal(gone.chaseGroupAt, records()['chase:2468'].chaseGroupAt, 'it stays with its sign-in');
+    const { dashboard } = await send({ type: 'dashboard' });
+    assert.equal(dashboard.accounts.find(({ accountKey }) => accountKey === 'chase:6004').stale, false);
+    PAGES[page] = full;
+    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    assert.equal(records()['chase:6004'].chaseMissingSince, undefined);
+  } finally {
+    delete PAGES[page];
+    await send({ type: 'cancelChaseLogin' });
+    tabs.delete(mine.id);
+    await local.set(saved);
+    activate(USER_TAB.id);
   }
 });
 
@@ -1172,6 +1566,47 @@ test('scheduled refreshes that keep finding Hyatt signed out pause, and signing 
     for (const tab of [...tabs.values()]) if (tab.id !== USER_TAB.id) tabs.delete(tab.id);
     activate(USER_TAB.id);
   }
+});
+
+test('an account page that goes on to the sign-in page while it is read: signed out, said once', async () => {
+  const signIn = 'https://www.hyatt.com/en-US/member/sign-in?returnUrl=%2Fprofile';
+  leavesTo.set(HYATT.awardsUrl, signIn);
+  try {
+    const res = await send({ type: 'oneClick', programIds: ['hyatt'] });
+    const [hyatt] = res.results;
+    assert.deepEqual([hyatt.result, hyatt.steps[0].reason, hyatt.steps[0].landed], ['login-needed', 'login-needed', 'sign-in']);
+    assert.equal(hyatt.action.type, 'login', 'the result offers the sign-in');
+    assert.equal(local.dump().autoRefresh.hyatt.lastResult, 'login-needed', 'and the card signs in from its refresh icon');
+    assert.match((await send({ type: 'debugLog' })).text, / page program=hyatt page=awards ok=false reason=login-needed landed=sign-in\b/);
+  } finally {
+    leavesTo.clear();
+    await send({ type: 'oneClick', programIds: ['hyatt'] });
+  }
+  // A page that failed in another way is the program's line, not repeated under it.
+  const status = oneClickStatus({ ok: false, results: [{ programId: 'hyatt', programName: 'World of Hyatt', ok: false, result: 'failed',
+    text: 'World of Hyatt：抓取失败：页面还没加载出内容，稍等再试。', changes: [],
+    steps: [{ page: 'awards', ok: false, reason: 'empty', error: '页面还没加载出内容，稍等再试。' }] }] }, null);
+  assert.equal(status.details.filter((detail) => JSON.stringify(detail).includes('页面还没加载出内容')).length, 1);
+});
+
+test("an account whose tier progress is not tracked skips the page read only for it", async () => {
+  const hyatt = () => Object.values(local.dump().records).find((r) => r.program === 'hyatt');
+  const overviewReads = () => injections.filter(({ url }) => url === HYATT.overviewUrl).length;
+  const key = hyatt().accountKey;
+  try {
+    assert.equal((await send({ type: 'setProgressTracking', accountKey: key, on: false })).ok, true);
+    assert.equal(hyatt().progressOff, true);
+    const before = overviewReads();
+    const res = await send({ type: 'oneClick', programIds: ['hyatt'] });
+    assert.deepEqual(res.results[0].steps.map(({ page }) => page), ['awards', 'activity'], 'Account Overview is not opened');
+    assert.equal(overviewReads(), before);
+    assert.equal(hyatt().progressOff, true, 'and the choice survives the read');
+  } finally {
+    await send({ type: 'setProgressTracking', accountKey: key, on: true });
+  }
+  assert.equal(hyatt().progressOff, undefined);
+  const res = await send({ type: 'oneClick', programIds: ['hyatt'] });
+  assert.deepEqual(res.results[0].steps.map(({ page }) => page), ['awards', 'activity', 'overview']);
 });
 
 test('a run sent to a sign-in page stops at once, without waiting for that page to load', async () => {

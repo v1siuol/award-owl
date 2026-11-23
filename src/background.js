@@ -11,7 +11,7 @@
 // Listeners are registered at the top level so Chrome can wake the worker for them.
 
 import { backgroundRefresh, onTabRemoved, onTabUpdated } from './background/auto.js';
-import { cancelChaseLogin, CHASE_LOGIN_ALARM, resumeChaseLogin } from './background/chase-login.js';
+import { cancelChaseLogin, CHASE_LOGIN_ALARM, noteChaseLeft, resumeChaseLogin } from './background/chase-login.js';
 import {
   cancelLogins, LOGIN_WAIT_ALARM, onLoginPermissionAdded, pruneLogins, resumeLogins, startLogin,
 } from './background/login-wait.js';
@@ -48,10 +48,12 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === LOGIN_WAIT_ALARM) return resumeLogins().catch(() => {});
   if (alarm.name !== ALARM && alarm.name !== STARTUP_ALARM) return;
   await runChecks();
-  await backgroundRefresh().catch(() => {});
+  const trigger = alarm.name === STARTUP_ALARM ? 'startup' : 'alarm';
+  await backgroundRefresh(trigger).catch(() => logEvent('auto.check', { trigger, reason: 'check-failed' }));
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  if (info.status === 'complete' || info.url) noteChaseLeft(tabId, tab.url).catch(() => {});
   if ((info.status === 'complete' || info.url) && isChaseAccountPage(tab.url) && await resumeChaseLogin(tabId).catch(() => false)) return;
   // A tab opened for signing in is watched by login-wait.js, not read as a visit.
   if (info.status === 'complete' && await resumeLogins(tabId).catch(() => false)) return;

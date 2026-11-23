@@ -339,6 +339,26 @@ button.expiry-summary-item:hover { background: var(--fill); }
   background: var(--segment-on); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04);
 }
 .list-row > .row { gap: 16px; }
+/* --- Profiles (views/profiles.js) ------------------------------------------------------------ */
+/* The switch under the title bar: one segment per profile, spread over the width. */
+.profile-tabs .segmented { display: flex; width: 100%; overflow-x: auto; }
+.profile-tabs .segmented button {
+  flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding-block: 4px; font-size: 13px;
+}
+/* Another profile has something to look at: orange when it expires soon, grey when out of date. */
+.profile-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.profile-dot.soon { background: var(--soon-dot); }
+.profile-row .profile-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-row.current .profile-name { font-weight: 600; }
+.profile-row .profile-name .muted { font-weight: 400; }
+.profile-row .profile-current { margin-left: 6px; color: var(--accent); background: var(--fill); }
+.profile-switch { padding: 0; font: inherit; color: inherit; }
+.profile-switch:not(:disabled):hover { color: var(--accent); }
+.profile-row > .row { flex: none; gap: 12px; }
+.settings .profile-add input, .settings .profile-rename input { flex: 1; width: auto; min-width: 0; text-align: left; }
+.profile-capture .group-head button.link { font-size: 13px; }
+.profile-capture .list-row > button.link, .profile-capture .list-row > .muted { flex: none; }
 .settings-actions { display: flex; gap: 8px; }
 .settings-actions button.primary { flex: 1; }
 .settings-actions button.danger { border-radius: 10px; padding-inline: 14px; }
@@ -508,9 +528,16 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 .chase-cards { list-style: none; margin: 0; padding: 0; border-top: 0.5px solid var(--separator); }
 .chase-cards li + li { border-top: 0.5px solid var(--separator); }
 .chase-card-line { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.flex-quarter { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px;
+  padding: 4px 0 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.flex-quarter progress { width: 100%; height: 5px; appearance: none; }
+.flex-quarter progress::-webkit-progress-bar { background: var(--fill-strong); border-radius: 99px; }
+.flex-quarter progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
 .chase-card-number { color: var(--muted); }
 .chase-card-points { margin-left: auto; font-weight: 600; }
 .chase-card-line .more { margin-right: 0; }
+/* A card gone from Chase's list: its number and a grey note instead of a balance. */
+.chase-cards li.missing .chase-card-points { font-weight: 400; color: var(--muted); }
 
 /* Hover hint (see dom.js). */
 .tip {

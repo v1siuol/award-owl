@@ -50,21 +50,24 @@
    **Alaska Airlines Atmos Rewards**：打开 Alaska Airlines 并授权读取 `www.alaskaair.com`。插件从 **Account Overview** 读取可兑换积分、当前会籍、会员号尾号和当年 Status Points。进度条显示下一档会籍差距和 12 月 31 日的资格截止日。[Atmos Rewards 会籍规则](https://news.alaskaair.com/loyalty/atmos-rewards-2026-expanded-status-earning-bew-partnerships-and-exclusive-perks-announced/)
    - **Wallet** 同步资金可用余额、账户内的旅行额度、升级券及折扣／同伴票，支持到期提醒和导出。权益列表加载不完整时保留原有数据。兑换码和支付卡信息不保存。[Alaska 折扣与同伴票说明](https://www.alaskaair.com/shared/tips/AboutDiscountCodes.aspx)
    **Bilt**：Bilt 在后台标签页里只加载积分、等级和 Bilt Cash，**从不加载交易记录**（实测：Rewards Activity 等了 22 秒什么都没有，Wallet 上 Bilt 卡的「Recent activity」也一直是空的），而前台不到 1 秒就全部出来。所以：
-   - **一键抓取**时，插件在**前台**新开一个标签页，依次读 **Wallet**（`/wallet`）和 **Rewards Activity**（`/rewards/activity`），读完切回你原来的标签页，再关掉它。切到前台会关掉插件弹窗，抓取照样跑完，结束后发通知，10 分钟内重新打开弹窗也能看到结果。读的时候如果你自己切到别的标签页，插件不会把你拉回来。
-   - **后台定时刷新和访问时自动刷新**不抢你的焦点，仍在后台只读 Wallet：积分、等级、Bilt Cash 会更新，最近消费读不到时沿用上次推算的过期日。
+   - **一键抓取**时，插件在**前台**新开一个标签页，依次读 **Personal information**（`/account/personal-information`，取 Member ID）、**Wallet**（`/wallet`）、**Status Tracker**（`/account/status-tracker`）和 **Rewards Activity**（`/rewards/activity`），读完切回你原来的标签页，再关掉它。切到前台会关掉插件弹窗，抓取照样跑完；读完回到你原来的标签页时，插件会把弹窗重新打开，结果显示在里面，不再发通知。如果你中途切去了别的标签页或别的程序（或 Chrome 早于 127，不支持重新打开弹窗），就改发通知，10 分钟内重新打开弹窗也能看到结果。读的时候如果你自己切到别的标签页，插件不会把你拉回来。
+   - **后台定时刷新和访问时自动刷新**不抢你的焦点，仍在后台读 Personal information、Wallet 和 Status Tracker：积分、等级、Bilt Cash 会更新，最近消费读不到时沿用上次推算的过期日。访问 Wallet 页面时也不再直接读这一页（它上面没有 Member ID），而是每天一次在后台把这几页一起读。
+   - **Member ID**：Bilt 只在「Account settings › Personal information」页面上显示会员号（「Member ID」后面 10 位数字）。插件先读这一页，确认是哪个账户，再读 Wallet、Status Tracker 和 Rewards Activity，所以同一个浏览器里几个人的 Bilt 账户各存一条（`bilt:` 加 Member ID 后 5 位），卡片上显示「尾号 …」。这一页还有姓名、生日和（网站已打码的）电话、邮箱：读取脚本只把「Member ID 1234567890」这一段文字带回来，其余内容不离开页面，保存的也只有后 5 位。没读到 Member ID 时这次不保存，免得写到别人的记录上。以前没有 Member ID 时存下的那条 Bilt 记录，第一次读到 Member ID 时会归到这个账户。后台标签页里这一页能不能显示 Member ID 还没实测；显示不出来时，后台刷新会在这一页超时，前台的一键抓取不受影响。Bilt 的账户设置是叠在别的页面上的浮层，网站有时会先把这一页转到 `/rewards/neighborhood?openAccountSettings=…`，大约一秒后页面自己打开设置、把地址改回来；插件会等它（最多 5 秒）再读，不会当成被转走。
    - 只读不点。`src/lib/bilt.js` 解析（2026 年 11 月对照真实页面核对过）：
    - 积分和等级读每个页面都有的账户菜单（平时隐藏）：`<a href="/rewards/activity">` 里的「Your Points 58,240」和 `<a href="/account/status-tracker">` 里的「Your Status Gold」。
+   - **会籍进度**从 Status Tracker 的年度累计积分和合格消费读取。两条进度条分别标出 Silver、Gold 和 Platinum 的门槛。卡片列出官网标明的当前等级有效期和升到下一档的差额。当前等级已覆盖下一整个日历年时，省略保级差额。关闭该账户的会籍进度跟踪后，同步会跳过这一页。[Bilt 会籍规则](https://support.biltrewards.com/hc/en-us/articles/5536520671117-How-do-you-earn-Bilt-Elite-Status)
    - Bilt Cash 读 Wallet 上「Redeem your Bilt Cash」后面的金额。Wallet 是分步加载的：金额先显示 $0.00 占位，Bilt 卡「Recent activity」里的日期又比金额晚约半秒。所以要等页头积分、非零金额、最近消费的日期都出来才读（页面上没有 Bilt 卡时不等最近消费）；一直是 $0.00 时保留上次的余额，并提示一句（Bilt Cash 真是 $0 时也会这样，可以忽略）。
    - Bilt 不显示积分过期日。Bilt Rewards 条款（"Account inactivity"）写的是 18 个月里没有下面任何一项，积分作废：通过账户交房租、用联名卡消费、兑换积分、参加 Bilt 的抽奖。所以按最近一次这类活动 + 18 个月推算，标注为推算值：
      - Wallet：选中的是 Bilt 卡时（「Bilt Palladium Card •••• 1234」到「Your card multipliers」之间），读它「Recent activity」里最近一笔消费的日期；还款、退款、credit 不算。只取日期，商户、金额、余额、账单一律不读、不存。轮播里选中的是别的关联卡时不读。
      - Rewards Activity：积分转出或兑换（「-10,000 pts」）都算；赚分只算用卡消费和房租（「2X Points on All Transactions」「+240 pts」），餐厅、Lyft、推荐等合作方送的积分不算。只列最近 14 天。
      - 两页读到的日期取较晚的那个。没看到这类记录时沿用上次的日期。
    - Bilt Cash 从 2026 年 10 月起按每笔赚到的月份 + 12 个月到期、先用旧的，但网页上没有分批明细，所以只记余额，不提醒到期。
-   - 页面上没有会员号，一个浏览器只记一个 Bilt 账户。
    **Chase Ultimate Rewards**：在「设置 › 网站」启用 Chase，点「一键抓取」。插件一次读取账户列表（`/account-selector`）中各张卡的积分，按卡尾号分别保存。Chase 直接打开积分首页（`/home`）时，插件会展开 **Choose account**、读取列表余额，然后关闭自己展开的列表。只有列表里的每张卡都读到可用积分后才保存，当前所选的卡片保持原样。
+   - Freedom Flex 卡下显示季度 5% 进度。在 Ultimate Rewards 选中这张卡，等积分首页显示季度进度后，点插件里的 Chase 刷新图标。页面显示返现时按 $75 画条，显示合格消费时按 $1,500 画条，只有数值进度条时显示百分比。只读到卡片列表时保留本季上次读数，进入新季度后显示「待同步」。
    - 同一个 Chase 账户列表中的卡合并为一张弹窗卡片，顶部显示积分合计，下方保留各卡余额。
+   - 一张卡从 Chase 的列表里消失（销卡或换了卡号）后，它仍留在这张弹窗卡片里，余额位置写「已不在列表」，悬停显示从哪天起不在、上次读到多少分。它不计入积分合计，不算「需要刷新」，也不会被当成另一个 Chase 账号；不需要了就在它右边的「…」里删除。之后又出现在列表里，就照常读取。两张卡的账号关掉一张时，剩下那张仍认作同一个账号（列表里只剩这个账号原有的卡）。
    - 需要登录时，点「前往 Chase 官网」，在 Chrome 标签页完成登录。页面显示余额后会自动接着抓取，即使关掉了访问时自动刷新。续抓最多等待 10 分钟。关闭官网标签页或在弹窗点「取消等待」即可结束。等待结束后，可从已打开的账户列表或积分首页点「从当前积分页读取」。
-   - 网站权限限于 `ultimaterewardspoints.chase.com`。读取脚本只返回卡尾号和可用积分所在的文字。积分在账户正常开放期间不过期。[Chase 积分规则](https://www.chase.com/personal/credit-cards/education/rewards-benefits/best-way-chase-points)
+   - 网站权限限于 `ultimaterewardspoints.chase.com`。读取脚本只返回余额匹配项（含卡尾号、可识别的 Freedom Flex 卡名）及季度进度读数。积分在账户正常开放期间不过期。[Chase 积分规则](https://www.chase.com/personal/credit-cards/education/rewards-benefits/best-way-chase-points)
 4. 每个网站的规则写在 `src/lib/programs.js` 里：要打开哪些页面、等什么出现、要点哪个按钮、怎么判断已登录。
 5. 结果存进 `chrome.storage.local`。会员号和卡号优先保存官网提供的最后 5 位。官网只显示 4 位时保存 4 位。旧的 4 位记录继续可读。
 6. 后台每 6 小时检查一次，按「提前 180 / 60 / 7 天」发通知（可在设置里改）。错过的提醒会补发，每个档位只发一次。券列表超过 30 天没刷新也会提醒；点通知会打开对应网站的账户页面。
@@ -90,7 +93,19 @@
   - 只在这个浏览器里保持登录时有效。这些网站的登录本来就会过期（几小时到几天不等），插件没法替你保持登录。登录失效时会发一次「需要重新登录」的通知，不会反复打开标签页（每次尝试后至少间隔 20 小时；点「一键抓取」也算一次尝试）。
   - 某个网站连续 2 次定时刷新都要重新登录，就暂停它的定时刷新，不再在后台为它打开标签页；数据旧了照常发「该刷新了」的提醒。那个网站卡片上的更新时间悬停会说定时刷新已暂停；点卡片的刷新图标去登录。任何一次读到数据（登录后续读、一键抓取、访问时刷新）都会让它恢复。
 - **登录后续读**：点「需要重新登录」的通知，或没登录的网站卡片上的刷新图标、抓取结果里的「登录 xxx.com」，插件会打开那个网站，并在 10 分钟内等你登录：这个标签页一显示已登录（同访问时刷新的页头判断），就自己去读账户页，结果显示在弹窗里（不另发通知：登录的就是你自己，打开弹窗就能看到）。和「访问时刷新」开没开无关。等待期间弹窗顶部显示「等待登录 …」，可以「回到网站」或「取消等待」；关掉那个标签页也会结束等待。Chase 用自己的流程（见上面 Chase 一节），按钮和通知的用法一样，读完同样不发通知。
-  - 只能刷新当前登录的那个账号。
+  - 账户页先加载出来、读的时候网站才把标签页转去登录页（Hyatt 登录过期时就会这样），同样按没登录处理：结果里给出登录按钮，不会报「页面还没加载出内容」。
+  - 只能刷新当前登录的那个账号。定时刷新和访问时刷新也只看这个网站上次读到的那个账号是否该刷新：另一个账号刚读过，不会挡住它。不知道当前登录的是谁时（比如上次没登录），按这个网站所有账号里最旧的那个算。
+
+## Profile（多人账户）
+
+一个 Chrome profile 里每个网站同时只能登录一个账户，所以要管家里几个人的账户，就在同一个浏览器里轮流登录。插件用 profile 把每个人的账户分开：
+
+- 默认只有一个 profile（「我」），这时界面上看不到任何跟 profile 有关的东西。在「设置 › Profile」里可以添加、改名和删除；删除 profile 会一起删掉它名下账户的本地数据，最后一个 profile 删不掉。
+- 有两个以上时，弹窗顶部出现切换栏，一次只显示一个 profile 的账户、到期汇总和顶部提示。别的 profile 有快到期的项目（橙点）或需要刷新的账户（灰点）时，它的标签上有个圆点，悬停写明是哪些。
+- **新读到的账户**（插件没见过的会员号）记到当前 profile；已经存过的账户不管在哪个 profile 下读到，都留在原来的 profile。记错了可以在卡片右上角的「…」里「移到「xx」」（Chase 是整组一起移）。
+- **抓取某个人的账户**：添加 profile 后，或在设置里点它的「抓取账户」，主页面会列出开启的网站，每个都有「登录并抓取」。点了会打开那个网站，等你退出当前登录的账户、再登录这个人的账户，读完自动记到这个 profile（流程和卡片上的「切换账户并抓取」一样，见「登录后续读」）。没有账户的网站不用管。一个 profile 还没有账户时，切到它就直接显示这个列表。
+- **刷新状态对所有 profile 的账户都检查**：每个账户超过设置的天数没更新都会进「需要刷新」和「该刷新了」通知，不管它的网站当前登录的是谁。网站当前登录的是别的账户时，卡片上写「网站当前登录的是老婆的尾号 …」，卡片的刷新图标和顶部按钮都是「切换账户并抓取」，通知也会这么提示。工具栏角标和到期通知统计所有 profile；通知标题前写 profile 名（「老婆 · World of Hyatt 尾号 …：券快过期」）。
+- 设置（网站开关、提醒天数、自动刷新）对所有 profile 通用。导出的 CSV 多一列 `profile`，JSON 带上 profile 列表。
 
 页面还没渲染完时，自动抓取不会用空的券列表覆盖已经存的数据。
 
@@ -110,6 +125,8 @@
 截图或分享前，点右上角齿轮左边的眼睛图标（点了变成闭眼，旁边写着「已隐藏」）：会员号变成「尾号 •••••」，积分 / 里程 / PlusPoints 余额变成「•••••」，Bilt Cash、TravelBank、Hilton 合格消费和各种额度的金额变成「$•••」，抓取结果里的这些数字也一样。会籍、券名、到期日、剩余时间和保级进度（房晚、PQP / PQF）保留。打开时导出的 CSV / JSON 也打码（文件名带 `-masked`，账户写成 `hyatt:*****`），按钮上会注明。再点一下恢复；开关会记住。规则在 `src/lib/mask.js`。
 
 每个网站显示自己的图标：插件用 `favicon` 权限读取 Chrome 本地缓存的网站图标（不联网），读不到时显示带品牌色的缩写。删除某个账户的本地数据在卡片右上角的「…」里。
+
+不是每个人都在冲会籍：在有会籍进度的卡片上点「…」›「不跟踪会籍进度」，这个账户的卡片就不再显示进度条（会籍标签照常显示），抓取结果不报房晚、PQP 这类进度变化，导出也不含进度。Hyatt 的 Account Overview 和 IHG 的 Earning Summary 只用来读进度，这时刷新会跳过这一页，少开一个页面。已存的进度数据保留；选「跟踪会籍进度」恢复，下次刷新再读最新的。这个选择跟着账户走（存在账户记录里），换 profile、改尾号都不会丢。
 
 账户卡片的顺序可以自己排：拖卡片标题左边的「⠿」（鼠标移到卡片上才明显），或用 Tab 选中它再按上下方向键。顺序存在弹窗自己的 `localStorage` 里，新加的账户排在最后。
 
@@ -137,7 +154,7 @@ python3 scripts/make-icons.py  # 重新生成图标
 python3 -m http.server 8765    # 然后打开 http://127.0.0.1:8765/dev/preview.html 预览弹窗
 ```
 
-`dev/preview.html` 用模拟的 `chrome.*` API 和 `test/fixtures/` 里的账户样例加载弹窗。查询参数包括 `?empty=1`（无数据）、`?auto=1`（打开自动功能）、`?perm=0&grant=0`（模拟拒绝授权）、`?login=0`（所选项目都没登录）以及 `?united=0`（United 没登录）。
+`dev/preview.html` 用模拟的 `chrome.*` API 和 `test/fixtures/` 里的账户样例加载弹窗。查询参数包括 `?empty=1`（无数据）、`?auto=1`（打开自动功能）、`?perm=0&grant=0`（模拟拒绝授权）、`?login=0`（所选项目都没登录）、`?united=0`（United 没登录）以及 `?profiles=1`（两个 profile；加 `&twohyatt=1` 时第二个 Hyatt 账户是「老婆」的，加 `&empty2=1` 时「老婆」还没有账户）。`?all=1&chasegone=1` 显示一张已不在 Chase 列表里的卡。
 
 `dev/read-page-test.html` 在真浏览器里测 `readPage()`，模拟延迟渲染、「Show more」分页、滚动懒加载，以及不该被点的链接和表单。`dev/read-page-open-test.html` 测 Marriott 的 Awards 面板。`dev/read-page-hilton-test.html` 测 Hilton 的奖励弹窗，包括当前券比已使用的券更晚加载的情况。页面上都显示 PASS / FAIL。
 
@@ -158,7 +175,8 @@ python3 -m http.server 8765    # 然后打开 http://127.0.0.1:8765/dev/preview.
 | `src/lib/schedule.js` | 判断后台刷新该不该跑 |
 | `src/lib/hyatt.js`、`marriott.js`、`hilton.js`、`ihg.js`、`united.js`、`delta.js`、`american.js`、`alaska.js`、`bilt.js`、`chase.js` | 各计划的账户页面解析 |
 | `src/lib/awards.js` | 两边共用的券分类、去重 |
-| `src/lib/store.js` | 合并多次抓取、生成弹窗数据 |
+| `src/lib/store.js` | 合并多次抓取、生成弹窗数据（按 profile） |
+| `src/lib/profiles.js`、`signed-in.js` | Profile 列表和账户归属；网站当前登录的是哪个账户、登录等待在等谁 |
 | `src/lib/reminders.js` | 计算该发哪些提醒 |
 | `src/lib/tiers.js` | 酒店会籍门槛和离下一级的差距 |
 | `src/lib/dates.js`、`text.js`、`export.js` | 日期、HTML 转文本、CSV/JSON 导出 |

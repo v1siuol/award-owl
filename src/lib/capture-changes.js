@@ -18,6 +18,48 @@ export function trackCapture(updates, { before, after, replacedKey }) {
   updates.set(after.accountKey, { before: prior ? prior.before : before, after });
 }
 
+// What a read changed in the account's tier progress: the numbers, then the gap to the next tier.
+function progressChanges(before, after) {
+  const changes = [];
+  const metrics = [
+    ['PQP', before?.premierProgress?.pqp, after.premierProgress?.pqp],
+    ['PQF', before?.premierProgress?.pqf, after.premierProgress?.pqf],
+  ];
+  for (const [label, oldValue, newValue] of metrics) {
+    if (newValue != null && oldValue !== newValue) {
+      changes.push(`${label} ${oldValue != null ? `${formatPoints(oldValue)} → ` : ''}${formatPoints(newValue)}`);
+    }
+  }
+  const tierProgress = after.tierProgress;
+  if (tierProgress) {
+    const previous = before?.tierProgress?.year === tierProgress.year ? before.tierProgress : null;
+    const labels = { nights: `${tierProgress.year} 年房晚`, basePoints: '基础积分', qualifyingPoints: '合格积分',
+      stays: '入住次数', eligibleSpend: '合格消费', mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points' };
+    const changesToProgress = Object.entries(labels).flatMap(([key, label]) => {
+      const value = tierProgress[key];
+      const old = previous?.[key];
+      if (value == null || value === old) return [];
+      const format = key === 'eligibleSpend' ? (amount) => creditAmount({ amount, currency: 'USD' }) : formatPoints;
+      return `${label} ${old != null ? `${format(old)} → ` : ''}${format(value)}`;
+    });
+    if (changesToProgress.length) {
+      changes.push(...changesToProgress);
+      const gap = tierGapText(after.program, tierProgress, after.account?.tier);
+      if (gap) {
+        const deadline = tierDeadline(tierProgress);
+        changes.push(after.program === 'bilt' ? `${gap}（年度累计至 ${deadline}）` : `${gap}（${deadline} 截止）`);
+      }
+    }
+  }
+
+  const progress = after.premierProgress;
+  if (progress && (progress.pqp !== before?.premierProgress?.pqp || progress.pqf !== before?.premierProgress?.pqf)) {
+    const gap = premierGapText(progress, after.account?.tier);
+    if (gap) changes.push(`${gap}（${premierDeadline(progress)} 截止）`);
+  }
+  return changes;
+}
+
 export const captureChanges = (saved, today, settings) => captureChangeDetails(saved, today, settings).changes;
 
 export function captureChangeDetails(saved, today, settings) {
@@ -52,39 +94,8 @@ export function captureChangeDetails(saved, today, settings) {
   }
 
   changes.push(...balanceChanges(before, after));
-  const metrics = [
-    ['PQP', before?.premierProgress?.pqp, after.premierProgress?.pqp],
-    ['PQF', before?.premierProgress?.pqf, after.premierProgress?.pqf],
-  ];
-  for (const [label, oldValue, newValue] of metrics) {
-    if (newValue != null && oldValue !== newValue) {
-      changes.push(`${label} ${oldValue != null ? `${formatPoints(oldValue)} → ` : ''}${formatPoints(newValue)}`);
-    }
-  }
-  const tierProgress = after.tierProgress;
-  if (tierProgress) {
-    const previous = before?.tierProgress?.year === tierProgress.year ? before.tierProgress : null;
-    const labels = { nights: `${tierProgress.year} 年房晚`, basePoints: '基础积分', qualifyingPoints: '合格积分',
-      stays: '入住次数', eligibleSpend: '合格消费', mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points' };
-    const changesToProgress = Object.entries(labels).flatMap(([key, label]) => {
-      const value = tierProgress[key];
-      const old = previous?.[key];
-      if (value == null || value === old) return [];
-      const format = key === 'eligibleSpend' ? (amount) => creditAmount({ amount, currency: 'USD' }) : formatPoints;
-      return `${label} ${old != null ? `${format(old)} → ` : ''}${format(value)}`;
-    });
-    if (changesToProgress.length) {
-      changes.push(...changesToProgress);
-      const gap = tierGapText(after.program, tierProgress, after.account?.tier);
-      if (gap) changes.push(`${gap}（${tierDeadline(tierProgress)} 截止）`);
-    }
-  }
-
-  const progress = after.premierProgress;
-  if (progress && (progress.pqp !== before?.premierProgress?.pqp || progress.pqf !== before?.premierProgress?.pqf)) {
-    const gap = premierGapText(progress, after.account?.tier);
-    if (gap) changes.push(`${gap}（${premierDeadline(progress)} 截止）`);
-  }
+  // Tier progress the user does not track (record.progressOff) is not news.
+  if (!after.progressOff) changes.push(...progressChanges(before, after));
 
   const activeAwards = (record) => new Map(rewardEntries(record)
     .filter((award) => !award.expiresAt || award.expiresAt >= today)

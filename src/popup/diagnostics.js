@@ -2,6 +2,7 @@
 // are on screen against what is stored, and how a run's line was laid out; and the top line's kind.
 // Counts and codes only.
 
+import { profileSlot } from '../lib/profiles.js';
 import { PROGRAMS } from '../lib/programs.js';
 import { send } from './ui.js';
 
@@ -19,9 +20,12 @@ function report(event, program, fields, revision) {
 
 // The top line, once per kind / sites / reason while the popup is open. Nothing is said for a popup
 // that opens with no line; a line that goes away while it is open is logged as kind=none.
-export function reportHint(step) {
+export function reportHint(step, dashboard) {
   if (!step && !lastReports.has('hint|')) return;
-  report('hint', '', step ? { kind: step.kind, programs: step.programs, reason: step.reason } : { kind: 'none' });
+  const sites = (accounts) => [...new Set(accounts.map((account) => account.program))];
+  report('hint', '', { kind: step?.kind ?? 'none', programs: step?.programs, reason: step?.reason,
+    current: profileSlot(dashboard.profiles, dashboard.currentProfile), visible: sites(dashboard.accounts),
+    captured: sites(dashboard.allAccounts ?? dashboard.accounts) });
 }
 
 export function reportAwardsRender(root, dashboard, status) {

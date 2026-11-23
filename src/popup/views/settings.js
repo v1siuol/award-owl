@@ -8,6 +8,7 @@ import { requestHostPermission, siteNames } from '../permissions.js';
 import { THEMES, applyTheme, refresh, render, report, savedTheme, send, showError, ui, writePref } from '../ui.js';
 import { notifySettingsRows } from './notifications.js';
 import { programSwitches } from './programs.js';
+import { profileSettings } from './profiles.js';
 
 // The debug log: shown in a read-only box before copying, so the user sees exactly what leaves.
 async function loadDebugLog() {
@@ -180,6 +181,7 @@ export function settingsView() {
       h('span', { class: 'row-value', 'data-tip': siteNames(authorized) }, `已授予 ${authorized.length} 个网站`,
         h('button', { type: 'button', class: 'link quiet', onclick: () => revokePermissions(ALL_ORIGINS, `${authorized.length} 个网站`, 'sites') }, '收回')))
       : null),
+    profileSettings(noticeView('profiles')),
     group({
       title: '自动刷新',
       note: noticeView('refresh'),

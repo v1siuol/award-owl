@@ -4,9 +4,11 @@
 // field passes a check that lets through program and page ids from programs.js, codes
 // (letters, hyphens and dots only: no digits), durations, counts and booleans. Page content, URLs,
 // member numbers, names, balances, amounts, award names and dates have no way in. The one free
-// text, an exception's message, goes through sanitizeMessage first. Pure: no chrome.* here.
+// text, an exception's message, goes through sanitizeMessage first. Where a tab that left its page
+// went keeps only its path, masked by sitePath. Pure: no chrome.* here.
 
 import { PROGRAMS } from './programs.js';
+import { MAX_PROFILES } from './profiles.js';
 import { FIELDS } from './read-options.js';
 
 export const LOG_LIMIT = 500;
@@ -55,18 +57,55 @@ export function sanitizeMessage(value) {
     .slice(0, 120);
 }
 
+// Where a tab went, as the path alone ("/account/home"): no host, query or fragment. Runs of
+// digits become "#", a segment that is not plain words (an id, a token, encoded text) becomes "*",
+// and past six segments "…" stands for the rest. Takes a URL, or a path this already cleaned (the
+// log is checked again when it is shown).
+const PATH_SEGMENTS = 6;
+export function sitePath(value) {
+  if (typeof value !== 'string' || !value) return undefined;
+  let path = value;
+  if (!value.startsWith('/')) {
+    try {
+      path = new URL(value).pathname;
+    } catch {
+      return undefined;
+    }
+  }
+  const segments = path.split('/').slice(1);
+  const shown = segments.slice(0, PATH_SEGMENTS).map((segment) => {
+    const masked = segment.replace(/\d+/g, '#');
+    return !segment || (masked.length <= 40 && /^[a-z#]+(?:[-_.][a-z#]+)*$/i.test(masked)) ? masked : '*';
+  });
+  return `/${shown.join('/')}${segments.length > PATH_SEGMENTS ? '/…' : ''}`;
+}
+
+const slot = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_PROFILES ? v : undefined;
+const entry = oneOf('toolbar', 'setup', 'account', 'hint', 'regrant');
 const EVENTS = {
+  'run.join': { program, source: code, running: code },
+  'login.wait': { program, phase: oneOf('started', 'retargeted', 'other-account'), targetedAccount: bool, targetedProfile: bool },
+  'capture.click': { entry, scope: oneOf('all', 'selected'), requested: programs, eligible: programs },
+  'capture.dispatch': { programs, reason: oneOf('start', 'joined', 'no-selection', 'no-permission') },
+  'capture.save': { program, source: code, current: slot, owner: slot, created: count, updated: count },
+  'profile.edit': { action: oneOf('switch', 'add', 'rename', 'delete', 'move'), ok: bool,
+    previous: slot, current: slot, target: slot, affected: count, programs },
+  'account.delete': { program, owner: slot },
+  'auto.check': { program, trigger: oneOf('visit', 'follow-up', 'startup', 'alarm'), due: bool,
+    reason: oneOf('busy', 'recent-visit', 'off', 'not-selected', 'no-permission', 'today', 'signed-out',
+      'never', 'stale', 'fresh', 'needs-login', 'recent-attempt', 'no-window', 'no-records', 'check-failed', 'checking'), programs },
   // The service worker started; tabs a stopped worker left open were closed.
   'worker.start': { orphanTabs: count },
   'run.start': { program, source: code, foreground: bool },
   // One account page of a run: how long it took and what came of it.
   // checks: the conditions the read waited on (element, elementText, text, signedOut) as last seen;
   // anchors: how many elements each selector it relies on found; found: what the parse got;
-  // landed: where a tab that left the page went instead (a sign-in page, elsewhere on the site…).
+  // landed: where a tab that left the page went instead (a sign-in page, elsewhere on the site…);
+  // landedPath: that page's path, for a sign-in page or one on the same site.
   page: {
     program, page, ok: bool, reason: code, loadMs: ms, readMs: ms, dataAfterMs: ms, waitedMs: ms, ready: bool,
     blocked: fields, balance: bool, awards: count, warnings: count, found, checks: flags, anchors: counts, source: code,
-    landed: oneOf('sign-in', 'same-site', 'other-site', 'hidden'),
+    landed: oneOf('sign-in', 'same-site', 'other-site', 'hidden'), landedPath: sitePath,
   },
   // Where a run stood when its time ran out (see capture-policy.js timeoutDetail).
   timeout: { program, page, phase: code, phaseMs: ms, tab: code, stage: code, dataSeen: bool, signedOut: bool, checks: flags },
@@ -92,12 +131,14 @@ const EVENTS = {
   },
   // The line at the top of the popup (lib/next-step.js), when it changes: which kind, for which
   // sites and why (stale: no-awards, old or mixed). kind=none: it went away while the popup was open.
-  hint: { kind: code, programs, reason: code },
+  hint: { kind: code, programs, reason: code, current: slot, visible: programs, captured: programs },
   // A system notification: its kind (the first part of its id, see notificationFields) and site,
   // and whether it was handed to Chrome. reason when not: setting-off, chrome-denied, create-failed.
   notify: { kind: code, program, shown: bool, reason: code },
+  // One-click reopened the popup a read in front had closed (in place of its notification), or why not.
+  'popup.reopen': { ok: bool, reason: oneOf('moved-on', 'unfocused', 'unsupported', 'failed') },
   // Site permissions granted or taken back, in the popup or in Chrome's own extension menu.
-  permission: { granted: programs, revoked: programs },
+  permission: { granted: programs, revoked: programs, denied: programs },
   error: { where: code, program, request: code, message: sanitizeMessage },
 };
 

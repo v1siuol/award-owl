@@ -12,18 +12,23 @@ import { armLogin, cancelLogins, disarmLogin, pruneLogins, readLoginNow, startLo
 import { clearLog, logEvent, readLog } from './debug.js';
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
-import { clearStorage, dashboardData, exclusive, hasHostPermission, loadSettings, loadState, updateSettings } from './state.js';
+import { MAX_PROFILES, freeProfileName, isProfileId, profileSlot } from '../lib/profiles.js';
+import { clearStorage, dashboardData, editProfiles, exclusive, hasHostPermission, loadSettings, loadState, updateSettings } from './state.js';
 
 const SETTING_KEYS = ['reminderDays', 'staleDays', 'autoCapture', 'autoRefreshDays', 'notifications'];
+// An account key from the popup ("hyatt:6789A"), or null.
+const expectedAccount = (msg) => (typeof msg.expect === 'string' && /^[a-z]+:[\w-]{1,40}$/i.test(msg.expect) ? msg.expect : null);
+// A profile id from the popup (lib/profiles.js), or null. Whether it exists is checked where it is used.
+const profileParam = (msg) => (isProfileId(msg.profile) ? msg.profile : null);
 
 async function exportData(format, masked = false) {
-  const { records: stored } = await loadState();
+  const { records: stored, profiles } = await loadState();
   if (!Object.keys(stored).length) return { ok: false, error: '还没有数据可以导出。' };
   // "Hide numbers" mode in the popup: an export meant for sharing, without member numbers or amounts.
   const records = masked ? maskRecords(stored) : stored;
   const today = todayISO();
   const csv = format === 'csv';
-  const body = csv ? toCSV(records, today) : toJSON(records);
+  const body = csv ? toCSV(records, today, profiles) : toJSON(records, undefined, profiles);
   await chrome.downloads.download({
     url: `data:${csv ? 'text/csv' : 'application/json'};charset=utf-8,${encodeURIComponent(body)}`,
     filename: `award-owl-${today}${masked ? '-masked' : ''}.${csv ? 'csv' : 'json'}`,
@@ -107,18 +112,21 @@ const handlers = {
   },
   async armLogin(msg) {
     await disarmOneClick();
-    await armLogin(String(msg.programId), msg.currentPage === true);
+    await armLogin(String(msg.programId), msg.currentPage === true, expectedAccount(msg), profileParam(msg));
     return { ok: true };
   },
-  async disarm() {
+  async disarm(msg) {
+    if (Array.isArray(msg.deniedCapture)) logEvent('permission', { denied: msg.deniedCapture });
     await Promise.all([disarmOneClick(), disarmLogin()]);
     return { ok: true };
   },
   // programIds: only these sites (a card's own button); none for every synced site.
   oneClick: (msg) => oneClick(Array.isArray(msg.programIds) ? msg.programIds.map(String) : null),
   // Sign in again, then read: any program (Chase through its own flow).
-  startLogin: (msg) => startLogin(String(msg.programId), msg.currentPage === true),
-  startChaseLogin: (msg) => startChaseLogin(msg.currentPage === true),
+  // expect: a card's own account (lib/signed-in.js), to wait until the site is signed in as that one;
+  // profile: to wait until it is signed in as an account of that profile, or a new one for it.
+  startLogin: (msg) => startLogin(String(msg.programId), msg.currentPage === true, expectedAccount(msg), profileParam(msg)),
+  startChaseLogin: (msg) => startChaseLogin(msg.currentPage === true, expectedAccount(msg), profileParam(msg)),
   loginReadNow: (msg) => readLoginNow(String(msg.programId)),
   async cancelChaseLogin() {
     await cancelChaseLogin();
@@ -162,11 +170,82 @@ const handlers = {
     await runChecks();
     return { ok: true, dashboard: await dashboardData() };
   },
-  deleteAccount: (msg) =>
+  // --- Profiles (lib/profiles.js) ---------------------------------------------------------------
+  // The profile the popup shows, which new accounts join.
+  async setCurrentProfile(msg) {
+    const profile = profileParam(msg);
+    await editProfiles('switch', profile, (state) => (state.profiles.some(({ id }) => id === profile) ? { currentProfile: profile } : {}));
+    return { ok: true, dashboard: await dashboardData() };
+  },
+  // A new profile becomes the current one, so the accounts read next are its.
+  async addProfile(msg) {
+    const result = await editProfiles('add', null, ({ profiles }) => {
+      const name = freeProfileName(profiles, msg.name);
+      if (!name) return { error: '请填写名字。' };
+      if (profiles.length >= MAX_PROFILES) return { error: `最多 ${MAX_PROFILES} 个 profile。` };
+      const id = `p${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
+      return { profiles: [...profiles, { id, name }], currentProfile: id, id };
+    });
+    if (result.error) return { ok: false, error: result.error };
+    return { ok: true, profile: result.id, dashboard: await dashboardData() };
+  },
+  async renameProfile(msg) {
+    const profile = profileParam(msg);
+    const result = await editProfiles('rename', profile, ({ profiles }) => {
+      if (!profiles.some(({ id }) => id === profile)) return { error: '没有这个 profile。' };
+      const others = profiles.filter(({ id }) => id !== profile);
+      const name = freeProfileName(others, msg.name);
+      if (!name) return { error: '请填写名字。' };
+      return { profiles: profiles.map((item) => (item.id === profile ? { ...item, name } : item)) };
+    });
+    if (result.error) return { ok: false, error: result.error };
+    return { ok: true, dashboard: await dashboardData() };
+  },
+  // Deletes the profile and its accounts' data. The last profile stays.
+  async deleteProfile(msg) {
+    const profile = profileParam(msg);
+    const result = await editProfiles('delete', profile, ({ profiles, records }) => {
+      if (!profiles.some(({ id }) => id === profile)) return { error: '没有这个 profile。' };
+      if (profiles.length === 1) return { error: '至少要留一个 profile。' };
+      const kept = Object.fromEntries(Object.entries(records).filter(([, record]) => record.profile !== profile));
+      return { profiles: profiles.filter(({ id }) => id !== profile), records: kept };
+    });
+    if (result.error) return { ok: false, error: result.error };
+    await cancelLogins({ profile });
+    await cancelChaseLogin(null, profile);
+    await runChecks();
+    return { ok: true, dashboard: await dashboardData() };
+  },
+  // Accounts read for the wrong profile (a Chase card's whole group comes along: accountKeys).
+  async moveAccounts(msg) {
+    const profile = profileParam(msg);
+    const keys = Array.isArray(msg.accountKeys) ? msg.accountKeys.map(String) : [];
+    const result = await editProfiles('move', profile, ({ profiles, records }) => {
+      if (!profiles.some(({ id }) => id === profile)) return { error: '没有这个 profile。' };
+      const moved = Object.fromEntries(Object.entries(records).map(([key, record]) => [key, keys.includes(key) ? { ...record, profile } : record]));
+      return { records: moved };
+    });
+    if (result.error) return { ok: false, error: result.error };
+    return { ok: true, dashboard: await dashboardData() };
+  },
+  // Track an account's tier progress or not (lib/store.js progressOff).
+  setProgressTracking: (msg) =>
     exclusive(async () => {
       const { records } = await loadState();
+      const record = records[msg.accountKey];
+      if (!record) return { ok: false, error: '没有这条记录。' };
+      if (msg.on === true) delete record.progressOff;
+      else record.progressOff = true;
+      await chrome.storage.local.set({ records });
+      return { ok: true };
+    }),
+  deleteAccount: (msg) =>
+    exclusive(async () => {
+      const { records, profiles } = await loadState();
+      const removed = records[msg.accountKey];
       delete records[msg.accountKey];
       await chrome.storage.local.set({ records });
+      if (removed) logEvent('account.delete', { program: removed.program, owner: profileSlot(profiles, removed.profile) });
       await runChecksUnlocked();
       return { ok: true };
     }),
@@ -177,7 +256,7 @@ const handlers = {
   },
   // The popup's own counts (fields.program says whose); cleanEvent keeps only what its schema allows.
   async popupDiagnostic({ event, fields }) {
-    if (!['awards.view', 'awards.status', 'hint'].includes(event)) return { ok: false };
+    if (!['awards.view', 'awards.status', 'hint', 'capture.click'].includes(event)) return { ok: false };
     logEvent(event, { ...fields });
     return { ok: true };
   },

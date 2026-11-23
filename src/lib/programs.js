@@ -5,7 +5,11 @@
 //              account header; a refresh stops there if it fails (usually signed out).
 //              Optional per page: requiresOverviewMember, shouldVisit(record),
 //              foregroundOnly, returnsToAccount (a note when the site sends the tab back to
-//              an account page because this page has nothing to show).
+//              an account page because this page has nothing to show), progressOnly (the page
+//              is read only for tier progress: skipped for an account whose progress the user
+//              does not track, record.progressOff), via(url) (an address the site may send the
+//              tab to first, and leaves for the page by itself: the run waits a few seconds for
+//              the tab to move on before it reads).
 // readOptions: what readPage should wait for and click on a given page (contract: read-options.js).
 // signedIn:    a selector whose text is the member's name when signed in, and says
 //              "Sign In / Join" when not.
@@ -24,7 +28,10 @@
 import { ALASKA, alaskaReadOptions, alaskaSignedIn, isAlaskaOverview, isAlaskaUrl, isAlaskaWallet, parseAlaskaPage } from './alaska.js';
 import { AMERICAN, americanReadOptions, americanSignedIn, isAmericanOverview, isAmericanTravelCredits,
   isAmericanUrl, parseAmericanPage } from './american.js';
-import { BILT, isBiltActivityPage, isBiltUrl, isBiltWalletPage, parseBiltPage } from './bilt.js';
+import {
+  BILT, BILT_MEMBER_ID, isBiltActivityPage, isBiltProfilePage, isBiltProfileWaypoint, isBiltStatusPage, isBiltUrl, isBiltWalletPage,
+  parseBiltPage,
+} from './bilt.js';
 import { CHASE, chaseReadOptions, chaseSignedIn, isChaseAccountPage, parseChasePage } from './chase.js';
 import { DELTA, deltaReadOptions, deltaSignedIn, isDeltaCertificates, isDeltaOverview, isDeltaUrl, parseDeltaPage } from './delta.js';
 import { HILTON, hiltonReadOptions, hiltonSignedIn, isHiltonAccountPage, isHiltonUrl, parseHiltonPage } from './hilton.js';
@@ -48,7 +55,7 @@ const hyatt = {
   pages: [
     { page: 'awards', label: 'My Awards', url: HYATT.awardsUrl, matches: isAwardsPage },
     { page: 'activity', label: 'Account Activity', url: HYATT.activityUrl, matches: isActivityPage },
-    { page: 'overview', label: 'Account Overview', url: HYATT.overviewUrl, matches: isAccountOverviewPage },
+    { page: 'overview', label: 'Account Overview', url: HYATT.overviewUrl, matches: isAccountOverviewPage, progressOnly: true },
   ],
   // The account header renders before the lists, so wait for the list itself or its empty message.
   readOptions(url) {
@@ -143,7 +150,8 @@ const ihg = {
   pages: [
     { page: 'overview', label: 'Overview', url: IHG.overviewUrl, matches: isIhgOverviewPage },
     { page: 'awards', label: 'Free Nights', url: IHG.freeNightsUrl, matches: isIhgAwardsPage, requiresOverviewMember: true },
-    { page: 'progress', label: 'Earning Summary', url: IHG.progressUrl, matches: isIhgProgressPage, requiresOverviewMember: true },
+    { page: 'progress', label: 'Earning Summary', url: IHG.progressUrl, matches: isIhgProgressPage, requiresOverviewMember: true,
+      progressOnly: true },
     { page: 'activity', label: 'Account Activity', url: IHG.activityUrl, matches: isIhgActivityPage, requiresOverviewMember: true,
       shouldVisit: (record) => record?.account?.tier === 'Club Member' && !record.points?.expiresAt },
   ],
@@ -257,27 +265,37 @@ const bilt = {
   origins: BILT.origins,
   openUrl: BILT.walletUrl,
   isSiteUrl: isBiltUrl,
-  isAccountPage: (url) => isBiltWalletPage(url) || isBiltActivityPage(url),
+  isAccountPage: (url) => isBiltProfilePage(url) || isBiltStatusPage(url) || isBiltWalletPage(url) || isBiltActivityPage(url),
   // In a background tab Bilt loads points, status and Bilt Cash, but never transactions: neither
   // Wallet's card "Recent activity" nor Rewards Activity. So one-click reads Bilt in a foreground
   // tab (and hands the user's tab back after); scheduled refreshes stay in the background, read
   // Wallet only, and keep the stored activity date.
   foregroundRead: true,
+  // Only Personal information shows the Member ID, so it comes first and says whose account the
+  // other two pages are (requiresOverviewMember): several people's Bilt accounts stay apart.
   pages: [
-    { page: 'wallet', label: 'Wallet', url: BILT.walletUrl, matches: isBiltWalletPage },
-    { page: 'activity', label: 'Rewards Activity', url: BILT.activityUrl, matches: isBiltActivityPage, foregroundOnly: true },
+    { page: 'profile', label: 'Personal information', url: BILT.profileUrl, matches: isBiltProfilePage, via: isBiltProfileWaypoint },
+    { page: 'wallet', label: 'Wallet', url: BILT.walletUrl, matches: isBiltWalletPage, requiresOverviewMember: true },
+    { page: 'status', label: 'Status Tracker', url: BILT.statusUrl, matches: isBiltStatusPage, requiresOverviewMember: true, progressOnly: true },
+    { page: 'activity', label: 'Rewards Activity', url: BILT.activityUrl, matches: isBiltActivityPage, foregroundOnly: true,
+      requiresOverviewMember: true },
   ],
   // Wait for both the account menu's points value and the page's own content: the activity list
   // briefly shows an empty state while loading, and the menu values arrive separately.
   // Nothing is expanded or clicked: Wallet also shows card payments.
   readOptions(url) {
+    // Personal information also shows the name, date of birth, phone and email: only the Member ID
+    // text comes back from it.
+    if (isBiltProfilePage(url)) return { ready: { text: BILT_MEMBER_ID }, snapshotReadyText: true, expand: false };
     const menu = { selector: 'a[href="/rewards/activity"]', selectorText: '^your points\\s*\\d', all: true };
+    if (isBiltStatusPage(url)) return { ready: { text: 'progress to[\\s\\S]*?(?:\\d[\\d,]*\\s+points\\b[\\s\\S]*?\\$[\\d,.]+\\s+spend\\b|spending\\s+\\$[\\d,.]+\\s+more in eligible spend)' }, expand: false };
     if (isBiltActivityPage(url)) return { ready: { ...menu, text: '[+\\-−]\\s?\\d[\\d,]* pts' }, expand: false };
     // Wallet loads in steps: "$0.00" is a placeholder until the Bilt Cash balance arrives, and the
     // Bilt card's "Recent activity" dates come about half a second after that. Wait for a non-zero
-    // amount and, when the card panel has a Recent activity list, for its first date.
+    // amount and, when the card panel has a Recent activity list, for its first date: "Today",
+    // "Yesterday" or "November 18, 2026" (the newest rows have the first two, checked November 2026).
     const cash = '(?=[\\s\\S]*redeem your bilt cash\\s*\\$\\s?(?!0+(?:\\.0+)?(?![\\d.,]))\\d)';
-    const recent = '(?:(?![\\s\\S]*recent activity)|(?=[\\s\\S]*recent activity\\s+view all\\s+[a-z]+ \\d{1,2}, \\d{4}))';
+    const recent = '(?:(?![\\s\\S]*recent activity)|(?=[\\s\\S]*recent activity\\s+view all\\s+(?:[a-z]+ \\d{1,2}, \\d{4}|today|yesterday)\\b))';
     // A background tab never gets Bilt Cash or the card's recent activity: waiting for them there
     // only ran out the 20 seconds. The menu's points value is all a background read waits for.
     return { ready: { ...menu, text: `^${cash}${recent}` },

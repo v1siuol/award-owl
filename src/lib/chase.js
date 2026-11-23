@@ -1,3 +1,4 @@
+import { localDateOf } from './dates.js';
 import { compatibleMemberSuffix } from './member-suffix.js';
 
 const CHASE_ORIGIN = 'https://ultimaterewardspoints.chase.com';
@@ -25,8 +26,78 @@ function chasePath(url) {
 }
 
 export const isChaseAccountPage = (url) => ['/account-selector', '/home'].includes(chasePath(url));
+// Any page of the rewards site. A tab elsewhere (Chase's sign-in is on another host) is not.
+export const isChaseRewardsUrl = (url) => chasePath(url) != null;
 // Older captures already share a timestamp across the cards saved from one list.
 export const chaseAccountGroup = (record) => record.program === CHASE.id ? record.chaseGroupAt ?? record.capturedAt : null;
+
+// Whether a stored group of cards (the cards saved from one list) is the sign-in of a list read:
+// more than half of the group's listed cards are on the list (a card gone from its list,
+// chaseMissingSince, counts neither way), or the list holds only the group's cards (some went away:
+// a sign-in of two cards that closed one). onList(card): the card is on the list; size: its length.
+function sameSignIn(group, onList, size) {
+  const shown = group.filter(listed);
+  return shown.filter(onList).length * 2 > shown.length || (size > 0 && group.filter(onList).length === size);
+}
+
+// The keys for the cards of one list read (one Chase sign-in). Chase shows only the last four
+// digits, so two sign-ins can each have a card ending in 0075. A stored card is this sign-in's when
+// its group is (sameSignIn). A card with the same ending in another sign-in's group keeps its
+// record, and this one gets its own key ("chase:0075-2"). A group of one card can't be told apart,
+// and is taken as the same. stored: the records; incoming: this read's card records. Pure.
+export function chaseCardKeys(stored, incoming) {
+  const endings = new Set(incoming.map((record) => record.account?.memberSuffix));
+  const cards = Object.values(stored || {}).filter((record) => record.program === CHASE.id);
+  const groups = new Map();
+  for (const card of cards) groups.set(chaseAccountGroup(card), [...(groups.get(chaseAccountGroup(card)) || []), card]);
+  const mine = (card) => sameSignIn(groups.get(chaseAccountGroup(card)), (other) => endings.has(other.account?.memberSuffix), endings.size);
+  const taken = new Set(cards.map((card) => card.accountKey));
+  return incoming.map((record) => {
+    const ending = record.account?.memberSuffix;
+    const same = cards.filter((card) => card.account?.memberSuffix === ending);
+    const own = same.find(mine);
+    if (own) return { ...record, accountKey: own.accountKey };
+    if (!same.length) return record;
+    let n = 2;
+    while (taken.has(`${CHASE.id}:${ending}-${n}`)) n += 1;
+    const key = `${CHASE.id}:${ending}-${n}`;
+    taken.add(key);
+    return { ...record, accountKey: key };
+  });
+}
+
+// Whether a card was on its sign-in's list the last time that list was read.
+export const listed = (record) => !record?.chaseMissingSince;
+
+// A card missing from its sign-in's list (closed, or replaced by a card with another number): the
+// list read saved every card it showed (savedKeys, at `at`), and a stored card of the same sign-in
+// was not among them. Its record stays, with its last balance, until the user deletes it; it
+// joins the sign-in's new group, so its card still shows with the others, and chaseMissingSince
+// says since when it is missing: it is not out of date, nor another sign-in (store.js,
+// signed-in.js). A card back on the list loses the mark. Which stored group is this sign-in's:
+// sameSignIn, as in chaseCardKeys. before / after: the records before and after the read was saved. Pure.
+export function markMissingChaseCards(before, after, savedKeys, at) {
+  const saved = new Set(savedKeys);
+  const records = { ...after };
+  for (const key of saved) {
+    if (!records[key]?.chaseMissingSince) continue;
+    const { chaseMissingSince: _, ...back } = records[key];
+    records[key] = back;
+  }
+  const groups = new Map();
+  for (const card of Object.values(before || {}).filter((record) => record.program === CHASE.id)) {
+    groups.set(chaseAccountGroup(card), [...(groups.get(chaseAccountGroup(card)) || []), card]);
+  }
+  for (const cards of groups.values()) {
+    if (!sameSignIn(cards, (card) => saved.has(card.accountKey), saved.size)) continue;
+    for (const { accountKey } of cards) {
+      const card = records[accountKey];
+      if (saved.has(accountKey) || !card) continue;
+      records[accountKey] = { ...card, chaseGroupAt: at, chaseMissingSince: card.chaseMissingSince ?? at };
+    }
+  }
+  return records;
+}
 
 // The selector shows one "pts" balance per masked card: "Freedom Flex (...0075)" then "1,250 pts",
 // or (the list Chase shows since November 2026) "Available Points: 1,250 pts" under the card, and
@@ -37,7 +108,44 @@ const MASKED_CARD = String.raw`(?:\.{2,}|…|[•●*x]{2,}|ending in)\s*(\d{4,5
 const AMOUNT = String.raw`[-−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?![\d,.])`;
 const AVAILABLE = String.raw`available\s+points`;
 const SUMMARY = String.raw`${MASKED_CARD}\s+(?:(${AMOUNT})\s+${AVAILABLE}\b|${AVAILABLE}\s*:?\s+(${AMOUNT})(?!\s+pending\s+points\b))`;
-const SELECTOR = String.raw`${MASKED_CARD}\s*(?:[,|]\s*)?(?:${AVAILABLE}\s*:?\s*)?(${AMOUNT})\s*(?:pts|(?:available\s+)?points)\b(?!\s+pending\b)`;
+const FLEX = String.raw`\bFreedom\s+Flex[℠®™]?(?:\s+Credit Card)?\s*\(?\s*`;
+const SELECTOR = String.raw`(?:${FLEX})?${MASKED_CARD}\s*(?:[,|]\s*)?(?:${AVAILABLE}\s*:?\s*)?(${AMOUNT})\s*(?:pts|(?:available\s+)?points)\b(?!\s+pending\b)`;
+
+// The quarterly tracker can report earned cash, eligible spending, or only a meter.
+// Match the reported unit. The scale labels "$0" and "$75" alone say nothing about progress.
+const DOLLARS = String.raw`(?<![-−])\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)`;
+const PAIR = String.raw`\s*(?:of|out of|/)\s*\$\s*`;
+const CASH = String.raw`${DOLLARS}(?:${PAIR}75(?:\.00)?(?![\d.])(?:\s*(?:cash back\s*)?earned\b)?|\s+(?:cash back\s+)?earned\b)`;
+const SPEND = String.raw`${DOLLARS}${PAIR}1,?500(?:\.00)?(?![\d.])(?:\s*(?:spent|in eligible purchases)\b)?`;
+const MAXIMUM = String.raw`you(?:'ve|’ve)? earned (?:the maximum 5% cash back this quarter|your \$75 max in 5% cash back rewards for this quarter)`;
+const quarterMeter = {
+  label: String.raw`\b5\s*%\s*(?:cash\s*back|bonus|quarterly)|quarterly\s+(?:5\s*%|bonus categories)`,
+  context: String.raw`\bquarter(?:ly)?\b|\$\s*(?:75|1,?500)\b`,
+  text: `${CASH}|${SPEND}|${MAXIMUM}`,
+};
+
+export function chaseQuarter(day) {
+  if (!day) return null;
+  return `${day.slice(0, 4)} Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
+}
+
+function quarterlyProgress(snapshot, capturedAt) {
+  if (!snapshot) return null;
+  const amounts = new Map();
+  for (const match of snapshot.matches || []) {
+    const cash = match.match(new RegExp(`^${CASH}$`, 'i'));
+    const spend = match.match(new RegExp(`^${SPEND}$`, 'i'));
+    const unit = spend ? 'spend' : 'cash';
+    const value = cash || spend ? Number((cash || spend)[1].replaceAll(',', '')) : 75;
+    if (!cash && !spend && !new RegExp(`^${MAXIMUM}$`, 'i').test(match)) continue;
+    if (value > (spend ? 1500 : 75) || (amounts.has(unit) && amounts.get(unit) !== value)) return null;
+    amounts.set(unit, value);
+  }
+  const unit = amounts.has('spend') ? 'spend' : amounts.has('cash') ? 'cash' : 'percent';
+  const value = amounts.get(unit) ?? snapshot.percent;
+  return Number.isFinite(value) && value >= 0 && (unit !== 'percent' || value <= 100)
+    ? { unit, value, quarter: chaseQuarter(localDateOf(capturedAt)), capturedAt } : null;
+}
 
 const CHOOSE_ACCOUNT = 'card-selector button.card-selector-button[wa_lnk="cc_cardselector_open"]';
 const NAV_HEADER = 'ur-nav-header nav-header';
@@ -57,6 +165,7 @@ export function chaseReadOptions(url) {
   if (path !== '/home') return { ...options, snapshotList: selectorList };
   return {
     ...options,
+    snapshotMeter: quarterMeter,
     ready: { ...options.ready, selector: CHOOSE_ACCOUNT, selectorText: CHOOSER_BALANCE, shadowHost: NAV_HEADER },
     open: [{
       selector: CHOOSE_ACCOUNT, text: CHOOSER_BALANCE, shadowHost: NAV_HEADER, optional: true,
@@ -87,7 +196,7 @@ function balancesFrom(textMatches, sourcePattern) {
   return summaries;
 }
 
-export function parseChasePage({ url, textMatches = [], sectionMatches, capturedAt = new Date().toISOString() }) {
+export function parseChasePage({ url, textMatches = [], sectionMatches, meter, capturedAt = new Date().toISOString() }) {
   const unavailable = { ok: false, reason: 'balance-unavailable', error: 'Chase 积分页面还没显示可用积分。' };
   const incomplete = { ok: false, reason: 'card-list-incomplete', error: '没能读全 Chase 卡片。请打开 Chase 账户列表，等所有卡片的可用积分显示后再试。' };
   const path = chasePath(url);
@@ -99,16 +208,24 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, captured
   // available balance, saving the other rows would make the total incomplete.
   if (cards.size !== list.length) return incomplete;
 
+  const flexCards = new Set(list.filter((row) => new RegExp(`^${FLEX}`, 'i').test(row))
+    .map((row) => row.match(new RegExp(MASKED_CARD, 'i'))[1]));
+  let progressSuffix;
   if (path === '/home') {
     const home = balancesFrom(textMatches, SUMMARY);
     const [active] = home;
     if (home.size === 1 && active[1] != null) {
       const [suffix, balance] = active;
-      if (cards.has(suffix)) cards.set(suffix, balance);
-      else {
+      if (cards.has(suffix)) {
+        cards.set(suffix, balance);
+        progressSuffix = suffix;
+      } else {
         const compatible = [...cards].filter(([ending]) => compatibleMemberSuffix(ending, suffix));
         if (!compatible.length) return incomplete;
-        if (compatible.length === 1 && compatible[0][0].length < suffix.length && compatible[0][1] === balance) {
+        if (compatible.length === 1 && compatible[0][1] === balance) progressSuffix = compatible[0][0];
+        if (progressSuffix && progressSuffix.length < suffix.length) {
+          if (flexCards.delete(compatible[0][0])) flexCards.add(suffix);
+          progressSuffix = suffix;
           cards.delete(compatible[0][0]);
           cards.set(suffix, balance);
         }
@@ -116,6 +233,7 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, captured
     }
   }
 
+  const progress = flexCards.has(progressSuffix) && quarterlyProgress(meter, capturedAt);
   const records = [...cards].map(([suffix, balance]) => ({
     program: CHASE.id,
     programName: CHASE.name,
@@ -126,6 +244,8 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, captured
     sourcePage: 'overview',
     capturedAt,
     chaseGroupAt: capturedAt,
+    chaseFreedomFlex: flexCards.has(suffix),
+    ...(progress && suffix === progressSuffix && { chaseQuarterlyProgress: progress }),
   }));
   return { ok: true, records };
 }
