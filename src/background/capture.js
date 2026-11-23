@@ -13,9 +13,9 @@ import { PROGRAMS, canSyncProgram, programFor } from '../lib/programs.js';
 import { profileSlot } from '../lib/profiles.js';
 import { signedInKeys } from '../lib/signed-in.js';
 import { applyCapture } from '../lib/store.js';
-import { readPage, readProgress } from '../page/read-page.js';
+import { pageOutline, pageState, readPage, readProgress } from '../page/read-page.js';
 import { notifyCaptureTimeout, notifyDialogBlock, runChecksUnlocked } from './notify.js';
-import { flushLog, logEvent } from './debug.js';
+import { OUTLINE_CHARS, flushLog, keepPageOutline, logEvent } from './debug.js';
 import { dashboardData, endLoginWait, exclusive, loadSettings, loadState, updateAuto } from './state.js';
 import {
   CaptureTimeout, checkCaptureDeadline, closeInactiveTab, isRefreshTab, normalWindowId, trackRefreshTab, waitForTabLoad,
@@ -53,9 +53,21 @@ async function whereTabWent(tabId, expectedPage, deadline) {
  * passive: the user's own tab (a visit): nothing is clicked or scrolled; a result with `partial`
  * kept the stored award list because the page showed only part of it.
  */
-async function capture(tabId, source, deadline,
+async function capture(tabId, source, deadline, options = {}) {
+  const reached = {}; // captureOnce: the program and address of the page it read, once it read one
+  const result = await captureOnce(tabId, source, deadline, options, reached);
+  // The page's structure, for every page a read reached (debug log), with time to spare.
+  if (reached.program && !OUTLINE_SKIPPED.has(result.reason) && deadline - Date.now() > OUTLINE_MS + 1000) {
+    const pageId = options.pageId ?? reached.program.pages.find(({ matches }) => matches(reached.url))?.page ?? reached.program.pages[0].page;
+    await keepOutline(reached.program, pageId, result, source, tabId);
+  }
+  return result;
+}
+
+// pageId: which of the program's pages this is, for the debug log (else the first that matches).
+async function captureOnce(tabId, source, deadline,
   { readOnly = false, passive = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {},
-    overview = null, expectedProgram = null, matchesPage = null, canSave = null, profile = null, followCard = null } = {}) {
+    overview = null, expectedProgram = null, matchesPage = null, canSave = null, profile = null, followCard = null } = {}, reached = {}) {
   const tab = await chrome.tabs.get(tabId);
   checkCaptureDeadline(deadline);
   if (matchesPage && !matchesPage(tab.url)) return { ok: false, reason: 'left-page', landedUrl: tab.url };
@@ -89,6 +101,7 @@ async function capture(tabId, source, deadline,
   try {
     const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func: readPage, args: [{ ...options, deadline }] });
     read = injection?.result;
+    Object.assign(reached, { program, url: tab.url });
   } catch (err) {
     checkCaptureDeadline(deadline);
     return { ok: false, reason: 'inject-failed', error: `读不到页面内容（${err.message}）。刷新页面后重新点开插件再试。` };
@@ -246,6 +259,30 @@ function logSteps(program, steps, seen) {
 // The time a run keeps for going back to the page it found (a followUp's `back`): one page load.
 const FOLLOW_BACK_MS = 15 * 1000;
 
+
+// A read whose page structure is not kept: the tab went elsewhere (offPageStep), the program is
+// off, or the save was called off, so the page says nothing about the read.
+const OUTLINE_SKIPPED = new Set(['left-page', 'not-selected', 'cancelled', 'member-unknown', 'inject-failed', 'not-account-page']);
+const OUTLINE_MS = 3000;
+
+// Keeps the structure of a page a read reached (debug.js keepPageOutline), right after the read
+// and before a run's tab closes: what the page showed then, in front or behind, read or not. At
+// most OUTLINE_MS, so a stuck page does not hold the read up. result: { ok, reason }.
+async function keepOutline(program, page, { ok, reason }, source, tabId) {
+  const inject = (func, args = []) => chrome.scripting.executeScript({ target: { tabId }, func, args }).then(([r]) => r?.result ?? null, () => null);
+  const [outline, state] = await Promise.race([
+    Promise.all([inject(pageOutline, [OUTLINE_CHARS]), inject(pageState)]),
+    new Promise((resolve) => setTimeout(() => resolve([null, null]), OUTLINE_MS)),
+  ]);
+  if (typeof outline !== 'string') return;
+  const visibility = state?.visibility ?? null;
+  const worked = Boolean(ok);
+  await keepPageOutline({ program: program.id, page, ok: worked, ...(!worked && { reason }), source, visibility,
+    readyState: state?.readyState ?? null, outline }).catch(() => {});
+  logEvent('outline.saved', { program: program.id, page, ok: worked, reason: worked ? undefined : reason, source,
+    visible: visibility == null ? undefined : visibility === 'visible', chars: outline.length });
+}
+
 // Where a tab that left its page went, for the debug log, which keeps only the path: a sign-in page
 // or another page of the site. Nothing for another site or a host AwardOwl may not see.
 const landedPathOf = (step, url) => (step.landed === 'same-site' || step.landed === 'sign-in' ? url : undefined);
@@ -367,7 +404,7 @@ async function readAccountPagesOnce(program, source, onPage, profile, followOnly
         const readStarted = Date.now();
         const res = matches(landed)
           ? await capture(tabId, source, deadline, { overview, overviewMember, overviewTier,
-            onPhase: enter, expectedProgram: program.id, matchesPage: matches, profile })
+            onPhase: enter, expectedProgram: program.id, matchesPage: matches, profile, pageId: page.page })
           : { reason: 'left-page', landedUrl: landed };
         const timing = { loadMs, readMs: Date.now() - readStarted };
         checkCaptureDeadline(deadline);
@@ -386,7 +423,7 @@ async function readAccountPagesOnce(program, source, onPage, profile, followOnly
         recordStep(res, timing);
         if (steps.length === 1 && !res.ok) break; // the first page carries the account header; no point going on
       }
-      // Pages picked from what the first one showed (program.followUp: Chase's Freedom Flex homes),
+      // Pages picked from what the first one showed (program.followUp: Chase's Freedom Flex / Freedom homes),
       // read in the run's own tab; then `back`, so the site is left as the user had it.
       const follow = followOnly ?? (steps[0]?.ok ? first?.follow : null);
       if (follow) {
@@ -398,7 +435,7 @@ async function readAccountPagesOnce(program, source, onPage, profile, followOnly
           const readStarted = Date.now();
           const res = program.isAccountPage(landed)
             ? await capture(tabId, source, deadline, { onPhase: enter, expectedProgram: program.id, matchesPage: program.isAccountPage, profile,
-              followCard: card })
+              followCard: card, pageId: page.page })
             : { reason: 'left-page', landedUrl: landed };
           checkCaptureDeadline(deadline);
           if (res.reason === 'left-page') {
@@ -428,6 +465,7 @@ async function readAccountPagesOnce(program, source, onPage, profile, followOnly
       const stoppedIn = phase;
       const phaseMs = phase ? Date.now() - phaseAt : null;
       steps.push(timeoutStep(currentPage, await timeoutDiagnostics(tabId, stoppedIn, phaseMs)));
+      if (tabId != null) await keepOutline(program, currentPage, { ok: false, reason: 'timeout' }, source, tabId);
     } else {
       steps.push({ page: 'error', ok: false, reason: 'failed', error: err?.message || String(err) });
       logEvent('error', { where: 'run', program: program.id, message: err?.message || String(err) });

@@ -533,6 +533,8 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 .flex-quarter progress { width: 100%; height: 5px; appearance: none; }
 .flex-quarter progress::-webkit-progress-bar { background: var(--fill-strong); border-radius: 99px; }
 .flex-quarter progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
+.chase-card-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chase-card-name + .chase-card-number { margin-left: -4px; flex-shrink: 0; }
 .chase-card-number { color: var(--muted); }
 .chase-card-points { margin-left: auto; font-weight: 600; }
 .chase-card-line .more { margin-right: 0; }

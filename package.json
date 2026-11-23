@@ -8,5 +8,8 @@
   "scripts": {
     "test": "node --test",
     "icons": "python3 scripts/make-icons.py"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
   }
 }

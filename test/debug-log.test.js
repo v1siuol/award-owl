@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LOG_LIMIT, cleanEnv, cleanEvent, formatLog, notificationFields, sanitizeMessage, settingsChanges, sitePath, trimLog } from '../src/lib/debug-log.js';
+import { LOG_LIMIT, cleanEnv, cleanEvent, formatLog, outlinesText, notificationFields, sanitizeMessage, settingsChanges, sitePath, trimLog } from '../src/lib/debug-log.js';
 import { normalizeSettings } from '../src/lib/store.js';
 
 const AT = Date.UTC(2026, 10, 21, 2, 30, 0);
@@ -135,4 +135,31 @@ test('where a tab went keeps only its path, with ids masked', () => {
   const text = formatLog([event], {});
   assert.match(text, / page program=bilt page=profile ok=false reason=page-redirect landed=same-site landedPath=\/account\/home$/m);
   assert.doesNotMatch(text, /bilt\.com|1000012345|member=/);
+});
+
+test("the pages' structure is shown newest first, under a heading of checked fields", () => {
+  const pages = {
+    'chase:overview': { program: 'chase', page: 'overview', ok: false, reason: 'balance-unavailable', source: 'auto-refresh', at: AT + 60_000,
+      visibility: 'hidden', readyState: 'complete', outline: 'https://ultimaterewardspoints.chase.com/home\nmain.card-section\n  "Aaaa Aaaa (...9999)"' },
+    'hyatt:overview': { program: 'hyatt', page: 'overview', ok: true, source: 'auto-visit', at: AT + 30_000, visibility: 'visible',
+      readyState: 'complete', outline: 'section' },
+    'bilt:wallet': { program: 'bilt', page: 'wallet', ok: false, reason: 'no data 1234', source: 'one-click', at: AT, visibility: 'visible',
+      readyState: 'loading', outline: 'main' },
+    nope: { program: 'nope', page: 'x', outline: 'secret' },
+  };
+  const text = outlinesText(pages);
+  const [heading, chase, hyatt, bilt] = text.split('\n\n');
+  assert.equal(heading, '读过的页面结构（不含文字内容，每页只留最近一次）：3 页');
+  assert.match(chase, /^== chase · overview · \/home · balance-unavailable · auto-refresh · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d · 标签页在后台 · readyState complete\nmain\.card-section\n/, 'the address becomes its path in the heading');
+  assert.doesNotMatch(text, /https?:/);
+  assert.match(hyatt, /^== hyatt · overview · 读到了 · auto-visit · .* · 标签页在前台 · readyState complete\nsection$/);
+  assert.match(bilt, /^== bilt · wallet · 没读到 · one-click · .* · 标签页在前台 · readyState loading\nmain$/, 'a reason that is not a code is left out');
+  assert.doesNotMatch(text, /secret|1234/);
+  assert.equal(outlinesText({}), '');
+  // The debug log ends with them; without any it ends with its last event.
+  const log = formatLog([{ at: AT, type: 'worker.start', orphanTabs: 0 }], { version: '0.2.0', programs: ['chase'] }, pages);
+  assert.ok(log.endsWith(text) && log.includes('orphanTabs=0\n\n读过的页面结构'));
+  assert.match(formatLog([{ at: AT, type: 'worker.start', orphanTabs: 0 }], { version: '0.2.0', programs: ['chase'] }), /orphanTabs=0$/);
+  assert.deepEqual(cleanEvent('outline.saved', { program: 'chase', page: 'quarterly', ok: false, reason: 'wrong-card', source: 'one-click', visible: false, chars: 5120, outline: 'x' }, AT),
+    { at: AT, type: 'outline.saved', program: 'chase', page: 'quarterly', ok: false, reason: 'wrong-card', source: 'one-click', visible: false, chars: 5120 });
 });

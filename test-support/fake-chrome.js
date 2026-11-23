@@ -1,0 +1,259 @@
+// A fake chrome.* for the service worker, shared by the background tests: tabs open on the saved
+// fixture pages, "readPage" hands back their text, and storage is a plain object. Importing this
+// file installs it and loads the worker (src/background.js) once per test file; reset() puts the
+// fake browser, storage and the worker's waits back to a fresh install with every site selected,
+// so each test sets up what it needs and does not lean on the tests before it.
+
+import { readFileSync } from 'node:fs';
+
+import { ALASKA } from '../src/lib/alaska.js';
+import { AMERICAN } from '../src/lib/american.js';
+import { BILT } from '../src/lib/bilt.js';
+import { CHASE } from '../src/lib/chase.js';
+import { DELTA } from '../src/lib/delta.js';
+import { HILTON } from '../src/lib/hilton.js';
+import { HYATT } from '../src/lib/hyatt.js';
+import { IHG } from '../src/lib/ihg.js';
+import { MARRIOTT } from '../src/lib/marriott.js';
+import { PROGRAMS } from '../src/lib/programs.js';
+import { htmlElements, htmlToLines } from '../src/lib/text.js';
+import { UNITED } from '../src/lib/united.js';
+
+// What the fake browser does that a test may change: reset() puts these back.
+const FAKE_DEFAULTS = {
+  nextTab: 2,
+  notificationLevel: 'granted',
+  windowOpen: true,
+  windowFocused: true, // whether Chrome is the app in front
+  popupOpen: false, // the toolbar popup; switching tabs closes it, as in Chrome
+  hostGranted: true,
+  signedIn: async () => true, // what the sign-in probe finds in a tab
+  probes: 0, // sign-in probes run
+};
+export const fake = { ...FAKE_DEFAULTS };
+
+export const fixture = (name) => readFileSync(new URL(`../test/fixtures/${name}.html`, import.meta.url), 'utf8');
+export const PAGES = {
+  [HYATT.awardsUrl]: fixture('hyatt-awards'),
+  [HYATT.activityUrl]: fixture('hyatt-activity'),
+  [HYATT.overviewUrl]: fixture('hyatt-overview'),
+  [MARRIOTT.overviewUrl]: fixture('marriott-overview'),
+  [HILTON.overviewUrl]: fixture('hilton-overview'),
+  [IHG.overviewUrl]: fixture('ihg-overview'),
+  [IHG.freeNightsUrl]: fixture('ihg-wallet-empty'),
+  [IHG.progressUrl]: fixture('ihg-earnings-summary'),
+  [UNITED.overviewUrl]: fixture('united-overview').replace('</main>', `${fixture('united-benefits')}</main>`),
+  [UNITED.travelBankUrl]: fixture('united-travel-bank'),
+  [DELTA.overviewUrl]: fixture('delta-overview'),
+  [DELTA.certificatesUrl]: fixture('delta-certificates'),
+  [AMERICAN.overviewUrl]: fixture('american-overview'),
+  [AMERICAN.travelCreditsUrl]: fixture('american-travel-credits'),
+  [ALASKA.overviewUrl]: fixture('alaska-overview'),
+  [ALASKA.walletUrl]: fixture('alaska-wallet'),
+  [BILT.profileUrl]: fixture('bilt-profile'),
+  [BILT.walletUrl]: fixture('bilt-wallet'),
+  [BILT.statusUrl]: fixture('bilt-status'),
+  [BILT.activityUrl]: fixture('bilt-activity'),
+  [CHASE.selectorUrl]: fixture('chase-account-selector'),
+  [CHASE.overviewUrl]: fixture('chase-overview'),
+};
+// Chase can land on the active card's home page when a card has already been selected.
+export const REDIRECTS = { [CHASE.selectorUrl]: CHASE.overviewUrl };
+
+const event = () => {
+  const listeners = [];
+  return { addListener: (fn) => listeners.push(fn), listeners };
+};
+const clone = (value) => (value === undefined ? undefined : structuredClone(value));
+const area = () => {
+  let data = {};
+  return {
+    dump: () => data,
+    get: async (keys) => {
+      if (keys == null) return clone(data);
+      return Object.fromEntries([].concat(keys).filter((k) => k in data).map((k) => [k, clone(data[k])]));
+    },
+    set: async (items) => { data = { ...data, ...clone(items) }; },
+    remove: async (keys) => { for (const k of [].concat(keys)) delete data[k]; },
+    clear: async () => { data = {}; },
+  };
+};
+
+// The user's own tab, which foreground reads must hand back.
+export const USER_TAB = { id: 1, url: 'https://example.com/', status: 'complete', active: true };
+export const tabs = new Map([[USER_TAB.id, { ...USER_TAB }]]);
+export const activate = (id) => {
+  for (const tab of tabs.values()) tab.active = tab.id === id;
+  fake.popupOpen = false;
+};
+export const blockedOn = new Map(); // url -> fields readPage reports as covered by a site dialog
+export const panelsOn = new Map([[CHASE.overviewUrl, ['Sapphire Preferred (...2468), 36,842 pts']]]);
+export const partialOn = new Set(); // urls whose award list a passive read sees only in part ("Show more")
+export const leavesTo = new Map(); // url -> where the page sends the tab while it is read (readPage then answers nothing)
+export const movesOn = new Map(); // url -> where the page moves the tab by itself a moment after loading (Bilt's settings)
+export const linksOn = new Map(); // url -> the links readPage's snapshotLinks finds there (Chase's cards)
+export const metersOn = new Map(); // url -> what readPage's snapshotMeter finds there (Chase's quarterly tracker)
+export const openedOn = new Map(); // url -> how many panels the last read there was asked to open
+// A tab that has just loaded `tab.url`: a page in movesOn changes its address a moment later.
+const arrived = (tab) => {
+  const from = tab.url;
+  if (movesOn.has(from)) setTimeout(() => { if (tab.url === from) tab.url = movesOn.get(from); }, 300);
+};
+export const notifications = [];
+export const cleared = new Set();
+export const local = area();
+export const session = area();
+const onMessage = event();
+export const alarmSettings = new Map();
+export const injections = [];
+export const slowPages = new Set(); // urls that never finish loading
+
+globalThis.chrome = {
+  runtime: {
+    id: 'award-owl',
+    getURL: (path) => `chrome-extension://award-owl/${path}`,
+    getPlatformInfo: async () => ({ os: 'mac' }),
+    getManifest: () => ({ version: '0.2.0' }),
+    getContexts: async () => (fake.popupOpen ? [{ contextType: 'POPUP' }] : []),
+    onMessage,
+    onInstalled: event(),
+    onStartup: event(),
+  },
+  storage: { local, session },
+  tabs: {
+    get: async (id) => {
+      if (!tabs.has(id)) throw new Error(`No tab ${id}`);
+      return { ...tabs.get(id) };
+    },
+    create: async ({ url, active = false }) => {
+      const landed = REDIRECTS[url] || url;
+      const tab = { id: fake.nextTab++, url: landed, status: slowPages.has(landed) ? 'loading' : 'complete', active: false };
+      tabs.set(tab.id, tab);
+      arrived(tab);
+      if (active) activate(tab.id);
+      return { ...tab };
+    },
+    update: async (id, { url, active }) => {
+      const tab = tabs.get(id);
+      if (url) {
+        tab.url = REDIRECTS[url] || url;
+        tab.status = slowPages.has(tab.url) ? 'loading' : 'complete';
+        arrived(tab);
+      }
+      if (active) activate(id);
+      return { ...tab };
+    },
+    query: async ({ active } = {}) => [...tabs.values()].filter((tab) => active == null || tab.active === active).map((tab) => ({ ...tab })),
+    remove: async (id) => { tabs.delete(id); },
+    onUpdated: event(),
+    onRemoved: event(),
+  },
+  scripting: {
+    executeScript: async ({ target, func, args }) => {
+      const { url } = tabs.get(target.tabId);
+      if (func.name === 'isSignedIn') {
+        fake.probes += 1;
+        return [{ result: await fake.signedIn(target.tabId) }];
+      }
+      // As the page builds it: the address's origin and path, long digit runs as #, no query.
+      if (func.name === 'pageOutline') {
+        const { origin, pathname } = new URL(url);
+        return [{ result: `${origin}${pathname.replace(/\d{3,}/g, '#')}\n<main>` }];
+      }
+      if (func.name === 'pageState') return [{ result: { visibility: tabs.get(target.tabId).active ? 'visible' : 'hidden', readyState: 'complete' } }];
+      if (func.name !== 'readPage') return [{ result: true }];
+      if (leavesTo.has(url)) {
+        Object.assign(tabs.get(target.tabId), { url: leavesTo.get(url), status: 'complete' });
+        return [{ result: null }];
+      }
+      openedOn.set(url, args[0].open?.length ?? 0);
+      injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage, passive: args[0].passive, expand: args[0].expand,
+        anchors: args[0].anchors?.map(({ id }) => id), readyText: args[0].ready?.text });
+      const blocked = blockedOn.get(url);
+      const html = PAGES[url] || '';
+      const snapshot = args[0].snapshotReadyText
+        ? { textMatches: htmlToLines(html).join('\n').match(new RegExp(args[0].ready.text, 'gi')) || [] }
+        : { html };
+      const selector = args[0].snapshotList;
+      const list = selector || args[0].open?.find(({ snapshot }) => snapshot)?.snapshot;
+      const entries = selector
+        ? [...htmlElements(html, /^<label\b/i)].map(({ contents }) => htmlToLines(contents).join(' '))
+        : panelsOn.get(url);
+      if (list && entries) snapshot.sectionMatches = {
+        [list.id]: entries.map((line) => line.match(new RegExp(list.text, 'i'))?.[0] ?? null),
+      };
+      return [{ result: { ...snapshot, url, title: 'Account', ready: !blocked, opened: [], expandClicks: 0,
+        lazyLoaded: false, waitedMs: 1, ...(blocked && { blocked }), ...(args[0].pointsBalance && { pointsBalance: null }),
+        ...(args[0].snapshotLinks && { links: linksOn.get(url) || [] }),
+        ...(args[0].snapshotMeter && metersOn.has(url) && { meter: metersOn.get(url) }),
+        ...(args[0].passive && partialOn.has(url) && { partial: [args[0].expandField] }) } }];
+    },
+  },
+  windows: { update: async (id) => ({ id, focused: true }), getLastFocused: async () => (fake.windowOpen ? { id: 1, type: 'normal', focused: fake.windowFocused } : Promise.reject(new Error('No last-focused window'))) },
+  permissions: { contains: async () => fake.hostGranted, onAdded: event(), onRemoved: event() },
+  notifications: {
+    create: async (id, options) => { notifications.push({ id, ...options }); cleared.delete(id); return id; },
+    clear: async (id) => { cleared.add(id); return true; },
+    getAll: async () => Object.fromEntries(notifications.filter(({ id }) => !cleared.has(id)).map(({ id }) => [id, true])),
+    getPermissionLevel: async () => fake.notificationLevel,
+    onClicked: event(),
+  },
+  action: {
+    setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {},
+    openPopup: async () => {
+      if (!fake.windowFocused) throw new Error('Could not find an active browser window.');
+      fake.popupOpen = true;
+    },
+  },
+  alarms: {
+    get: async (name) => alarmSettings.get(name),
+    create: async (name, settings) => alarmSettings.set(name, settings),
+    clear: async (name) => alarmSettings.delete(name),
+    onAlarm: event(),
+  },
+  downloads: { download: async () => {} },
+};
+
+await import('../src/background.js');
+
+export const send = (msg) => new Promise((resolve) => {
+  const handled = onMessage.listeners[0](msg, { id: 'award-owl' }, resolve);
+  if (!handled) resolve(undefined);
+});
+
+// The fake browser as a test left it, back to how it starts: the same pages, only the user's tab
+// open, no dialogs, links or trackers on any page, nothing notified.
+const START_PAGES = { ...PAGES };
+const START_REDIRECTS = { ...REDIRECTS };
+const START_PANELS = [...panelsOn].map(([url, rows]) => [url, [...rows]]);
+const refill = (target, from) => {
+  for (const key of Object.keys(target)) delete target[key];
+  Object.assign(target, from);
+};
+
+// A fresh install with `programs` selected (every site by default) and an empty debug log. The
+// worker's own waits (a sign-in, Chase's) end with the "清空所有数据" request, as for the user.
+// The tab ids go on counting: the worker remembers tabs by id.
+export async function reset({ programs = PROGRAMS.map(({ id }) => id) } = {}) {
+  await send({ type: 'clearAll' });
+  refill(PAGES, START_PAGES);
+  refill(REDIRECTS, START_REDIRECTS);
+  const { nextTab } = fake;
+  Object.assign(fake, FAKE_DEFAULTS, { nextTab });
+  tabs.clear();
+  tabs.set(USER_TAB.id, { ...USER_TAB });
+  for (const collection of [blockedOn, partialOn, leavesTo, movesOn, linksOn, metersOn, openedOn, slowPages, cleared, alarmSettings]) {
+    collection.clear();
+  }
+  panelsOn.clear();
+  for (const [url, rows] of START_PANELS) panelsOn.set(url, [...rows]);
+  notifications.length = 0;
+  injections.length = 0;
+  await local.clear();
+  await session.clear();
+  for (const id of programs) await send({ type: 'setSyncProgram', programId: id, enabled: true });
+  await send({ type: 'clearDebugLog' });
+}
+
+// Every selected site read once (one click), so each has its saved account: what most tests start from.
+export const readAll = () => send({ type: 'oneClick' });

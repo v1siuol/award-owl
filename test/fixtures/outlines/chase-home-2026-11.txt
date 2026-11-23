@@ -1,0 +1,67 @@
+https://ultimaterewardspoints.chase.com/home
+<the-app class="load-app ur-loader">
+  <div>
+    <ur-nav-header>
+      <nav-header>
+        #shadow-root
+          <section class="messages">
+            <splash-nav-banner>
+            <site-alert>
+          <div class="navigation-section">
+            <section>
+              <brand-bar class="brand-bar">
+                <mds-brand-bar>
+              <div class="nav-outer-container">
+                <div class="nav-inner-container">
+                  <mds-navigation-bar class="primary-nav">
+                    <mds-navigation-bar-item>
+                  <div>
+                    <card-selector>
+                      <div class="card-selector-and-label-container">
+                        <div class="card-selector-label mds-body-medium">
+                          "Aaaaaa aaaaaaa"
+                        <button class="card-selector-button">
+                          <div class="card-selector-container">
+                            <div class="card-selector multi-card">
+                              <div class="card-info mds-body-small-heavier">
+                                <div class="card-art-icon">
+                                  <img>
+                                <div class="account-number">
+                                  "...9999"
+                                <div class="points">
+                                  "9,999 aaa"
+                                <div class="chevron-container">
+                                  <mds-icon type="ico_chevron_down">
+                      <mds-slide-in-panel>
+                        <div>
+                          <div class="card-list">
+                            <mds-list>
+                              <mds-list-item>
+                              <mds-list-item>
+                              <mds-list-item>
+                          <div class="panel-confirm-btn">
+                            <mds-button class="confirm-button" type="button">
+    <div id="octagon-root">
+      <div class="foundation_theme cmb_light_semantic_theme">
+        <div class="page-background">
+          <main class="appContainer-BOxcau">
+            <div data-testid="header-stripe">
+              <div>
+                <h1 id="main">
+                  <span class="">
+                    "Aaaaaaa Aaaa (...9999)"
+                <div>
+                  "9,999"
+                <div class="availablePointsLabel-dRbZHh">
+                  "Aaaaaaaaa aaaaaa"
+            <div>
+              <h2 id="fivePercentCategoriesHeader">
+                "9% aaaaa aaaaaaaaaa"
+              <div class="linearGaugeChart-UCazCA">
+                <div role="img">
+                  <span id="primaryLabel">
+                  <span id="secondaryLabel">
+                    "$99.99/$99.99"
+            <div data-testid="rewards-activity-stripe">
+              <h2>
+                "Aaaa aaaaaaaa"

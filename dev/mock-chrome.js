@@ -273,11 +273,21 @@ const handlers = {
     state.settings = normalizeSettings({ ...state.settings, syncPrograms: [...ids] });
     return { ok: true, dashboard: dashboard() };
   },
-  // The preview has no worker, so its log only shows the header and two sample lines.
-  debugLog: () => ({ ok: true, count: 2, text: formatLog([
-    { at: Date.now() - 60000, type: 'run.start', program: 'delta', source: 'one-click', foreground: true },
-    { at: Date.now() - 5000, type: 'timeout', program: 'delta', page: 'overview', phase: 'loading', phaseMs: 48210, tab: 'loading' },
-  ], { version: '0.2.0', chrome: '131', os: 'mac', programs: state.settings.syncPrograms }) }),
+  // The preview has no worker, so its log only shows the header, two sample lines and two sample
+  // page structures, one read and one not (?outlines=0: none kept).
+  debugLog: () => {
+    const sample = ['<main>', '  <section class="card-section">', '    <mds-list>', '      #shadow-root'].join('\n');
+    const outlines = params.get('outlines') === '0' ? {} : {
+      'chase:overview': { program: 'chase', page: 'overview', ok: false, reason: 'balance-unavailable', source: 'auto-refresh',
+        at: Date.now() - 3600000, visibility: 'hidden', readyState: 'complete', outline: sample },
+      'delta:overview': { program: 'delta', page: 'overview', ok: true, source: 'one-click', at: Date.now() - 60000, visibility: 'visible',
+        readyState: 'complete', outline: sample },
+    };
+    return { ok: true, count: 2, outlines: Object.keys(outlines).length, text: formatLog([
+      { at: Date.now() - 60000, type: 'run.start', program: 'delta', source: 'one-click', foreground: true },
+      { at: Date.now() - 5000, type: 'timeout', program: 'delta', page: 'overview', phase: 'loading', phaseMs: 48210, tab: 'loading' },
+    ], { version: '0.2.0', chrome: '131', os: 'mac', programs: state.settings.syncPrograms }, outlines) };
+  },
   clearDebugLog: () => ({ ok: true }),
   // The preview has no site tab behind it: a short sample of what the outline looks like.
   // ?outline=other: the tab is not a supported site; ?outline=hidden: no permission to see it.

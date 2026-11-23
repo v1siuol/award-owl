@@ -82,7 +82,10 @@ export async function startChaseLogin(currentPage = false, expect = null, profil
       await reading.promise;
     }
   };
-  const read = await Promise.race([readNow(), new Promise((resolve) => setTimeout(() => resolve('late'), READ_NOW_MS))]);
+  // The wait is cleared once the read answers, so no timer outlives the request.
+  let late;
+  const read = await Promise.race([readNow(), new Promise((resolve) => { late = setTimeout(() => resolve('late'), READ_NOW_MS); })])
+    .finally(() => clearTimeout(late));
   const cancelled = !read?.ok && !sameAttempt(result.pending, await loginState());
   logEvent('run.end', { program: CHASE.id, ms: Date.now() - startedAt,
     result: cancelled ? 'cancelled' : read === 'late' ? 'timeout' : read?.ok ? 'ok' : read?.reason || 'not-ready' });
@@ -191,7 +194,7 @@ function readPending(pending) {
         error: `读到的是另一个 Chase 账号${ending ? `（${memberText(ending)} 等）` : ''}，已保存到它的卡片。在 Chase 官网退出、换成要更新的账号登录后会自动读取。` };
     }
     if (result.ok) {
-      // A Freedom Flex shows its quarterly progress only on its own home: read that in a background
+      // A Freedom Flex or Freedom shows its quarterly progress only on its own home: read that in a background
       // tab, and go back to the card that was chosen (programs.js followUp). The sign-in tab stays.
       const more = result.follow
         ? await readAccountPages(programById(CHASE.id), 'login-resume', undefined, { profile: pending.profile ?? null, follow: result.follow })

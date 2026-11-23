@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { pageOutline, readPage } from '../src/page/read-page.js';
+import { useInstantClock } from '../test-support/instant-clock.js';
 
 const PAGE = 'https://www.hyatt.com/profile/en-US/awards';
 
@@ -47,6 +48,7 @@ function useFakePage(t, page) {
     MutationObserver: class { observe() {} disconnect() {} },
   });
   t.after(() => Object.assign(globalThis, saved));
+  useInstantClock(t); // the read's waits for the page to settle
 }
 
 async function expandClicks(t, page) {
@@ -58,6 +60,7 @@ async function expandClicks(t, page) {
     MutationObserver: class { observe() {} disconnect() {} },
   });
   t.after(() => Object.assign(globalThis, saved));
+  useInstantClock(t); // the read's waits for the page to settle
   const read = await readPage({ readOnly: true, expand: true, maxClicks: 1, expectedPage: PAGE });
   assert.ok(read, 'the read finishes');
   return page.clicks();

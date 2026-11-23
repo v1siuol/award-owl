@@ -48,10 +48,10 @@ function debugLogView() {
   const copy = async () => {
     let selectBox = false;
     try {
-      const { text, count } = await loadDebugLog();
+      const { text, count, outlines } = await loadDebugLog();
       if (ui.debugLog != null) ui.debugLog = text;
       if (await copyText(text)) {
-        report('ok', `已复制调试日志（${count} 条）。`, 'debug');
+        report('ok', `已复制调试日志（${count} 条${outlines ? `，含 ${outlines} 页页面结构` : ''}）。`, 'debug');
       } else {
         // The browser refused to copy: show the log with all of it selected, ready for ⌘C.
         ui.debugLog = text;
@@ -73,7 +73,7 @@ function debugLogView() {
       const res = await send({ type: 'clearDebugLog' });
       if (!res?.ok) throw new Error(res?.error || '没能清空调试日志。');
       ui.debugLog = ui.debugLog == null ? null : (await loadDebugLog()).text;
-      report('ok', '已清空调试日志。', 'debug');
+      report('ok', '已清空调试日志和页面结构。', 'debug');
     } catch (err) {
       showError(err, 'debug');
     }

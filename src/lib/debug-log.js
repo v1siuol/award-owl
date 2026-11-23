@@ -34,7 +34,7 @@ const flags = (v) => (isMap(v) ? Object.fromEntries(Object.entries(v).filter(([k
 const counts = (v) => (isMap(v)
   ? Object.fromEntries(Object.entries(v).filter(([k, x]) => key(k) && count(x) !== undefined).map(([k, x]) => [k, count(x)]))
   : undefined);
-const FOUND = ['member', 'tier', 'balance', 'expiry', 'activity', 'progress', 'awards', 'credits'];
+const FOUND = ['member', 'tier', 'balance', 'expiry', 'activity', 'progress', 'awards', 'credits', 'cardName'];
 const found = (v) => (Array.isArray(v) ? v.filter((item) => FOUND.includes(item)) : undefined);
 const programs = (v) => (Array.isArray(v) ? v.filter((id) => PROGRAM_IDS.has(id)) : undefined);
 const days = (v) => (Array.isArray(v) ? v.filter((d) => Number.isInteger(d) && d >= 0 && d <= 3650) : undefined);
@@ -104,12 +104,15 @@ const EVENTS = {
   // anchors: how many elements each selector it relies on found; found: what the parse got;
   // landed: where a tab that left the page went instead (a sign-in page, elsewhere on the site…);
   // landedPath: that page's path, for a sign-in page or one on the same site; follow: how many
-  // pages the read picked to read next (programs.js followUp: Chase's Freedom Flex homes).
+  // pages the read picked to read next (programs.js followUp: Chase's Freedom Flex / Freedom homes).
   page: {
     program, page, ok: bool, reason: code, loadMs: ms, readMs: ms, dataAfterMs: ms, waitedMs: ms, ready: bool,
     blocked: fields, balance: bool, awards: count, warnings: count, found, checks: flags, anchors: counts, source: code,
     landed: oneOf('sign-in', 'same-site', 'other-site', 'hidden'), landedPath: sitePath, follow: count,
   },
+  // A page a read reached: its structure was kept (outlinesText), with whether the read worked (and
+  // why not), whether the tab was on screen and how long the structure is.
+  'outline.saved': { program, page, ok: bool, reason: code, source: code, visible: bool, chars: count },
   // Where a run stood when its time ran out (see capture-policy.js timeoutDetail).
   timeout: { program, page, phase: code, phaseMs: ms, tab: code, stage: code, dataSeen: bool, signedOut: bool, checks: flags },
   'run.end': { program, result: code, ms, changes: count },
@@ -208,8 +211,32 @@ const timeText = (at) => {
 const valueText = (value) => (Array.isArray(value) ? value.join(',')
   : isMap(value) ? Object.entries(value).map(([k, v]) => `${k}:${v}`).join(',') : String(value));
 
-// The text the settings page shows and copies.
-export function formatLog(events, rawEnv) {
+// The pages' structure, as the debug log ends with it (formatLog), newest first: a heading per page
+// (site, page, its path, read or why not, which read, when, whether the tab was on screen), then
+// the structure, which the page itself reduced to tags and the shape of each text (read-page.js
+// pageOutline). The heading's fields pass the same checks as the log's: the address pageOutline
+// starts with becomes its path there, as the log's other paths (sitePath). Empty when none was kept.
+const VISIBILITY = { visible: '标签页在前台', hidden: '标签页在后台' };
+export const outlineEntries = (pages) => Object.values(pages || {})
+  .filter((entry) => program(entry?.program) && typeof entry.outline === 'string')
+  .sort((a, b) => (b.at || 0) - (a.at || 0));
+export function outlinesText(pages) {
+  const entries = outlineEntries(pages);
+  if (!entries.length) return '';
+  return [`读过的页面结构（不含文字内容，每页只留最近一次）：${entries.length} 页`, ...entries.map((entry) => {
+    const [first, ...rest] = entry.outline.split('\n');
+    const address = /^https?:\/\//.test(first);
+    const facts = [entry.program, page(entry.page), address && sitePath(first), entry.ok === true ? '读到了' : code(entry.reason) || '没读到',
+      code(entry.source),
+      Number.isFinite(entry.at) && timeText(entry.at), VISIBILITY[entry.visibility],
+      code(entry.readyState) && `readyState ${entry.readyState}`].filter(Boolean);
+    return `== ${facts.join(' · ')}\n${(address ? rest : [first, ...rest]).join('\n')}`;
+  })].join('\n\n');
+}
+
+// The text the settings page shows and copies: the events, then the structure of the pages reads
+// reached (outlinesText), so one copy carries both.
+export function formatLog(events, rawEnv, outlines = {}) {
   const env = cleanEnv(rawEnv);
   const lines = [
     'AwardOwl 调试日志（不含会员号、余额、券和网址）',
@@ -224,5 +251,6 @@ export function formatLog(events, rawEnv) {
     const { at: _, type: __, ...shown } = event;
     lines.push([timeText(at), type, ...Object.entries(shown).map(([key, value]) => `${key}=${valueText(value)}`)].join(' '));
   }
-  return lines.join('\n');
+  const pages = outlinesText(outlines);
+  return pages ? `${lines.join('\n')}\n\n${pages}` : lines.join('\n');
 }

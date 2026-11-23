@@ -108,8 +108,24 @@ const MASKED_CARD = String.raw`(?:\.{2,}|…|[•●*x]{2,}|ending in)\s*(\d{4,5
 const AMOUNT = String.raw`[-−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?![\d,.])`;
 const AVAILABLE = String.raw`available\s+points`;
 const SUMMARY = String.raw`${MASKED_CARD}\s+(?:(${AMOUNT})\s+${AVAILABLE}\b|${AVAILABLE}\s*:?\s+(${AMOUNT})(?!\s+pending\s+points\b))`;
-const FLEX = String.raw`\bFreedom\s+Flex[℠®™]?(?:\s+Credit Card)?\s*\(?\s*`;
-const SELECTOR = String.raw`(?:${FLEX})?${MASKED_CARD}\s*(?:[,|]\s*)?(?:${AVAILABLE}\s*:?\s*)?(${AMOUNT})\s*(?:pts|(?:available\s+)?points)\b(?!\s+pending\b)`;
+// The card's name right before its ending, "Sapphire Preferred (...2468)": letters, digits, spaces
+// and the few marks card names use, never a comma or colon, so a row's other parts stay out
+// ("Chase Freedom Flex Credit Card, Freedom Flex (...0075)" names "Freedom Flex").
+const CARD_NAME = String.raw`[A-Za-z][A-Za-z0-9®℠™'’&+. -]{0,48}`;
+const NAMED = String.raw`(?:${CARD_NAME}\s*\(?\s*)?`;
+const SELECTOR = String.raw`${NAMED}${MASKED_CARD}\s*(?:[,|]\s*)?(?:${AVAILABLE}\s*:?\s*)?(${AMOUNT})\s*(?:pts|(?:available\s+)?points)\b(?!\s+pending\b)`;
+
+// A list row's card name, as the popup shows it: "Sapphire Preferred", "Freedom Flex", without
+// "Chase", "(Credit) Card" or ®/℠/™. Null when the row shows none.
+export function chaseCardName(row) {
+  const [, raw] = String(row).match(new RegExp(`^(${CARD_NAME}?)\\s*\\(?\\s*${MASKED_CARD}`, 'i')) || [];
+  const name = raw?.replace(/[®℠™]/g, '').replace(/^Chase\s+/i, '').replace(/\s+(?:Credit\s+)?Card$/i, '').replace(/\s+/g, ' ').trim();
+  return name && name.length <= 40 ? name : null;
+}
+// The cards with Chase's rotating 5% quarterly categories, whose home shows the quarter's progress:
+// Freedom Flex, and the original Freedom it replaced ("Freedom", still held by some). Not Freedom
+// Unlimited, Rise or Student.
+const isQuarterlyCardName = (name) => /^Freedom(?:\s+Flex)?$/i.test(name || '');
 
 // The quarterly tracker can report earned cash, eligible spending, or only a meter.
 // Match the reported unit. The scale labels "$0" and "$75" alone say nothing about progress.
@@ -206,16 +222,16 @@ function balancesFrom(textMatches, sourcePattern) {
   return summaries;
 }
 
-// followCard: the Freedom Flex whose own home this is, read after the list (chaseFlexReads): only
-// that card's balance and quarterly progress. The chooser is not opened there (a site dialog can
+// followCard: the Freedom Flex or Freedom whose own home this is, read after the list
+// (chaseQuarterlyReads): only that card's balance and quarterly progress. The chooser is not opened there (a site dialog can
 // cover it, and the list has just been read); the other cards keep what the list read gave, and
 // this card keeps its group (cardOnly: capture.js does not mark the others missing).
-function parseFlexHome({ textMatches, meter, capturedAt, followCard }) {
+function parseQuarterlyHome({ textMatches, meter, capturedAt, followCard }) {
   const home = [...balancesFrom(textMatches, SUMMARY)];
   const [suffix, balance] = home[0] || [];
-  if (home.length !== 1 || balance == null) return { ok: false, reason: 'balance-unavailable', error: 'Freedom Flex 的积分首页还没显示可用积分。' };
+  if (home.length !== 1 || balance == null) return { ok: false, reason: 'balance-unavailable', error: '这张 Freedom 卡的积分首页还没显示可用积分。' };
   if (!compatibleMemberSuffix(suffix, followCard)) {
-    return { ok: false, reason: 'wrong-card', error: 'Chase 没有切到 Freedom Flex，这次没读到季度进度。' };
+    return { ok: false, reason: 'wrong-card', error: 'Chase 没有切到要读季度进度的那张 Freedom 卡，这次没读到季度进度。' };
   }
   const progress = quarterlyProgress(meter, capturedAt);
   return {
@@ -231,7 +247,7 @@ function parseFlexHome({ textMatches, meter, capturedAt, followCard }) {
       awards: [],
       sourcePage: 'overview',
       capturedAt,
-      chaseFreedomFlex: true,
+      chaseQuarterlyCard: true,
       ...(progress && { chaseQuarterlyProgress: progress }),
     }],
   };
@@ -241,7 +257,7 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, meter, c
   const unavailable = { ok: false, reason: 'balance-unavailable', error: 'Chase 积分页面还没显示可用积分。' };
   const incomplete = { ok: false, reason: 'card-list-incomplete', error: '没能读全 Chase 卡片。请打开 Chase 账户列表，等所有卡片的可用积分显示后再试。' };
   const path = chasePath(url);
-  if (followCard) return path === '/home' ? parseFlexHome({ textMatches, meter, capturedAt, followCard }) : unavailable;
+  if (followCard) return path === '/home' ? parseQuarterlyHome({ textMatches, meter, capturedAt, followCard }) : unavailable;
   if (path !== '/home' && path !== '/account-selector') return unavailable;
   const list = sectionMatches?.[CARD_LIST] || [];
   if (!list.length) return textMatches.length ? incomplete : unavailable;
@@ -250,8 +266,8 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, meter, c
   // available balance, saving the other rows would make the total incomplete.
   if (cards.size !== list.length) return incomplete;
 
-  const flexCards = new Set(list.filter((row) => new RegExp(`^${FLEX}`, 'i').test(row))
-    .map((row) => row.match(new RegExp(MASKED_CARD, 'i'))[1]));
+  const names = new Map(list.map((row) => [row.match(new RegExp(MASKED_CARD, 'i'))[1], chaseCardName(row)]));
+  const quarterlyCards = new Set([...names].filter(([, name]) => isQuarterlyCardName(name)).map(([suffix]) => suffix));
   let progressSuffix;
   if (path === '/home') {
     const home = balancesFrom(textMatches, SUMMARY);
@@ -266,7 +282,8 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, meter, c
         if (!compatible.length) return incomplete;
         if (compatible.length === 1 && compatible[0][1] === balance) progressSuffix = compatible[0][0];
         if (progressSuffix && progressSuffix.length < suffix.length) {
-          if (flexCards.delete(compatible[0][0])) flexCards.add(suffix);
+          if (quarterlyCards.delete(compatible[0][0])) quarterlyCards.add(suffix);
+          names.set(suffix, names.get(compatible[0][0]));
           progressSuffix = suffix;
           cards.delete(compatible[0][0]);
           cards.set(suffix, balance);
@@ -275,7 +292,7 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, meter, c
     }
   }
 
-  const progress = flexCards.has(progressSuffix) && quarterlyProgress(meter, capturedAt);
+  const progress = quarterlyCards.has(progressSuffix) && quarterlyProgress(meter, capturedAt);
   const records = [...cards].map(([suffix, balance]) => ({
     program: CHASE.id,
     programName: CHASE.name,
@@ -286,25 +303,28 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, meter, c
     sourcePage: 'overview',
     capturedAt,
     chaseGroupAt: capturedAt,
-    chaseFreedomFlex: flexCards.has(suffix),
+    chaseQuarterlyCard: quarterlyCards.has(suffix),
+    // Left out when the row shows none: the stored name stays (store.js mergeRecord).
+    ...(names.get(suffix) && { chaseCardName: names.get(suffix) }),
     ...(progress && suffix === progressSuffix && { chaseQuarterlyProgress: progress }),
   }));
   // activeCard: the card home shows (the selected one); none on the selector page.
   return { ok: true, records, activeCard: progressSuffix ?? null };
 }
 
-// What a run reads after a list read (programs.js followUp): the home of each Freedom Flex card
-// whose quarterly progress the page did not show (another card, or none, is selected), each with
-// its card (parseChasePage's followCard), and then the selected card's home again, so Chase keeps
-// the card the user had chosen. On the selector page no card was chosen yet: the last Flex read
-// stays selected. Null when there is nothing to read, and after a Flex home's own read.
+// What a run reads after a list read (programs.js followUp): the home of each card with quarterly
+// 5% categories (Freedom Flex or Freedom) whose progress the page did not show (another card, or
+// none, is selected), each with its card (parseChasePage's followCard), and then the selected
+// card's home again, so Chase keeps the card the user had chosen. On the selector page no card was
+// chosen yet: the last one read stays selected. Null when there is nothing to read, and after such
+// a home's own read.
 // read: readPage's result (its card links); parsed: parseChasePage's.
-export function chaseFlexReads({ read, parsed }) {
+export function chaseQuarterlyReads({ read, parsed }) {
   if (parsed?.cardOnly) return null;
   const links = read?.links || [];
   const endingOf = (label) => String(label).match(new RegExp(MASKED_CARD, 'i'))?.[1];
   const linkOf = (suffix) => links.find(({ label }) => endingOf(label) && compatibleMemberSuffix(endingOf(label), suffix))?.href ?? null;
-  const pages = (parsed?.records || []).filter((record) => record.chaseFreedomFlex && !record.chaseQuarterlyProgress)
+  const pages = (parsed?.records || []).filter((record) => record.chaseQuarterlyCard && !record.chaseQuarterlyProgress)
     .map((record) => ({ url: linkOf(record.account.memberSuffix), card: record.account.memberSuffix })).filter(({ url }) => url);
   if (!pages.length) return null;
   const back = parsed.activeCard ? linkOf(parsed.activeCard) : null;

@@ -184,14 +184,15 @@ function accountActions(acc, label = acc.programName, group = null) {
   };
 }
 
-function freedomFlexProgress(account) {
-  if (!account.chaseFreedomFlex || !listed(account)) return null;
+function quarterlyCardProgress(account) {
+  if (!account.chaseQuarterlyCard || !listed(account)) return null;
   const quarter = chaseQuarter(ui.dashboard?.today);
   const progress = account.chaseQuarterlyProgress;
-  const label = `Freedom Flex · ${quarter} 季度 5%`;
+  // The card's line above already names it, when Chase showed its name.
+  const label = account.chaseCardName ? `${quarter} 季度 5%` : `Freedom · ${quarter} 季度 5%`;
   if (!progress || progress.quarter !== quarter) {
     return h('div', { class: 'flex-quarter' }, h('span', null, label),
-      h('span', { class: 'muted info', 'data-tip': '在 Chase Ultimate Rewards 选中这张 Freedom Flex，等积分首页显示季度进度后，点卡片上的刷新图标。' }, '待同步'));
+      h('span', { class: 'muted info', 'data-tip': '在 Chase Ultimate Rewards 选中这张卡，等积分首页显示季度进度后，点卡片上的刷新图标。' }, '待同步'));
   }
   const { value, unit } = progress;
   const max = unit === 'percent' ? 100 : unit === 'cash' ? 75 : 1500;
@@ -219,20 +220,22 @@ export function chaseGroupView(accounts, handle) {
     statsGrid([balanceStat({ points: { balance }, capturedAt }, programById(first.program), '积分合计')]),
     h('ul', { class: 'chase-cards', 'aria-label': 'Chase 卡片明细' }, accounts.map((account) => {
       const suffix = memberText(shownMember(account.account.memberSuffix));
-      const actions = accountActions(account, `Chase ${suffix}`);
+      // The card's name as Chase lists it ("Sapphire Preferred"), before its ending.
+      const name = account.chaseCardName ? h('span', { class: 'chase-card-name' }, account.chaseCardName) : null;
+      const actions = accountActions(account, `Chase ${account.chaseCardName ? `${account.chaseCardName} ` : ''}${suffix}`);
       if (!listed(account)) {
         const since = localDateOf(account.chaseMissingSince);
         const tip = `${since} 起 Chase 的卡片列表里没有这张卡（销卡或换了卡号）。上次读到 ${shownNumber(account.points?.balance)} 分，` +
           '不计入合计，也不用再刷新。不需要了，点右边的「…」删除这条记录。';
         return h('li', { class: 'missing' },
-          h('div', { class: 'chase-card-line' }, h('span', { class: 'chase-card-number' }, suffix),
+          h('div', { class: 'chase-card-line' }, name, h('span', { class: 'chase-card-number' }, suffix),
             h('span', { class: 'chase-card-points info', 'data-tip': tip }, '已不在列表'), actions.button));
       }
       return h('li', null,
-        h('div', { class: 'chase-card-line' }, h('span', { class: 'chase-card-number' }, suffix,
+        h('div', { class: 'chase-card-line' }, name, h('span', { class: 'chase-card-number' }, suffix,
           staleMark(account.pointsCapturedAt ?? account.capturedAt)),
           h('span', { class: 'chase-card-points' }, shownNumber(account.points?.balance)), actions.button),
-        freedomFlexProgress(account));
+        quarterlyCardProgress(account));
     })));
 }
 
@@ -322,7 +325,7 @@ export function accountView(acc, handle = null) {
     statsGrid([acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
       premier ? premierProgressMetric(premier, acc.account?.tier, staleMark(premier.capturedAt ?? acc.capturedAt)) : null,
       acc.progressOff ? null : tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)),
-    freedomFlexProgress(acc),
+    quarterlyCardProgress(acc),
     readHintView(acc),
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)
       ? h('p', { class: 'awards-head' }, '券列表', staleMark(acc.awardsCapturedAt))

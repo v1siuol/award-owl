@@ -1,0 +1,155 @@
+// readPage and isSignedIn in a DOM (jsdom, test-support/dom.js), with each site's own read options:
+// panels opened and closed again, lists and links inside shadow roots, the quarterly tracker, the
+// drawer a balance hides in, heading sections, and the sign-in probe. The pages are small copies of
+// the parts each site's options rely on (the selectors and texts named there), not saved pages.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { CHASE, chaseReadOptions, chaseSignedIn, parseChasePage } from '../src/lib/chase.js';
+import { MARRIOTT, MARRIOTT_POINTS_BALANCE } from '../src/lib/marriott.js';
+import { programById } from '../src/lib/programs.js';
+import { unitedReadOptions } from '../src/lib/united.js';
+import { isSignedIn, readPage } from '../src/page/read-page.js';
+import { el, useDom } from '../test-support/dom.js';
+import { useInstantClock } from '../test-support/instant-clock.js';
+
+const CHASE_HOME = CHASE.overviewUrl;
+const read = (url, options) => readPage({ ...options, expectedPage: url });
+
+// Chase's rewards home (November 2026): the selected card's heading and balance in the page, the
+// quarterly tracker in a tile, and in the header's shadow root the "Choose account" button. The
+// button renders the card list into a panel appended to the body, its rows inside mds-list's
+// shadow root, each a link to that card's home; Close removes the panel. `rows`: the list's rows
+// (none: the panel stays empty, as in a background tab).
+function chaseHome(t, { rows, tracker = '' }) {
+  return useDom(t, {
+    url: CHASE_HOME,
+    html: `
+      <ur-nav-header data-displayed-balance="1,250"><nav-header></nav-header></ur-nav-header>
+      <main>
+        <h1>Chase Freedom Flex® (...0075)</h1>
+        <div>1,250</div> <div>Available points</div>
+        ${tracker}
+      </main>`,
+    build(document) {
+      const header = document.querySelector('nav-header').attachShadow({ mode: 'open' });
+      header.innerHTML = `<card-selector><button class="card-selector-button" wa_lnk="cc_cardselector_open">
+        <div class="account-number">...0075</div> <div class="points">1,250 pts</div></button></card-selector>`;
+      header.querySelector('button').addEventListener('click', () => {
+        const panel = el(document, `<mds-slide-in-panel-modal data-is-mds-modal-render-target="true"><div role="dialog">
+          <h2 id="-heading">Choose account</h2>
+          <button class="mds-slide-in-panel__icon-button--close" aria-label="Close"></button>
+          <div class="card-list"><mds-list list-type="quick-select"></mds-list></div></div></mds-slide-in-panel-modal>`);
+        document.body.append(panel);
+        panel.querySelector('mds-list').attachShadow({ mode: 'open' }).innerHTML = `<ul>${rows.map(([name, ending, points, ai]) =>
+          `<li><a class="list-item__navigational" aria-label="Choose ${name} (...${ending})" href="/home?AI=${ai}">
+            <span>${name} (...${ending})</span> <span>${points} pts</span></a></li>`).join('')}</ul>`;
+        panel.querySelector('button').addEventListener('click', () => panel.remove());
+      });
+    },
+  });
+}
+
+const TRACKER = `<div class="tile"><span>5% cash back this quarter</span>
+  <div role="progressbar" aria-valuenow="12.34" aria-valuemin="0" aria-valuemax="75" aria-valuetext="$12.34/$75.00"></div></div>`;
+
+test("Chase home: the chooser's cards are read from the panel it opens, with their links and the tracker, and the panel is closed", async (t) => {
+  useInstantClock(t);
+  const window = chaseHome(t, { tracker: TRACKER,
+    rows: [['Sapphire Preferred', '2468', '36,842', 100000002], ['Freedom Flex', '0075', '1,250', 100000001]] });
+  const page = await read(CHASE_HOME, chaseReadOptions(CHASE_HOME));
+  assert.equal(page.ready, true);
+  assert.equal(page.opened, 1, 'Choose account was opened');
+  assert.deepEqual(page.sectionMatches['chase-accounts'], ['Sapphire Preferred (...2468) 36,842 pts', 'Freedom Flex (...0075) 1,250 pts']);
+  assert.deepEqual(page.links, [
+    { label: 'Choose Sapphire Preferred (...2468)', href: `${CHASE_HOME}?AI=100000002` },
+    { label: 'Choose Freedom Flex (...0075)', href: `${CHASE_HOME}?AI=100000001` },
+  ], 'the links inside the shadow root, as absolute addresses');
+  assert.deepEqual(page.meter, { matches: ['$12.34/$75.00'], percent: 16.45 });
+  assert.equal(page.anchors['open-1'], 1, 'the button is counted inside the header');
+  assert.equal(window.document.querySelector('mds-slide-in-panel-modal'), null, 'the panel it opened is closed again');
+
+  const parsed = parseChasePage({ ...page, capturedAt: '2026-11-22T12:00:00Z' });
+  assert.deepEqual(parsed.records.map((r) => [r.account.memberSuffix, r.points.balance, r.chaseCardName, r.chaseQuarterlyProgress?.value ?? null]),
+    [['2468', 36_842, 'Sapphire Preferred', null], ['0075', 1_250, 'Freedom Flex', 12.34]]);
+});
+
+test('Chase home: a chooser that never fills (a background tab) is not ready, saves nothing, and is closed all the same', async (t) => {
+  useInstantClock(t);
+  const window = chaseHome(t, { rows: [] });
+  const page = await read(CHASE_HOME, chaseReadOptions(CHASE_HOME));
+  assert.equal(page.ready, false);
+  assert.deepEqual(page.sectionMatches['chase-accounts'], []);
+  assert.equal(parseChasePage(page).reason, 'card-list-incomplete');
+  assert.equal(window.document.querySelector('mds-slide-in-panel-modal'), null);
+});
+
+test("the quarterly tracker leaves out last quarter's and a hidden one", async (t) => {
+  useInstantClock(t);
+  chaseHome(t, { rows: [['Freedom Flex', '0075', '1,250', 100000001]], tracker: `
+    <div class="tile"><span>5% cash back last quarter</span>
+      <div role="progressbar" aria-valuenow="75" aria-valuemin="0" aria-valuemax="75" aria-valuetext="$75.00/$75.00"></div></div>
+    <div class="tile" aria-hidden="true"><span>5% cash back this quarter</span> <span>$50.00/$75.00</span>
+      <div role="progressbar" aria-valuenow="50" aria-valuemin="0" aria-valuemax="75" aria-valuetext="$50.00/$75.00"></div></div>
+    ${TRACKER}` });
+  const page = await read(CHASE_HOME, chaseReadOptions(CHASE_HOME));
+  assert.deepEqual(page.meter, { matches: ['$12.34/$75.00'], percent: 16.45 });
+});
+
+test('Marriott: a zero in the wallet is checked in the account drawer, and the awards panel is opened and closed', async (t) => {
+  useInstantClock(t);
+  const window = useDom(t, {
+    url: MARRIOTT.overviewUrl,
+    html: `
+      <div data-testid="account-WalletWidget"><span class="wallet_widget_points-balance-value">0</span> <button>Awards 1</button></div>
+      <button data-testid="common-static-SignInDrawer" class="rememberedBtn" aria-label="Jane's account">Jane</button>`,
+    build(document) {
+      const add = (html, opener, closer) => document.querySelector(opener).addEventListener('click', () => {
+        const panel = el(document, html);
+        document.body.append(panel);
+        panel.querySelector(closer).addEventListener('click', () => panel.remove());
+      });
+      add(`<div aria-label="account-logged-in-panel"><h3>87,250 points</h3><button data-testid="close-icon">Close</button></div>`,
+        '[data-testid="common-static-SignInDrawer"]', '[data-testid="close-icon"]');
+      add(`<div id="gift-cards-modal"><button class="popup-close">Close</button><ul><li>Free Night Award</li></ul></div>`,
+        '[data-testid="account-WalletWidget"] button', '.popup-close');
+    },
+  });
+  const options = programById('marriott').readOptions(MARRIOTT.overviewUrl);
+  assert.equal(options.pointsBalance, MARRIOTT_POINTS_BALANCE);
+  const page = await read(MARRIOTT.overviewUrl, options);
+  assert.equal(page.pointsBalance, 87_250, 'the drawer confirmed the balance');
+  assert.equal(page.opened, 1);
+  assert.match(page.html, /Free Night Award/, 'read while the panel was open');
+  const { document } = window;
+  assert.equal(document.querySelector('[aria-label="account-logged-in-panel"]'), null, 'the drawer is closed');
+  assert.equal(document.querySelector('#gift-cards-modal'), null, 'and the awards panel');
+});
+
+test("United: a heading's section is its text up to the next heading of its rank", async (t) => {
+  useInstantClock(t);
+  const url = 'https://www.united.com/en/us/myunited';
+  useDom(t, { url, html: `
+    <main>
+      <section><h2>PlusPoints</h2><p>Available: 40 PlusPoints</p><p>Expiring Jan 31, 2027</p></section>
+      <section><h2>United Club passes</h2><p>2 passes available</p></section>
+    </main>` });
+  const page = await read(url, { ...unitedReadOptions(url), readyMs: 0 });
+  assert.equal(page.sections.plusPoints, 'PlusPoints\nAvailable: 40 PlusPoints\nExpiring Jan 31, 2027');
+});
+
+test('the sign-in probe: a name is signed in, "Sign In / Join" is not, and an attribute can say it', async (t) => {
+  useInstantClock(t);
+  const window = useDom(t, { url: 'https://www.hyatt.com/', html: `
+    <div data-locator="account-panel">Sign In / Join</div>
+    <ur-nav-header data-displayed-balance=""></ur-nav-header>` });
+  const { document } = window;
+  assert.equal(await isSignedIn('[data-locator="account-panel"]'), false);
+  document.querySelector('[data-locator="account-panel"]').textContent = 'Jane';
+  assert.equal(await isSignedIn('[data-locator="account-panel"]'), true);
+  const chase = () => isSignedIn(chaseSignedIn.selector, 8000, chaseSignedIn.text, chaseSignedIn.attribute);
+  assert.equal(await chase(), false, 'Chase shows no balance in its header when signed out');
+  document.querySelector('ur-nav-header').setAttribute('data-displayed-balance', '36,842');
+  assert.equal(await chase(), true);
+});

@@ -2,14 +2,14 @@
 
 import { todayISO } from '../lib/dates.js';
 import { CHASE } from '../lib/chase.js';
-import { formatLog, settingsChanges } from '../lib/debug-log.js';
+import { formatLog, outlineEntries, settingsChanges } from '../lib/debug-log.js';
 import { programForOrigin, syncablePrograms } from '../lib/programs.js';
 import { pageOutline } from '../page/read-page.js';
 import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
 import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
 import { armLogin, cancelLogins, disarmLogin, pruneLogins, readLoginNow, startLogin } from './login-wait.js';
-import { clearLog, logEvent, readLog } from './debug.js';
+import { clearLog, logEvent, readLog, readPageOutlines } from './debug.js';
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
 import { MAX_PROFILES, freeProfileName, isProfileId, profileSlot } from '../lib/profiles.js';
@@ -250,9 +250,12 @@ const handlers = {
       return { ok: true };
     }),
   testNotification: () => sendTestNotification(),
+  // The log, ending with the structure of the pages reads reached (debug.js keepPageOutline).
+  // outlines: how many such pages.
   async debugLog() {
     const events = await readLog();
-    return { ok: true, count: events.length, text: formatLog(events, await debugEnv()) };
+    const pages = await readPageOutlines();
+    return { ok: true, count: events.length, outlines: outlineEntries(pages).length, text: formatLog(events, await debugEnv(), pages) };
   },
   // The popup's own counts (fields.program says whose); cleanEvent keeps only what its schema allows.
   async popupDiagnostic({ event, fields }) {

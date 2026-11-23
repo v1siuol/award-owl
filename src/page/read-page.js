@@ -528,13 +528,22 @@ export async function isSignedIn(selector, waitMs = 8000, positiveText, attribut
   return signedIn();
 }
 
-// Runs inside a supported site's tab when the user asks for it (settings › 诊断信息). Returns the
+// Whether the tab was on screen and done loading, next to a failed page's structure (pageOutline):
+// a page in a background tab can render late, or not at all.
+export function pageState() {
+  return { visibility: document.visibilityState, readyState: document.readyState };
+}
+
+// Runs inside a supported site's tab when the user asks for it (settings › 诊断信息), and in a tab a
+// run opened when a page there could not be read (capture.js keepFailedOutline). Returns the
 // page's structure for fixing a parser after the site changed: tags, a few attributes the parsers
 // rely on, and the shape of each text, never the text itself ("Dec 3, 2026" becomes "Aaa 9, 9999",
 // a name "Aaaa Aaaa"). Runs of 3 or more digits in attribute values become "#". Open shadow roots
 // are included. Self-contained for the same reason as readPage.
 export function pageOutline(maxChars = 300000) {
-  const KEEP = ['id', 'class', 'role', 'type', 'name', 'href', 'data-testid', 'data-locator', 'data-js', 'aria-level', 'aria-expanded'];
+  // Also Chase's wa_lnk and list-type, which its selectors name: fixed codes, never the user's.
+  const KEEP = ['id', 'class', 'role', 'type', 'name', 'href', 'data-testid', 'data-locator', 'data-js', 'aria-level', 'aria-expanded',
+    'wa_lnk', 'list-type'];
   const SKIP = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta']);
   const value = (v) => v.replace(/\d{3,}/g, '#').replace(/\s+/g, ' ').trim().slice(0, 100);
   const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;

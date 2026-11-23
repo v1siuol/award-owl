@@ -1,0 +1,430 @@
+// The service worker end to end: one-click runs, settings, notifications and the debug log,
+// against a fake chrome.* (test-support/fake-chrome.js). Covers the wiring between the background
+// modules; what each page means is tested in the parser and policy tests. Each test starts from a
+// fresh install with every site selected (reset) and reads what it needs first, so it runs alone
+// as well as with the others.
+
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+import { CHASE } from '../src/lib/chase.js';
+import { addMonths, todayISO } from '../src/lib/dates.js';
+import { DELTA } from '../src/lib/delta.js';
+import { HILTON } from '../src/lib/hilton.js';
+import { HYATT } from '../src/lib/hyatt.js';
+import { MARRIOTT } from '../src/lib/marriott.js';
+import { oneClickStatus } from '../src/lib/one-click-status.js';
+import { PROGRAMS } from '../src/lib/programs.js';
+
+import {
+  PAGES, REDIRECTS, USER_TAB, activate, blockedOn, cleared, fake, fixture, injections, local, notifications, readAll, reset, send, session,
+  tabs,
+} from '../test-support/fake-chrome.js';
+
+beforeEach(() => reset());
+
+test('one click reads every selected program and saves one account each', async () => {
+  for (const program of PROGRAMS) {
+    assert.equal((await send({ type: 'setSyncProgram', programId: program.id, enabled: true })).ok, true);
+  }
+  const res = await send({ type: 'oneClick' });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.results.map((r) => [r.programId, r.ok, r.result]), PROGRAMS.map((p) => [p.id, true, 'ok']));
+  assert.equal(Object.keys(local.dump().records).length, PROGRAMS.length);
+  assert.deepEqual([...tabs.values()], [USER_TAB], 'every tab a run opened is closed and the user is back on their tab');
+  assert.equal(session.dump().progress.running, false);
+
+  const united = res.results.find((r) => r.programId === 'united');
+  assert.deepEqual(united.steps.map((step) => step.page), ['overview', 'travel-bank'],
+    'the overview already lists the PlusPoints batches, so their page is skipped');
+  for (const step of res.results.flatMap((r) => r.steps)) {
+    assert.ok(Number.isFinite(step.timing.loadMs) && Number.isFinite(step.timing.readMs), `${step.page} keeps its timing`);
+  }
+  const bilt = res.dashboard.accounts.find((acc) => acc.program === 'bilt');
+  assert.ok(bilt.credits.biltCash.balance.amount > 0);
+  const chase = res.dashboard.accounts.find((acc) => acc.program === 'chase');
+  assert.equal(chase.accountKey, 'chase:2468');
+  assert.equal(chase.points.balance, 36_842);
+  assert.equal(chase.points.expiresAt, null);
+});
+
+test("a card's own button reads only its site", async () => {
+  const before = local.dump().records;
+  const res = await send({ type: 'oneClick', programIds: ['bilt'] });
+  assert.deepEqual(res.results.map((r) => r.programId), ['bilt']);
+  const after = local.dump().records;
+  for (const [key, record] of Object.entries(after)) {
+    if (record.program !== 'bilt') assert.equal(record.capturedAt, before[key].capturedAt, `${key} was not read again`);
+  }
+  assert.deepEqual([...tabs.values()], [USER_TAB]);
+});
+
+test('a legacy four-digit record stays readable beside a new five-digit capture', async () => {
+  await readAll();
+  const legacyKey = 'marriott:6789';
+  const currentKey = 'marriott:56789';
+  const { records } = await local.get('records');
+  await local.set({ records: {
+    ...records,
+    [legacyKey]: { ...records[currentKey], accountKey: legacyKey, account: { memberLast4: '6789' }, points: { balance: 100 } },
+  } });
+  try {
+    const { dashboard } = await send({ type: 'oneClick', programIds: ['marriott'] });
+    const accounts = new Map(dashboard.accounts.filter((record) => record.program === 'marriott').map((record) => [record.accountKey, record]));
+    assert.equal(accounts.get(legacyKey).account.memberSuffix, '6789');
+    assert.equal(accounts.get(legacyKey).points.balance, 100);
+    assert.equal(accounts.get(currentKey).account.memberSuffix, '56789');
+    assert.notEqual(accounts.get(currentKey).points.balance, 100);
+  } finally {
+    await send({ type: 'deleteAccount', accountKey: legacyKey });
+  }
+});
+
+test('a refresh upgrades its own four-digit overview when a detail page reveals five', async () => {
+  const shortKey = 'delta:5678';
+  const fullKey = 'delta:45678';
+  const overview = PAGES[DELTA.overviewUrl];
+  const certificates = PAGES[DELTA.certificatesUrl];
+  await send({ type: 'deleteAccount', accountKey: fullKey });
+  try {
+    PAGES[DELTA.certificatesUrl] = certificates.replace('<span>MILES AVAILABLE</span><span>28,640</span>', '');
+    PAGES[DELTA.overviewUrl] = overview.replace('7312345678', 'XXXX5678');
+    const first = await send({ type: 'oneClick', programIds: [DELTA.id] });
+    assert.equal(first.results[0].result, 'ok');
+    assert.equal(local.dump().records[shortKey], undefined);
+    assert.equal(local.dump().records[fullKey].points.balance, 28_640);
+    assert.ok(local.dump().records[fullKey].awards.length > 0);
+    assert.equal(local.dump().history.some((entry) => entry.accountKey === shortKey), false);
+
+    PAGES[DELTA.overviewUrl] = PAGES[DELTA.overviewUrl].replace('28,640', '28,740');
+    const repeat = await send({ type: 'oneClick', programIds: [DELTA.id] });
+    assert.match(repeat.results[0].changes.join('\n'), /里程 \+100（28,640 → 28,740）/);
+    assert.equal(local.dump().records[shortKey], undefined);
+    assert.equal(local.dump().records[fullKey].points.balance, 28_740);
+  } finally {
+    PAGES[DELTA.overviewUrl] = overview;
+    PAGES[DELTA.certificatesUrl] = certificates;
+  }
+});
+
+test('a permission the user took back is remembered until it is granted again', async () => {
+  const revoked = async () => (await send({ type: 'dashboard' })).dashboard.revokedPrograms;
+  const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise(setImmediate); };
+  fake.hostGranted = false;
+  try {
+    chrome.permissions.onRemoved.listeners[0]({ origins: [...CHASE.origins] });
+    await settle();
+    assert.deepEqual(await revoked(), ['chase'], 'the popup will not ask for it on its own');
+    fake.hostGranted = true;
+    assert.deepEqual(await revoked(), [], 'granted again (in Chrome, say) is no longer revoked');
+    fake.hostGranted = false;
+    chrome.permissions.onAdded.listeners[0]({ origins: [...CHASE.origins] });
+    await settle();
+    assert.deepEqual(await revoked(), [], 'and the grant takes it off the list');
+  } finally {
+    fake.hostGranted = true;
+  }
+});
+
+test('a disabled program disappears from the popup and returns with its saved data when enabled', async () => {
+  await readAll();
+  const before = local.dump();
+  const hidden = await send({ type: 'setSyncProgram', programId: 'chase', enabled: false });
+  assert.equal(hidden.ok, true);
+  assert.equal(hidden.dashboard.accounts.some((account) => account.program === 'chase'), false);
+  assert.deepEqual(local.dump().records, before.records);
+  assert.deepEqual(local.dump().history, before.history);
+
+  const restored = await send({ type: 'setSyncProgram', programId: 'chase', enabled: true });
+  assert.equal(restored.dashboard.accounts.find((account) => account.program === 'chase').points.balance, 36_842);
+  assert.deepEqual(local.dump().records, before.records);
+});
+
+test('every page a read reaches keeps its structure for the debug log, read or not', async () => {
+  const empty = '<main><h1>Choose card</h1></main>';
+  const listPage = PAGES[CHASE.selectorUrl];
+  delete REDIRECTS[CHASE.selectorUrl];
+  PAGES[CHASE.selectorUrl] = empty;
+  try {
+    await send({ type: 'clearDebugLog' });
+    assert.equal((await send({ type: 'debugLog' })).outlines, 0);
+    const res = await send({ type: 'oneClick', programIds: ['chase'] });
+    assert.equal(res.results[0].ok, false);
+    const { text: log, outlines } = await send({ type: 'debugLog' });
+    assert.match(log, / outline\.saved program=chase page=overview ok=false reason=balance-unavailable source=one-click visible=true chars=\d+\n/,
+      'read in front: the tab was on screen');
+    assert.equal(outlines, 1);
+    // The log ends with the page's structure, under a heading of checked fields.
+    assert.match(log, /\n\n读过的页面结构（不含文字内容，每页只留最近一次）：1 页\n\n== chase · overview · \/account-selector · balance-unavailable · one-click · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d · 标签页在前台 · readyState complete\n/);
+    assert.match(log, /\n<main>/, 'then the structure itself');
+    // A page that read fine keeps its structure too, in place of the failed one of the same page.
+    PAGES[CHASE.selectorUrl] = listPage;
+    await send({ type: 'oneClick', programIds: ['chase'] });
+    const after = await send({ type: 'debugLog' });
+    assert.match(after.text, / outline\.saved program=chase page=overview ok=true source=one-click visible=true chars=\d+\n/);
+    assert.match(after.text, /\n== chase · overview · \/account-selector · 读到了 · one-click · /);
+    assert.doesNotMatch(after.text, /== chase · overview · \S+ · balance-unavailable/);
+    // Clearing the log clears these too.
+    await send({ type: 'clearDebugLog' });
+    const cleared = await send({ type: 'debugLog' });
+    assert.equal(cleared.outlines, 0);
+    assert.doesNotMatch(cleared.text, /读过的页面结构/);
+  } finally {
+    PAGES[CHASE.selectorUrl] = listPage;
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
+    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+  }
+});
+
+test('a site dialog over the award list keeps the stored awards and reports the page', async () => {
+  await readAll();
+  const before = Object.values(local.dump().records).find((r) => r.program === 'marriott').awards.map((a) => a.id);
+  assert.ok(before.length);
+  blockedOn.set(MARRIOTT.overviewUrl, ['awards']);
+  try {
+    const res = await send({ type: 'oneClick' });
+    const marriott = res.results.find((r) => r.programId === 'marriott');
+    assert.equal(marriott.result, 'blocked-by-dialog');
+    assert.equal(marriott.action.url, MARRIOTT.overviewUrl);
+    const after = Object.values(local.dump().records).find((r) => r.program === 'marriott');
+    assert.deepEqual(after.awards.map((a) => a.id), before);
+    assert.equal(local.dump().autoRefresh.marriott.lastBlockedPage, 'awards');
+    assert.equal(notifications.filter((n) => n.id.startsWith('dialog-blocked|')).length, 0, 'one-click shows it in the popup instead');
+  } finally {
+    blockedOn.clear();
+  }
+});
+
+// Everything a capture saved that could identify the user or show what they hold.
+function personalValues(records) {
+  const values = new Set();
+  const add = (v) => { if (v != null && String(v).length >= 3) values.add(String(v)); };
+  for (const r of Object.values(records)) {
+    add(r.account?.memberSuffix);
+    add(r.url);
+    add(r.points?.balance);
+    if (r.points?.balance != null) add(r.points.balance.toLocaleString('en-US'));
+    add(r.points?.lastActivity);
+    add(r.points?.expiresAt);
+    for (const credit of Object.values(r.credits || {})) {
+      add(credit.balance?.amount ?? (typeof credit.balance === 'number' ? credit.balance : null));
+      for (const entry of credit.entries || []) { add(entry.label); add(entry.amount); add(entry.expiresAt); }
+    }
+    for (const award of r.awards || []) { add(award.label); add(award.expiresAt); add(award.amount); }
+  }
+  return values;
+}
+test('the debug log describes the runs without anything personal', async () => {
+  await readAll();
+  // A second run with a site dialog over Marriott's awards.
+  blockedOn.set(MARRIOTT.overviewUrl, ['awards']);
+  await send({ type: 'oneClick' });
+  const res = await send({ type: 'debugLog' });
+  assert.equal(res.ok, true);
+  assert.ok(res.count > 0);
+  const { text } = res;
+  assert.match(text, /^AwardOwl 调试日志/);
+  assert.match(text, /插件 0\.2\.0 · Chrome \? · mac/);
+  assert.match(text, / run\.start program=delta source=one-click foreground=true\n/);
+  assert.match(text, / page program=marriott page=awards ok=true reason=blocked-by-dialog .*blocked=awards/);
+  assert.match(text, / run\.end program=hyatt result=ok ms=\d+ changes=\d+/);
+  assert.match(text, / page program=hyatt page=awards ok=true .*found=member,tier,balance.*awards/, 'what the parse found');
+  assert.ok(injections.find(({ url }) => url === HYATT.awardsUrl).anchors.includes('description'), 'the parser markers are counted on the page');
+  assert.match(text, / awards\.apply program=hyatt source=one-click action=replace reason=current-list /, 'every program with awards, not just Hilton');
+  assert.match(text, / awards\.apply program=marriott /);
+  assert.doesNotMatch(text, / awards\.apply program=(?:united|bilt|chase) /, 'programs without an award list log none');
+
+  // Log lines carry today's timestamp, so dates are only a leak when they are not today.
+  const stamps = new Set(text.match(/\d{4}-\d{2}-\d{2}(?= \d{2}:)/g));
+  const values = personalValues(local.dump().records);
+  assert.ok(values.size > 30, 'the check has member numbers, balances, awards and dates to look for');
+  const leaks = [...values].filter((value) => !stamps.has(value) && text.includes(value));
+  assert.deepEqual(leaks, []);
+  // The pages' structure at the end has each page's path, not its address.
+  assert.match(text, /\n== hyatt · awards · \/profile\/en-US\/awards · 读到了 · one-click · /);
+  assert.doesNotMatch(text, /https?:|www\./);
+});
+
+test('award diagnostics distinguish keeping old awards from clearing them (Hilton)', async () => {
+  await send({ type: 'setSyncProgram', programId: 'hilton', enabled: true });
+  const original = PAGES[HILTON.overviewUrl];
+  const future = addMonths(todayISO(), 2);
+  const active = original.replaceAll('Dec 3, 2026', future).replace('Jul 18, 2027', future);
+  try {
+    PAGES[HILTON.overviewUrl] = active;
+    await send({ type: 'oneClick' });
+    PAGES[HILTON.overviewUrl] = active.slice(0, active.indexOf('<div role="dialog">'));
+    const incomplete = await send({ type: 'oneClick' });
+    const pending = oneClickStatus(incomplete);
+    assert.deepEqual(pending.awards.hilton, { result: 'ok', layout: 'inline', changes: 0, extra: 1 });
+    assert.equal(incomplete.dashboard.accounts.find((r) => r.program === 'hilton').awards.length, 3);
+
+    const used = `<section data-testid="rewards-used"><div data-testid="award-card-used">Free Night Reward</div></section>`;
+    PAGES[HILTON.overviewUrl] = fixture('hilton-overview-no-rewards').replace('</main>', `${used}</main>`);
+    const cleared = await send({ type: 'oneClick' });
+    const status = oneClickStatus(cleared);
+    assert.equal(cleared.dashboard.accounts.find((r) => r.program === 'hilton').awards.length, 0);
+    assert.equal(status.awards.hilton.layout, 'list');
+    assert.equal(status.details.find((detail) => detail.name === HILTON.name).items.filter((line) => line.startsWith('移除')).length, 3);
+
+    await send({ type: 'popupDiagnostic', event: 'awards.view', fields: { program: 'hilton', cards: 1, stored: 0, shown: 0 } });
+    await send({ type: 'popupDiagnostic', event: 'awards.status', fields: { ...status.awards.hilton, program: 'hilton', accountKey: 'hilton:54321', expiresAt: future } });
+    assert.equal((await send({ type: 'popupDiagnostic', event: 'run.end', fields: {} })).ok, false);
+    await send({ type: 'popupDiagnostic', event: 'hint', fields: { kind: 'stale', programs: ['hyatt'], reason: 'no-awards', text: 'World of Hyatt 还没读到券' } });
+    const { text } = await send({ type: 'debugLog' });
+    assert.match(text, / awards\.apply program=hilton source=one-click action=keep reason=incomplete incoming=0 before=3 after=3\n/);
+    assert.match(text, / awards\.apply program=hilton source=one-click action=replace reason=confirmed-empty incoming=0 before=3 after=0\n/);
+    assert.match(text, / awards\.diff program=hilton source=one-click added=0 removed=3 changes=\d+\n/);
+    assert.match(text, / awards\.view program=hilton cards=1 stored=0 shown=0\n/);
+    assert.match(text, / awards\.status program=hilton result=ok layout=list changes=\d+ extra=0\n/);
+    assert.match(text, / hint kind=stale programs=hyatt reason=no-awards(?:\n|$)/, 'the hint\'s text stays out');
+    assert.doesNotMatch(text, new RegExp(`hilton:54321|${future}|Hilton Free Night Reward|还没读到券`));
+  } finally {
+    PAGES[HILTON.overviewUrl] = original;
+  }
+});
+
+test('the page outline comes from the supported site the user is looking at', async () => {
+  activate(USER_TAB.id);
+  const other = await send({ type: 'pageOutline' });
+  assert.match(other.error, /不是插件读取的网站/);
+  assert.ok(other.pages.some(({ label, url }) => label === 'World of Hyatt · My Awards' && url === HYATT.awardsUrl), 'it lists the pages to open');
+
+  const tab = { id: fake.nextTab++, url: HYATT.awardsUrl, status: 'complete', active: false };
+  tabs.set(tab.id, tab);
+  activate(tab.id);
+  try {
+    const res = await send({ type: 'pageOutline' });
+    assert.deepEqual([res.ok, res.program, res.note], [true, 'hyatt', undefined]);
+    assert.match(res.text, /^AwardOwl 页面结构（不含文字内容） · hyatt · 版本 0\.2\.0\n/);
+
+    // Another Hyatt page: the outline, and which pages the reads use.
+    tab.url = 'https://www.hyatt.com/loyalty/en-US';
+    const loyalty = await send({ type: 'pageOutline' });
+    assert.equal(loyalty.ok, true);
+    assert.match(loyalty.note, /这一页不是插件读取的页面/);
+    assert.deepEqual(loyalty.pages.map(({ label }) => label), ['World of Hyatt · My Awards', 'World of Hyatt · Account Activity', 'World of Hyatt · Account Overview']);
+
+    // Chase: any page of its rewards site gives an outline; its sign-in host asks to sign in first.
+    tab.url = 'https://ultimaterewardspoints.chase.com/travel';
+    const chase = await send({ type: 'pageOutline' });
+    assert.deepEqual([chase.ok, chase.program], [true, 'chase']);
+    assert.deepEqual(chase.pages.map(({ url }) => url), [CHASE.selectorUrl]);
+    tab.url = 'https://secure01ea.chase.com/web/auth/';
+    assert.match((await send({ type: 'pageOutline' })).error, /先登录/);
+
+    // Without the permission Chrome hides the tab's address: say so, and which permissions to grant.
+    tab.url = undefined;
+    fake.hostGranted = false;
+    const hidden = await send({ type: 'pageOutline' });
+    assert.match(hidden.error, /还没有读取这些网站的权限/);
+    assert.ok(hidden.grant.includes('hyatt'));
+  } finally {
+    fake.hostGranted = true;
+    tabs.delete(tab.id);
+    activate(USER_TAB.id);
+  }
+});
+
+test('a settings change keeps the other settings, even when sent from an older copy', async () => {
+  await send({ type: 'saveSettings', settings: { autoCapture: false } }); // on by default
+  await send({ type: 'saveSettings', settings: { autoRefreshDays: 7 } });
+  const { settings } = await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  assert.equal(settings.autoRefreshDays, 7, 'the switch did not undo the interval saved just before');
+  assert.equal(settings.autoCapture, true);
+  const next = await send({ type: 'saveSettings', settings: { autoRefreshDays: 0, syncPrograms: [] } });
+  assert.equal(next.settings.autoCapture, true);
+  assert.equal(next.settings.syncPrograms.length, PROGRAMS.length, 'only the four refresh and reminder settings are taken');
+
+  await send({ type: 'setSyncProgram', programId: 'bilt', enabled: false });
+  await send({ type: 'setSyncProgram', programId: 'bilt', enabled: true });
+  chrome.permissions.onRemoved.listeners[0]({ origins: [...CHASE.origins] });
+  const { text } = await send({ type: 'debugLog' });
+  assert.match(text, / settings autoRefreshDays=7\n/);
+  assert.match(text, / settings autoCapture=true\n/);
+  assert.match(text, / settings disabled=bilt\n.* settings enabled=bilt\n/s);
+  assert.match(text, / permission revoked=chase/);
+  assert.match(text, / · 系统通知：开\n/);
+});
+
+test('全选 / 全不选 sets every site in one save', async () => {
+  await readAll();
+  const none = await send({ type: 'setSyncPrograms', programIds: [] });
+  assert.deepEqual(none.dashboard.settings.syncPrograms, []);
+  assert.deepEqual(none.dashboard.accounts, [], 'every site is hidden; the records stay');
+  assert.ok(Object.keys(local.dump().records).length > 0);
+  const all = await send({ type: 'setSyncPrograms', programIds: [...PROGRAMS.map((p) => p.id), 'unknown'] });
+  assert.deepEqual(all.dashboard.settings.syncPrograms, PROGRAMS.map((p) => p.id));
+  const { text } = await send({ type: 'debugLog' });
+  assert.match(text, / settings disabled=hyatt,marriott,.*,chase\n.* settings enabled=hyatt,marriott,.*,chase/s);
+});
+
+test('with notifications off nothing pops up, and turning them back on brings no burst of old reminders', async () => {
+  await readAll();
+  const long = '2019-06-01T00:00:00.000Z';
+  const { records } = local.dump();
+  for (const record of Object.values(records)) Object.assign(record, { capturedAt: long, awardsCapturedAt: long });
+  await local.set({ records });
+  const before = notifications.length;
+  assert.equal((await send({ type: 'saveSettings', settings: { notifications: false } })).settings.notifications, false);
+  assert.equal(notifications.length, before, 'the stale reminders were not shown');
+  assert.ok(Object.keys(local.dump().notified).some((key) => key.startsWith('stale|') && key.endsWith(long)), 'but they count as sent');
+  const { text } = await send({ type: 'debugLog' });
+  assert.match(text, /notify kind=stale program=\w+ shown=false reason=setting-off/, 'the log says why none showed');
+  assert.doesNotMatch(text, /notify[^\n]*\d{3}/, 'no account ending or date gets in');
+  assert.equal((await send({ type: 'saveSettings', settings: { notifications: true } })).settings.notifications, true);
+  assert.equal(notifications.length, before);
+});
+
+test('a test notification gets a new id each time and replaces the last; none when Chrome blocks AwardOwl', async () => {
+  const isTest = ({ id }) => id.startsWith('notify-test|');
+  const first = await send({ type: 'testNotification' });
+  assert.deepEqual([first.ok, first.level, first.os], [true, 'granted', 'mac']);
+  await send({ type: 'testNotification' });
+  const tests = notifications.filter(isTest);
+  assert.equal(tests.length, 2);
+  assert.notEqual(tests[0].id, tests[1].id, 'a repeated id would only update the old one silently');
+  assert.ok(cleared.has(tests[0].id) && !cleared.has(tests[1].id));
+  fake.notificationLevel = 'denied';
+  try {
+    assert.equal((await send({ type: 'testNotification' })).level, 'denied');
+    assert.equal(notifications.filter(isTest).length, 2);
+    const { text } = await send({ type: 'debugLog' });
+    assert.match(text, /notify kind=notify-test shown=true\n/);
+  } finally {
+    fake.notificationLevel = 'granted';
+  }
+});
+
+test('clearing everything empties storage, the debug log and the last result included', async () => {
+  await readAll();
+  assert.ok(session.dump().lastOneClick);
+  assert.equal((await send({ type: 'clearAll' })).ok, true);
+  assert.deepEqual(local.dump(), {});
+  assert.equal(session.dump().lastOneClick, undefined);
+  assert.equal((await send({ type: 'debugLog' })).count, 0);
+});
+
+test('a run that ends after everything was cleared writes no data back', async () => {
+  for (const program of PROGRAMS) await send({ type: 'setSyncProgram', programId: program.id, enabled: true });
+  // Hold Hyatt's first page until "clear all data" has gone through.
+  const executeScript = chrome.scripting.executeScript;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  chrome.scripting.executeScript = async (details) => {
+    if (tabs.get(details.target.tabId)?.url === HYATT.awardsUrl) await gate;
+    return executeScript(details);
+  };
+  try {
+    const run = send({ type: 'oneClick' });
+    while (!local.dump().autoRefresh?.hyatt) await new Promise(setImmediate);
+    assert.equal((await send({ type: 'clearAll' })).ok, true);
+    release();
+    await run;
+    assert.equal(local.dump().records, undefined);
+    assert.equal(local.dump().autoRefresh, undefined, 'the run did not write its status back');
+  } finally {
+    chrome.scripting.executeScript = executeScript;
+  }
+});
