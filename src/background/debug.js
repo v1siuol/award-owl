@@ -33,34 +33,60 @@ export async function readLog() {
   return trimLog(debugLog, Date.now());
 }
 
-// Events not yet written are dropped too, so a cleared log stays empty. The failed pages' structure
-// goes with it.
+// Events not yet written are dropped too, so a cleared log stays empty. The pages' structure goes
+// with it.
 export function clearLog() {
   pending = [];
   clearTimeout(timer);
-  return exclusive(() => chrome.storage.local.remove(['debugLog', PAGE_OUTLINES_KEY]));
+  return Promise.all([
+    exclusive(() => chrome.storage.local.remove('debugLog')),
+    outlineTurn(async () => {
+      const { [OUTLINE_INDEX_KEY]: index = {} } = await chrome.storage.local.get(OUTLINE_INDEX_KEY);
+      await chrome.storage.local.remove([OUTLINE_INDEX_KEY, ...Object.keys(index).map(outlineKey)]);
+    }),
+  ]);
 }
 
 // The structure of the last read of each page of each site (capture.js keepOutline), read or not,
 // kept as it was right after the read (read-page.js pageOutline: tags, a few attributes and the
 // shape of each text, never the text itself), with whether the tab was on screen. One per page, the
-// latest. All of them together stay under OUTLINES_TOTAL_CHARS, the oldest dropped first, so they
-// never crowd the accounts out of the browser's storage.
-const PAGE_OUTLINES_KEY = 'pageOutlines';
+// latest, each under a key of its own (pageOutline:<site>:<page>): a read writes its own page's
+// structure, never the others' again. The index (pageOutlineIndex: page -> when, how long) keeps
+// them all together under OUTLINES_TOTAL_CHARS, the oldest dropped first, so they never crowd the
+// accounts out of the browser's storage. They take turns among themselves, not with saving an
+// account (state.js exclusive), which a page's structure never holds up.
+const OUTLINE_INDEX_KEY = 'pageOutlineIndex';
+const outlineKey = (id) => `pageOutline:${id}`;
 export const OUTLINE_CHARS = 200000;
 export const OUTLINES_TOTAL_CHARS = 3000000;
-export const keepPageOutline = (entry) => exclusive(async () => {
-  const { [PAGE_OUTLINES_KEY]: pages = {} } = await chrome.storage.local.get(PAGE_OUTLINES_KEY);
-  const outline = String(entry.outline).slice(0, OUTLINE_CHARS);
-  const all = { ...pages, [`${entry.program}:${entry.page}`]: { ...entry, outline, at: Date.now() } };
-  let total = 0;
-  const kept = Object.entries(all).sort(([, a], [, b]) => (b.at || 0) - (a.at || 0))
-    .filter(([, { outline: text }]) => (total += String(text).length) <= OUTLINES_TOTAL_CHARS);
-  await chrome.storage.local.set({ [PAGE_OUTLINES_KEY]: Object.fromEntries(kept) });
-});
-// Only those of the log's days (LOG_DAYS), like its events.
-export async function readPageOutlines() {
-  const pages = (await chrome.storage.local.get(PAGE_OUTLINES_KEY))[PAGE_OUTLINES_KEY] || {};
-  const since = Date.now() - LOG_DAYS * 24 * 60 * 60 * 1000;
-  return Object.fromEntries(Object.entries(pages).filter(([, entry]) => entry?.at >= since));
+let outlineQueue = Promise.resolve();
+function outlineTurn(task) {
+  const run = outlineQueue.then(task, task);
+  outlineQueue = run.catch(() => {});
+  return run;
 }
+
+export const keepPageOutline = (entry) => outlineTurn(async () => {
+  const id = `${entry.program}:${entry.page}`;
+  const outline = String(entry.outline).slice(0, OUTLINE_CHARS);
+  const at = Date.now();
+  const { [OUTLINE_INDEX_KEY]: index = {} } = await chrome.storage.local.get(OUTLINE_INDEX_KEY);
+  // Newest first; the page written now ahead of any written in the same millisecond. The index
+  // keeps that order, so ties among the others keep it too.
+  let total = 0;
+  const kept = [[id, { at, chars: outline.length }], ...Object.entries(index).filter(([key]) => key !== id)]
+    .sort(([, a], [, b]) => b.at - a.at)
+    .filter(([, { chars }]) => (total += chars) <= OUTLINES_TOTAL_CHARS);
+  const dropped = Object.keys(index).filter((key) => !kept.some(([k]) => k === key));
+  await chrome.storage.local.set({ [outlineKey(id)]: { ...entry, outline, at }, [OUTLINE_INDEX_KEY]: Object.fromEntries(kept) });
+  if (dropped.length) await chrome.storage.local.remove(dropped.map(outlineKey));
+});
+
+// Only those of the log's days (LOG_DAYS), like its events: { '<site>:<page>': entry }.
+export const readPageOutlines = () => outlineTurn(async () => {
+  const { [OUTLINE_INDEX_KEY]: index = {} } = await chrome.storage.local.get(OUTLINE_INDEX_KEY);
+  const since = Date.now() - LOG_DAYS * 24 * 60 * 60 * 1000;
+  const ids = Object.keys(index).filter((id) => index[id].at >= since);
+  const stored = ids.length ? await chrome.storage.local.get(ids.map(outlineKey)) : {};
+  return Object.fromEntries(ids.map((id) => [id, stored[outlineKey(id)]]).filter(([, entry]) => entry));
+});

@@ -117,7 +117,7 @@ export async function cancelChaseLogin(tabId) {
 // sign-in has seen the sign-out.
 export async function noteChaseLeft(tabId, url) {
   if (isChaseRewardsUrl(url)) return;
-  const waiting = await loginState(); // every tab's page load comes here: look before taking the lock
+  const waiting = await loginState(); // every tab's page load comes here while a wait goes on: look before taking the lock
   const targeted = (wait) => Boolean(wait?.expect || wait?.another);
   if (waiting?.tabId !== tabId || !targeted(waiting) || waiting.sawSignedOut) return;
   await exclusive(async () => {

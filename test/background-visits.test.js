@@ -16,8 +16,8 @@ import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS, programById } from '../src/lib/programs.js';
 
 import {
-  PAGES, REDIRECTS, USER_TAB, activate, alarmSettings, cleared, fake, injections, leavesTo, local, movesOn, notifications, partialOn,
-  readAll, reset, send, session, slowPages, tabs,
+  PAGES, REDIRECTS, USER_TAB, activate, alarmSettings, cleared, contentScripts, fake, injections, leavesTo, local, movesOn,
+  notifications, partialOn, readAll, reset, send, session, slowPages, tabEvent, tabRemoved, tabs
 } from '../test-support/fake-chrome.js';
 import { useInstantClock } from '../test-support/instant-clock.js';
 
@@ -60,8 +60,74 @@ test('reads in front take turns across runs: a card refresh and the read after a
   }
 });
 
+test('the worker hears of tabs only while a sign-in waits, and of visits only on the sites whose visits it reads', async () => {
+  const listening = () => [chrome.tabs.onUpdated.listeners.length, chrome.tabs.onRemoved.listeners.length];
+  const matches = () => contentScripts.get('visit')?.matches ?? [];
+  // Every site selected and granted, refresh on visit on (reset): the visit script runs on all of them.
+  assert.deepEqual(listening(), [0, 0], 'no listener for the tabs the user browses');
+  assert.deepEqual(contentScripts.get('visit').js, ['src/page/visit.js']);
+  assert.deepEqual(matches(), PROGRAMS.flatMap((program) => program.origins));
+
+  // A sign-in wait: its tab's events, until it ends.
+  fake.signedIn = async () => false;
+  try {
+    assert.equal((await send({ type: 'startLogin', programId: 'hyatt' })).ok, true);
+    assert.deepEqual(listening(), [1, 1]);
+    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+    assert.deepEqual(listening(), [1, 1], 'one listener however many waits');
+    await send({ type: 'cancelLogins' });
+    assert.deepEqual(listening(), [1, 1], "Chase's wait still goes on");
+    await send({ type: 'cancelChaseLogin' });
+    assert.deepEqual(listening(), [0, 0]);
+    // Closing the waiting tab ends its wait, and with it the listening.
+    assert.equal((await send({ type: 'startLogin', programId: 'hyatt' })).ok, true);
+    await tabRemoved(session.dump().loginWaits.hyatt.tabId);
+    assert.equal(session.dump().loginWaits, undefined);
+    assert.deepEqual(listening(), [0, 0]);
+  } finally {
+    fake.signedIn = async () => true;
+  }
+
+  // The script follows the sites: one switched off leaves it, refresh on visit off or no site left removes it.
+  await send({ type: 'setSyncProgram', programId: 'hyatt', enabled: false });
+  assert.ok(!matches().some((origin) => origin.includes('hyatt')));
+  assert.ok(matches().some((origin) => origin.includes('marriott')));
+  await send({ type: 'saveSettings', settings: { autoCapture: false } });
+  assert.equal(contentScripts.has('visit'), false);
+  await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  assert.ok(contentScripts.has('visit'));
+  await send({ type: 'setSyncPrograms', programIds: [] });
+  assert.equal(contentScripts.has('visit'), false);
+});
+
+test('a page may only say it was visited: nothing else is taken from a tab, nor from a frame', async () => {
+  await readAll();
+  const records = Object.keys(local.dump().records).length;
+  const page = { id: fake.nextTab++, url: HYATT.awardsUrl, status: 'complete', active: true };
+  tabs.set(page.id, page);
+  const before = injections.length;
+  try {
+    assert.deepEqual(await send({ type: 'clearAll' }, { id: 'award-owl', tab: page, frameId: 0 }), { ok: true });
+    assert.deepEqual(await send({ type: 'deleteAccounts', accountKeys: Object.keys(local.dump().records) }, { id: 'award-owl', tab: page, frameId: 0 }),
+      { ok: true });
+    assert.equal(Object.keys(local.dump().records).length, records, 'nothing was cleared or deleted');
+    await send({ type: 'pageVisit' }, { id: 'award-owl', tab: page, frameId: 3 });
+    for (let i = 0; i < 50; i += 1) await new Promise(setImmediate);
+    assert.equal(injections.length, before, 'a frame inside the page is not a visit');
+    await send({ type: 'pageVisit' }, { id: 'another-extension', tab: page, frameId: 0 });
+    for (let i = 0; i < 50; i += 1) await new Promise(setImmediate);
+    assert.equal(injections.length, before, 'nor is another extension');
+    await send({ type: 'pageVisit' }, { id: 'award-owl', tab: page, frameId: 0 });
+    for (let i = 0; i < 100 && injections.length === before; i += 1) await new Promise(setImmediate);
+    assert.deepEqual(injections.slice(before).map(({ id, passive }) => [id, passive]), [[page.id, true]], 'the visit script\'s word is read');
+  } finally {
+    tabs.delete(page.id);
+    activate(USER_TAB.id);
+  }
+});
+
 test("a run's new tab is not read again as a visit, even when its first event comes early", async () => {
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const create = chrome.tabs.create;
   // Chrome can report the new tab's URL before tabs.create resolves with its id.
   chrome.tabs.create = async (props) => {
@@ -83,7 +149,7 @@ test("a run's new tab is not read again as a visit, even when its first event co
 
 test('a visit refresh waits for the sign-in, and runs as soon as the user has signed in', async () => {
   await readAll();
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const settle = async (done = () => false) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
   };
@@ -117,14 +183,14 @@ test('a visit refresh waits for the sign-in, and runs as soon as the user has si
   } finally {
     fake.signedIn = async () => true;
     tabs.delete(home.id);
-    await chrome.tabs.onRemoved.listeners[0](home.id);
+    await tabRemoved(home.id);
     await send({ type: 'saveSettings', settings: { autoCapture: false } });
   }
 });
 
 test('Bilt read in a background tab waits only for what Bilt shows there', async () => {
   await readAll();
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const walletReads = () => injections.filter(({ url }) => url === BILT.walletUrl);
   const foreground = walletReads().at(-1);
   assert.match(foreground.readyText, /redeem your bilt cash/, 'one-click reads Bilt in front and waits for Bilt Cash');
@@ -152,7 +218,7 @@ test('Bilt read in a background tab waits only for what Bilt shows there', async
     assert.match(status.text, /^后台/);
   } finally {
     tabs.delete(home.id);
-    await chrome.tabs.onRemoved.listeners[0](home.id);
+    await tabRemoved(home.id);
     activate(USER_TAB.id);
     await send({ type: 'saveSettings', settings: { autoCapture: false } });
   }
@@ -276,7 +342,7 @@ test('a read in front closes the popup it was started from: the popup opens agai
 
 test('a visit to My Awards reads the page passively and leaves a partly shown list to the daily read', async () => {
   await readAll();
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const settle = async (done) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
   };
@@ -305,14 +371,14 @@ test('a visit to My Awards reads the page passively and leaves a partly shown li
   } finally {
     partialOn.delete(HYATT.awardsUrl);
     tabs.delete(mine.id);
-    await chrome.tabs.onRemoved.listeners[0](mine.id);
+    await tabRemoved(mine.id);
     activate(USER_TAB.id);
   }
 });
 
 test('signed out at the run, signed in at the visit: the overview visit goes on to read the awards', async () => {
   await readAll();
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const settle = async (done) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
   };
@@ -344,17 +410,20 @@ test('signed out at the run, signed in at the visit: the overview visit goes on 
     assert.notEqual(hyatt().awardsCapturedAt, long);
     assert.equal(local.dump().autoRefresh.hyatt.lastResult, 'ok');
 
-    // Read today: another visit reads the page in place only.
+    // Read today: another visit (in a new tab) reads the page in place only.
     const again = injections.length;
-    await chrome.tabs.onRemoved.listeners[0](mine.id);
-    await onUpdated(mine.id, { status: 'complete' }, { ...mine });
+    await tabRemoved(mine.id);
+    const next = { ...mine, id: fake.nextTab++ };
+    tabs.set(next.id, next);
+    activate(next.id);
+    await onUpdated(next.id, { status: 'complete' }, { ...next });
     await settle(() => injections.length > again);
     for (let i = 0; i < 50; i += 1) await new Promise(setImmediate);
-    assert.deepEqual(injections.slice(again).map(({ id }) => id), [mine.id]);
+    assert.deepEqual(injections.slice(again).map(({ id }) => id), [next.id]);
   } finally {
     delete REDIRECTS[HYATT.awardsUrl];
     tabs.delete(mine.id);
-    await chrome.tabs.onRemoved.listeners[0](mine.id);
+    await tabRemoved(mine.id);
     activate(USER_TAB.id);
     await send({ type: 'saveSettings', settings: { autoCapture: false } });
   }
@@ -362,7 +431,7 @@ test('signed out at the run, signed in at the visit: the overview visit goes on 
 
 test('two Hyatt accounts: a card whose account is not signed in waits for the switch, and reads only that one', async () => {
   await readAll();
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const settle = async (done = () => false) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
   };
@@ -426,7 +495,7 @@ test('two Hyatt accounts: a card whose account is not signed in waits for the sw
 
 test('another account: its sign-in waits for the switch, a read without the member number is not saved, the new account is added, and only the user deletes it', async () => {
   await readAll();
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const settle = async (done = () => false) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
   };
@@ -502,7 +571,7 @@ test('another account: its sign-in waits for the switch, a read without the memb
 });
 
 test('signing in in another tab ends the wait: read by refresh on visit, or on request', async () => {
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const settle = async (done) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
   };
@@ -558,7 +627,7 @@ test('signing in in another tab ends the wait: read by refresh on visit, or on r
 test('"该刷新了" opens the account\'s site and reads it once the user has signed in there', async () => {
   await readAll();
   const onAlarm = chrome.alarms.onAlarm.listeners[0];
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const click = chrome.notifications.onClicked.listeners[0];
   const settle = async (done = () => false) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
@@ -675,7 +744,7 @@ test('a run sent to a sign-in page stops at once, without waiting for that page 
 
 test('a waiting sign-in tab is watched by one probe at a time; a page load starts a fresh one', async () => {
   const onAlarm = chrome.alarms.onAlarm.listeners[0];
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const settle = async (done = () => false) => {
     for (let i = 0; i < 100 && !done(); i += 1) await new Promise(setImmediate);
   };

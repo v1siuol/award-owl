@@ -7,6 +7,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
+import { BACKGROUND_SLOTS } from '../src/background/capture.js';
+import { OUTLINE_CHARS, OUTLINES_TOTAL_CHARS, keepPageOutline } from '../src/background/debug.js';
 import { CHASE } from '../src/lib/chase.js';
 import { addMonths, todayISO } from '../src/lib/dates.js';
 import { DELTA } from '../src/lib/delta.js';
@@ -22,6 +24,31 @@ import {
 } from '../test-support/fake-chrome.js';
 
 beforeEach(() => reset());
+
+test('a refresh of every site keeps only a few background tabs loading at once', async () => {
+  const { create, remove } = chrome.tabs;
+  const behind = new Set(); // background tabs a run opened, still open
+  let most = 0;
+  chrome.tabs.create = async (options) => {
+    const tab = await create(options);
+    if (!options.active) behind.add(tab.id);
+    most = Math.max(most, behind.size);
+    await new Promise(setImmediate); // a page takes a while to load: the other reads go on meanwhile
+    return tab;
+  };
+  chrome.tabs.remove = async (id) => {
+    behind.delete(id);
+    return remove(id);
+  };
+  try {
+    const res = await readAll();
+    assert.deepEqual(res.results.map((r) => [r.programId, r.ok]), PROGRAMS.map((p) => [p.id, true]));
+    assert.equal(most, BACKGROUND_SLOTS, `at most ${BACKGROUND_SLOTS} at once (most: ${most})`);
+    assert.equal(behind.size, 0);
+  } finally {
+    Object.assign(chrome.tabs, { create, remove });
+  }
+});
 
 test('one click reads every selected program and saves one account each', async () => {
   for (const program of PROGRAMS) {
@@ -172,9 +199,44 @@ test('every page a read reaches keeps its structure for the debug log, read or n
   } finally {
     PAGES[CHASE.selectorUrl] = listPage;
     REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
-    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
-    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:0075', 'chase:6004'] });
   }
+});
+
+test("each page's structure is stored on its own, and all of them stay under the limit, the oldest dropped", async () => {
+  await readAll();
+  const keys = () => Object.keys(local.dump()).filter((key) => key.startsWith('pageOutline:')).sort();
+  const pages = keys();
+  assert.ok(pages.length > PROGRAMS.length, `one key per page read (${pages.length})`);
+  assert.deepEqual(Object.keys(local.dump().pageOutlineIndex).map((id) => `pageOutline:${id}`).sort(), pages);
+  const { outlines } = await send({ type: 'debugLog' });
+  assert.equal(outlines, pages.length);
+
+  // Big pages: the newest stay, within OUTLINES_TOTAL_CHARS, and a page's own key is all a read writes.
+  const huge = 'x'.repeat(OUTLINE_CHARS);
+  const writes = [];
+  const { set } = local;
+  local.set = async (items) => {
+    writes.push(Object.keys(items).sort());
+    return set(items);
+  };
+  try {
+    for (let i = 0; i < 20; i += 1) await keepPageOutline({ program: 'test', page: `p${i}`, ok: true, source: 'one-click', outline: huge });
+  } finally {
+    local.set = set;
+  }
+  assert.ok(writes.every((written) => written.length === 2 && /^pageOutline:test:p\d+$/.test(written[0]) && written[1] === 'pageOutlineIndex'),
+    'each write is one page and the index');
+  const kept = keys();
+  const total = kept.reduce((sum, key) => sum + local.dump()[key].outline.length, 0);
+  assert.ok(total <= OUTLINES_TOTAL_CHARS, `${total} chars kept`);
+  assert.equal(kept.length, OUTLINES_TOTAL_CHARS / OUTLINE_CHARS);
+  assert.ok(kept.includes('pageOutline:test:p19') && !kept.includes('pageOutline:test:p0'), 'the oldest went first');
+  assert.ok(!pages.some((key) => kept.includes(key)), "the earlier, smaller pages were older still");
+
+  await send({ type: 'clearDebugLog' });
+  assert.deepEqual(keys(), []);
+  assert.equal(local.dump().pageOutlineIndex, undefined);
 });
 
 test('a site dialog over the award list keeps the stored awards and reports the page', async () => {

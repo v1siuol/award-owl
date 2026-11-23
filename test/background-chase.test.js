@@ -10,8 +10,8 @@ import { accountIssue, siteIssue } from '../src/lib/next-step.js';
 import { PROGRAMS, programById } from '../src/lib/programs.js';
 
 import {
-  PAGES, REDIRECTS, USER_TAB, activate, alarmSettings, fake, fixture, injections, linksOn, local, metersOn, notifications, openedOn,
-  panelsOn, readAll, reset, send, session, tabs,
+  PAGES, REDIRECTS, USER_TAB, activate, alarmSettings, fake, fixture, injections, linksOn, local, metersOn, notifications,
+  openedOn, panelsOn, readAll, reset, send, session, tabEvent, tabRemoved, tabs
 } from '../test-support/fake-chrome.js';
 
 beforeEach(() => reset());
@@ -46,7 +46,7 @@ test('Chase resumes on the account selector and saves every card with visit refr
   await readAll();
   const loginUrl = 'https://secure01ea.chase.com/web/auth/';
   const rewardsUrl = `${CHASE.selectorUrl}?from=login`;
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const onAlarm = chrome.alarms.onAlarm.listeners[0];
   await send({ type: 'saveSettings', settings: { autoCapture: false } });
   REDIRECTS[CHASE.selectorUrl] = loginUrl;
@@ -331,7 +331,7 @@ test('Chase rejects an unrelated tab and stops the pending read when its tab clo
   await new Promise(setImmediate);
   const { tabId } = session.dump()[CHASE_LOGIN_KEY];
   tabs.delete(tabId);
-  await chrome.tabs.onRemoved.listeners[0](tabId);
+  await tabRemoved(tabId);
   assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined);
   assert.equal(alarmSettings.has('chase-login'), false);
   activate(USER_TAB.id);
@@ -406,7 +406,7 @@ test('granting the permission starts the Chase login the popup armed, even after
 });
 
 test('two Chase sign-ins: a shared card ending stays apart, and a group card waits for its own sign-in', async () => {
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const settle = async (done = () => false) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
   };
@@ -480,7 +480,7 @@ test('two Chase sign-ins: a shared card ending stays apart, and a group card wai
 });
 
 test('another Chase sign-in: the one signed in has to leave first, and the new sign-in\'s cards are added beside it', async () => {
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const settle = async (done = () => false) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
   };
@@ -586,7 +586,7 @@ test('reading the Chase page in front answers with why nothing was read, and log
 });
 
 test('a visit that reads Chase signed in clears the earlier "需要重新登录"', async () => {
-  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const onUpdated = tabEvent;
   const { autoRefresh } = local.dump();
   await local.set({ autoRefresh: { ...autoRefresh, chase: { lastAttemptAt: '2026-11-21T13:41:03.000Z', lastResult: 'login-needed' } } });
   await send({ type: 'saveSettings', settings: { autoCapture: true } });
@@ -603,7 +603,7 @@ test('a visit that reads Chase signed in clears the earlier "需要重新登录"
   } finally {
     await send({ type: 'saveSettings', settings: { autoCapture: false } });
     tabs.delete(mine.id);
-    await chrome.tabs.onRemoved.listeners[0](mine.id);
+    await tabRemoved(mine.id);
     activate(USER_TAB.id);
   }
 });
@@ -621,12 +621,12 @@ test('the half-minute check stops re-reading a Chase page that keeps showing no 
     for (let i = 0; i < 4; i += 1) await onAlarm({ name: 'chase-login' });
     assert.equal(reads(), 3, 'the read on request and two checks; then the checks stop');
     assert.equal(session.dump()[CHASE_LOGIN_KEY].misses, 3);
-    await chrome.tabs.onUpdated.listeners[0](mine.id, { status: 'complete' }, { ...mine });
+    await tabEvent(mine.id, { status: 'complete' }, { ...mine });
     assert.equal(reads(), 4, 'a page load still reads it');
 
     await send({ type: 'cancelChaseLogin' });
     await onAlarm({ name: 'chase-login' });
-    await chrome.tabs.onUpdated.listeners[0](mine.id, { status: 'complete' }, { ...mine });
+    await tabEvent(mine.id, { status: 'complete' }, { ...mine });
     assert.equal(reads(), 4, 'after 取消等待 nothing reads it for the wait');
   } finally {
     delete PAGES[page];

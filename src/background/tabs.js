@@ -17,15 +17,16 @@ export function checkCaptureDeadline(deadline) {
 // --- Staying awake during a run -----------------------------------------------------------
 // Chrome stops an idle service worker after about 30 seconds, and waiting on a long
 // executeScript (reading Hyatt's activity pages can take that long) does not count as
-// activity. A stopped worker never closes its background tab. So while a run is going,
-// call a cheap extension API every 20 seconds, which resets the idle timer.
+// activity. A stopped worker never closes its background tab. So while a run is going (or a
+// sign-in wait watches its tab, tab-watch.js), call a cheap extension API every 20 seconds,
+// which resets the idle timer.
 let awakeRuns = 0;
 let awakeTimer = null;
-function holdAwake() {
+export function holdAwake() {
   awakeRuns += 1;
   if (!awakeTimer) awakeTimer = setInterval(() => chrome.runtime.getPlatformInfo().catch(() => {}), 20 * 1000);
 }
-function releaseAwake() {
+export function releaseAwake() {
   awakeRuns = Math.max(0, awakeRuns - 1);
   if (!awakeRuns && awakeTimer) {
     clearInterval(awakeTimer);

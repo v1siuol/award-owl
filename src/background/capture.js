@@ -535,6 +535,27 @@ function inFrontTurn(read) {
   return turn;
 }
 
+// Reads in background tabs share BACKGROUND_SLOTS, whichever run they belong to: a refresh of every
+// site would otherwise load them all at once, each a whole airline or hotel site, and the browser
+// would slow down for its length. The others wait their turn, which starts their time limit (as
+// for reads in front).
+export const BACKGROUND_SLOTS = 3;
+let backgroundReads = 0;
+const backgroundQueue = [];
+function inBackgroundTurn(read) {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      backgroundReads += 1;
+      read().then(resolve, reject).finally(() => {
+        backgroundReads -= 1;
+        backgroundQueue.shift()?.();
+      });
+    };
+    if (backgroundReads < BACKGROUND_SLOTS) start();
+    else backgroundQueue.push(start);
+  });
+}
+
 // One run per program at a time: the button, the schedule and visits share an in-flight run.
 const runs = new Map();
 export const isRunning = (programId) => runs.has(programId);
@@ -559,6 +580,6 @@ export function readAccountPages(program, source, onPage, { another = false, fol
     run.label = label;
     run.onPage?.(label);
   }, another, follow);
-  run.promise = (readsInFront(program, source) ? inFrontTurn(read) : read()).finally(() => runs.delete(program.id));
+  run.promise = (readsInFront(program, source) ? inFrontTurn(read) : inBackgroundTurn(read)).finally(() => runs.delete(program.id));
   return run.promise;
 }

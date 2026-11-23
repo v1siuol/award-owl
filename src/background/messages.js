@@ -1,4 +1,5 @@
-// Requests from the popup: { type, ... } → { ok, ... }.
+// Requests from the popup: { type, ... } → { ok, ... }. And the visit script's word that a supported
+// site's page has loaded (src/page/visit.js), the only message taken from a tab.
 
 import { todayISO } from '../lib/dates.js';
 import { CHASE } from '../lib/chase.js';
@@ -7,6 +8,7 @@ import { programForOrigin, syncablePrograms } from '../lib/programs.js';
 import { pageOutline } from '../page/read-page.js';
 import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
+import { onPageVisit, syncVisitScript } from './auto.js';
 import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
 import { armLogin, cancelLogins, disarmLogin, pruneLogins, readLoginNow, startLogin } from './login-wait.js';
 import { clearLog, logEvent, readLog, readPageOutlines } from './debug.js';
@@ -140,6 +142,7 @@ const handlers = {
     const input = msg.settings && typeof msg.settings === 'object' ? msg.settings : {};
     const patch = Object.fromEntries(SETTING_KEYS.filter((key) => Object.hasOwn(input, key)).map((key) => [key, input[key]]));
     const settings = await changeSettings((current) => ({ ...current, ...patch }));
+    if (Object.hasOwn(patch, 'autoCapture')) await syncVisitScript();
     await runChecks();
     return { ok: true, settings };
   },
@@ -153,6 +156,7 @@ const handlers = {
     }));
     if (msg.programId === CHASE.id && msg.enabled !== true) await cancelChaseLogin();
     if (msg.enabled !== true) await pruneLogins();
+    await syncVisitScript();
     await runChecks();
     return { ok: true, dashboard: await dashboardData() };
   },
@@ -163,6 +167,7 @@ const handlers = {
     const settings = await changeSettings((current) => ({ ...current, syncPrograms: ids }));
     if (!settings.syncPrograms.includes(CHASE.id)) await cancelChaseLogin();
     await pruneLogins();
+    await syncVisitScript();
     await runChecks();
     return { ok: true, dashboard: await dashboardData() };
   },
@@ -213,6 +218,7 @@ const handlers = {
     await cancelLogins();
     await clearLog();
     await clearStorage();
+    await syncVisitScript();
     // The last run's result box lists balance changes and card endings.
     await chrome.storage.session.remove('lastOneClick');
     await chrome.action.setBadgeText({ text: '' });
@@ -221,7 +227,14 @@ const handlers = {
 };
 
 export function onMessage(msg, sender, sendResponse) {
-  const handler = sender.id === chrome.runtime.id && handlers[msg?.type];
+  if (sender.id !== chrome.runtime.id) return false;
+  // From a page (the visit script): a visit, nothing else; the reading goes on after the answer.
+  if (sender.tab) {
+    if (msg?.type === 'pageVisit' && sender.frameId === 0) onPageVisit(sender.tab).catch(() => {});
+    sendResponse({ ok: true });
+    return false;
+  }
+  const handler = handlers[msg?.type];
   if (!handler) return false;
   handler(msg).then(sendResponse, (err) => {
     logEvent('error', { where: 'message', request: msg.type, message: err?.message || String(err) });

@@ -1,7 +1,11 @@
 // The automatic capture: when the user opens a supported site (settings.autoCapture, on by default).
+// The visit script (src/page/visit.js) tells the worker of each page loaded on those sites; it runs
+// only where a visit could be read, so the worker never wakes for the user's other tabs.
 
+import { CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { listsAwards, programSummary, recordFound } from '../lib/capture-policy.js';
-import { canSyncProgram, programFor } from '../lib/programs.js';
+import { LOGIN_WAIT_KEY } from '../lib/login-wait.js';
+import { canSyncProgram, programFor, syncablePrograms } from '../lib/programs.js';
 import { shouldRefreshOnVisit } from '../lib/schedule.js';
 import { isSignedIn } from '../page/read-page.js';
 import { captureCurrentPage, isRunning, readAccountPages } from './capture.js';
@@ -13,7 +17,8 @@ import { isRefreshTab } from './tabs.js';
 const VISIT_DEBOUNCE_MS = 2 * 60 * 1000;
 // tabId -> when a visit last read this tab's account data. Only a read that actually happened
 // counts: a check that found the user signed out must not hold back the visit right after they
-// sign in.
+// sign in. Entries older than VISIT_DEBOUNCE_MS go (forgetOldVisits): the worker does not listen
+// to tabs closing.
 const recentVisits = new Map();
 // tabId -> { again } while a visit check runs in the tab. A page load during the check (the user
 // signing in while the sign-in probe waits) asks for one more check once it is over.
@@ -107,10 +112,21 @@ async function checkVisit(tabId, url) {
   await (readInPlace ? onAccountPageVisit : onSiteVisit)(tabId, program, url);
 }
 
-// tab.url is only visible here for hosts we have permission for, so without the optional
-// host permission this listener never sees a program URL and does nothing.
-export function onTabUpdated(tabId, info, tab) {
-  if (info.status !== 'complete' && !info.url) return;
+function forgetOldVisits(now = Date.now()) {
+  for (const [tabId, at] of recentVisits) if (now - at >= VISIT_DEBOUNCE_MS) recentVisits.delete(tabId);
+  for (const [tabId, { at }] of lastVisitDecision) if (now - at >= VISIT_DEBOUNCE_MS) lastVisitDecision.delete(tabId);
+}
+
+// A tab a sign-in waits on is watched by login-wait.js or chase-login.js (tab-watch.js), not read
+// as a visit.
+async function signInTab(tabId) {
+  const { [LOGIN_WAIT_KEY]: waits = {}, [CHASE_LOGIN_KEY]: chase } = await chrome.storage.session.get([LOGIN_WAIT_KEY, CHASE_LOGIN_KEY]);
+  return Object.values(waits).some((wait) => wait?.tabId === tabId) ||
+    (chase?.status === 'waiting' && chase.tabId === tabId && chase.expiresAt > Date.now());
+}
+
+function visitTab(tab) {
+  const tabId = tab.id;
   const program = programFor(tab.url);
   if (!program) return;
   const running = checking.get(tabId);
@@ -124,11 +140,39 @@ export function onTabUpdated(tabId, info, tab) {
     checking.delete(tabId);
     if (!check.again) return;
     const latest = await chrome.tabs.get(tabId).catch(() => null);
-    if (latest?.status === 'complete') onTabUpdated(tabId, { status: 'complete' }, latest);
+    if (latest?.status === 'complete') visitTab(latest);
   });
 }
 
-export function onTabRemoved(tabId) {
-  recentVisits.delete(tabId);
-  lastVisitDecision.delete(tabId);
+// A page of a supported site has loaded in `tab`, or the site moved it to another address
+// (src/page/visit.js).
+export async function onPageVisit(tab) {
+  if (tab?.id == null || !programFor(tab.url)) return;
+  forgetOldVisits();
+  if (await signInTab(tab.id)) return;
+  visitTab(tab);
+}
+
+// The visit script runs on the sites whose visits are read: synced, granted, with refresh on visit
+// on (settings.autoCapture). Called whenever one of those may have changed; the registration
+// outlives the worker and the browser session.
+const VISIT_SCRIPT_ID = 'visit';
+let syncing = Promise.resolve();
+export function syncVisitScript() {
+  syncing = syncing.then(async () => {
+    const settings = await loadSettings();
+    const matches = [];
+    for (const program of settings.autoCapture ? syncablePrograms(settings) : []) {
+      if (await hasHostPermission(program.origins)) matches.push(...program.origins);
+    }
+    const [current] = await chrome.scripting.getRegisteredContentScripts({ ids: [VISIT_SCRIPT_ID] });
+    if (!matches.length) {
+      if (current) await chrome.scripting.unregisterContentScripts({ ids: [VISIT_SCRIPT_ID] });
+      return;
+    }
+    if (current && current.matches?.join() === matches.join()) return;
+    const script = { id: VISIT_SCRIPT_ID, matches, js: ['src/page/visit.js'], runAt: 'document_idle', persistAcrossSessions: true };
+    await (current ? chrome.scripting.updateContentScripts([script]) : chrome.scripting.registerContentScripts([script]));
+  }).catch((err) => logEvent('error', { where: 'visit-script', message: err?.message || String(err) }));
+  return syncing;
 }

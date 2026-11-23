@@ -62,20 +62,37 @@ export const REDIRECTS = { [CHASE.selectorUrl]: CHASE.overviewUrl };
 
 const event = () => {
   const listeners = [];
-  return { addListener: (fn) => listeners.push(fn), listeners };
+  return {
+    addListener: (fn) => { if (!listeners.includes(fn)) listeners.push(fn); },
+    removeListener: (fn) => { if (listeners.includes(fn)) listeners.splice(listeners.indexOf(fn), 1); },
+    hasListener: (fn) => listeners.includes(fn),
+    listeners,
+  };
 };
 const clone = (value) => (value === undefined ? undefined : structuredClone(value));
-const area = () => {
+// chrome.storage.onChanged, told of every change before the write resolves, as listeners in the
+// worker hear of their own writes.
+const storageChanged = event();
+const area = (name) => {
   let data = {};
+  const changed = (keys, next) => {
+    const changes = Object.fromEntries(keys.map((k) => [k, { oldValue: clone(data[k]), newValue: clone(next[k]) }]));
+    data = next;
+    if (keys.length) for (const fn of [...storageChanged.listeners]) fn(changes, name);
+  };
   return {
     dump: () => data,
     get: async (keys) => {
       if (keys == null) return clone(data);
       return Object.fromEntries([].concat(keys).filter((k) => k in data).map((k) => [k, clone(data[k])]));
     },
-    set: async (items) => { data = { ...data, ...clone(items) }; },
-    remove: async (keys) => { for (const k of [].concat(keys)) delete data[k]; },
-    clear: async () => { data = {}; },
+    set: async (items) => changed(Object.keys(items), { ...data, ...clone(items) }),
+    remove: async (keys) => {
+      const next = { ...data };
+      for (const k of [].concat(keys)) delete next[k];
+      changed([].concat(keys).filter((k) => k in data), next);
+    },
+    clear: async () => changed(Object.keys(data), {}),
   };
 };
 
@@ -101,8 +118,18 @@ const arrived = (tab) => {
 };
 export const notifications = [];
 export const cleared = new Set();
-export const local = area();
-export const session = area();
+export const local = area('local');
+export const session = area('session');
+// Content scripts the worker registered (chrome.scripting.registerContentScripts), by id. Like
+// Chrome's, they outlive reset(): only the worker changes them.
+export const contentScripts = new Map();
+// A match pattern ("https://*.hyatt.com/*") as a regular expression.
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function matchPattern(pattern) {
+  const [, scheme, host, path] = pattern.match(/^(\w+):\/\/([^/]+)(\/.*)$/);
+  const hostRe = host.startsWith('*.') ? `(?:[^/]+\\.)?${escapeRe(host.slice(2))}` : escapeRe(host);
+  return new RegExp(`^${scheme}://${hostRe}${escapeRe(path).replace(/\\\*/g, '.*')}$`);
+}
 const onMessage = event();
 export const alarmSettings = new Map();
 export const injections = [];
@@ -119,7 +146,7 @@ globalThis.chrome = {
     onInstalled: event(),
     onStartup: event(),
   },
-  storage: { local, session },
+  storage: { local, session, onChanged: storageChanged },
   tabs: {
     get: async (id) => {
       if (!tabs.has(id)) throw new Error(`No tab ${id}`);
@@ -149,6 +176,17 @@ globalThis.chrome = {
     onRemoved: event(),
   },
   scripting: {
+    registerContentScripts: async (scripts) => {
+      for (const script of scripts) {
+        if (contentScripts.has(script.id)) throw new Error(`Duplicate script ID '${script.id}'`);
+        contentScripts.set(script.id, clone(script));
+      }
+    },
+    updateContentScripts: async (scripts) => {
+      for (const script of scripts) contentScripts.set(script.id, { ...contentScripts.get(script.id), ...clone(script) });
+    },
+    unregisterContentScripts: async ({ ids } = {}) => { for (const id of ids ?? [...contentScripts.keys()]) contentScripts.delete(id); },
+    getRegisteredContentScripts: async ({ ids } = {}) => [...contentScripts.values()].filter(({ id }) => !ids || ids.includes(id)).map(clone),
     executeScript: async ({ target, func, args }) => {
       const { url } = tabs.get(target.tabId);
       if (func.name === 'isSignedIn') {
@@ -216,10 +254,30 @@ globalThis.chrome = {
 
 await import('../src/background.js');
 
-export const send = (msg) => new Promise((resolve) => {
-  const handled = onMessage.listeners[0](msg, { id: 'award-owl' }, resolve);
+export const send = (msg, sender = { id: 'award-owl' }) => new Promise((resolve) => {
+  const handled = onMessage.listeners[0](msg, sender, resolve);
   if (!handled) resolve(undefined);
 });
+
+// Whether a script the worker registered runs on `url` (with the site's permission granted).
+export const scriptOn = (url) => fake.hostGranted && [...contentScripts.values()]
+  .some(({ matches }) => matches.some((pattern) => matchPattern(pattern).test(url || '')));
+
+// What Chrome does when a tab loads a page (status complete) or changes its address (url): tells the
+// worker's tab listeners, if it has any now, and runs the visit script where it is registered,
+// which tells the worker in turn (src/page/visit.js).
+export async function tabEvent(tabId, info, tab) {
+  for (const fn of [...chrome.tabs.onUpdated.listeners]) await fn(tabId, info, tab);
+  if ((info.status === 'complete' || info.url) && scriptOn(tab.url)) {
+    await send({ type: 'pageVisit' }, { id: 'award-owl', tab: { ...tab, id: tabId }, frameId: 0 });
+  }
+}
+
+// A tab closed: the worker's tab listeners hear of it, if it has any now.
+export async function tabRemoved(tabId) {
+  tabs.delete(tabId);
+  for (const fn of [...chrome.tabs.onRemoved.listeners]) await fn(tabId);
+}
 
 // The fake browser as a test left it, back to how it starts: the same pages, only the user's tab
 // open, no dialogs, links or trackers on any page, nothing notified.
