@@ -55,7 +55,7 @@ async function whereTabWent(tabId, expectedPage, deadline) {
  */
 async function capture(tabId, source, deadline,
   { readOnly = false, passive = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {},
-    overview = null, expectedProgram = null, matchesPage = null, canSave = null, profile = null } = {}) {
+    overview = null, expectedProgram = null, matchesPage = null, canSave = null, profile = null, followCard = null } = {}) {
   const tab = await chrome.tabs.get(tabId);
   checkCaptureDeadline(deadline);
   if (matchesPage && !matchesPage(tab.url)) return { ok: false, reason: 'left-page', landedUrl: tab.url };
@@ -78,6 +78,8 @@ async function capture(tabId, source, deadline,
   if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [] });
   // The user's own tab: read what is shown, click and scroll nothing.
   if (passive) Object.assign(options, { passive: true, expand: false, open: [] });
+  // A follow-up page (programs.js followUp) is read for one card: nothing is opened on it.
+  if (followCard) Object.assign(options, { open: [] });
   // The page checked above. The tab can move on before or during the read (it may be the user's
   // own tab), and readPage then stops instead of clicking on whatever page is there.
   const page = new URL(tab.url);
@@ -103,7 +105,8 @@ async function capture(tabId, source, deadline,
   }
   if (!read?.html && !read?.textMatches) return { ok: false, reason: 'empty', error: '页面还没加载出内容，稍等再试。' };
 
-  const parsed = program.parse({ ...read, capturedAt: new Date().toISOString(), today: todayISO(), overviewMember, overviewTier, settings });
+  const parsed = program.parse({ ...read, capturedAt: new Date().toISOString(), today: todayISO(), overviewMember, overviewTier, settings,
+    ...(followCard && { followCard }) });
   const results = (parsed.records ? parsed.records.map((record) => ({ ...parsed, record })) : [parsed])
     .map((item) => capturedRecord({ program, read, parsed: item, source, readOnly, expectedMember }));
   const failure = results.find((result) => !result.ok);
@@ -134,7 +137,7 @@ async function capture(tabId, source, deadline,
       saves.push(applied.saved);
     }
     // A Chase list read is the whole list: a card of this sign-in it no longer shows is marked.
-    if (program.id === CHASE.id && incoming.length) {
+    if (program.id === CHASE.id && incoming.length && !parsed.cardOnly) {
       records = markMissingChaseCards(state.records, records, saves.map(({ after }) => after.accountKey), incoming[0].capturedAt);
     }
     checkCaptureDeadline(deadline);
@@ -164,7 +167,9 @@ async function capture(tabId, source, deadline,
       logEvent('awards.apply', awardsApplied({ program, source, outcome, incoming: parsed.record?.awards?.length ?? 0, saved: saves[0] }));
     }
     await runChecksUnlocked();
-    return { ...outcome, saves, dashboard: await dashboardData() };
+    // follow: what a run reads next in its own tab (programs.js followUp).
+    const follow = program.followUp?.pick({ read, parsed }) ?? null;
+    return { ...outcome, saves, dashboard: await dashboardData(), ...(follow && { follow }) };
   });
 }
 
@@ -238,11 +243,14 @@ function logSteps(program, steps, seen) {
   }
 }
 
+// The time a run keeps for going back to the page it found (a followUp's `back`): one page load.
+const FOLLOW_BACK_MS = 15 * 1000;
+
 // Where a tab that left its page went, for the debug log, which keeps only the path: a sign-in page
 // or another page of the site. Nothing for another site or a host AwardOwl may not see.
 const landedPathOf = (step, url) => (step.landed === 'same-site' || step.landed === 'sign-in' ? url : undefined);
 
-async function readAccountPagesOnce(program, source, onPage, profile) {
+async function readAccountPagesOnce(program, source, onPage, profile, followOnly = null) {
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
   const steps = [];
@@ -270,47 +278,20 @@ async function readAccountPagesOnce(program, source, onPage, profile) {
     const step = { ...stepSummary(currentPage, res), timing: stepTiming(timing, res.diagnostics) };
     seen.set(step, {
       ...(res.record && { balance: res.record.points?.balance != null, awards: res.record.awards?.length, found: recordFound(res.record) }),
-      checks: res.diagnostics?.checks, anchors: res.diagnostics?.anchors,
+      checks: res.diagnostics?.checks, anchors: res.diagnostics?.anchors, follow: res.follow?.pages.length,
     });
     steps.push(step);
   };
   try {
     // A program's pages and data updates share one deadline.
     await withCaptureTimeout(async (deadline) => {
-      for (const [index, page] of program.pages.entries()) {
-        const { label, url, matches, requiresOverviewMember, shouldVisit, foregroundOnly } = page;
-        if (foregroundOnly && !foreground) continue;
-        currentPage = page.page;
-        const settings = await loadSettings();
-        checkCaptureDeadline(deadline);
-        if (!canSyncProgram(settings, program.id)) {
-          steps.push(stepSummary(page.page, syncDisabled(program)));
-          break;
-        }
-        if (shouldVisit && !shouldVisit(accountRecord)) continue;
-        if (page.progressOnly && accountSaved?.progressOff) continue;
-        const overview = requiresOverviewMember ? memberRead : null;
-        const overviewMember = overview?.record.account?.memberSuffix;
-        if (requiresOverviewMember && !overviewMember) {
-          steps.push({ page: page.page, ok: false, reason: 'missing-member', error: `未核对到 ${program.name} 会员号。` });
-          continue;
-        }
-        onPage?.(label);
+      // Opens the run's own tab at `url` (in front for a program read in front), or sends the tab
+      // there, and waits for the page to load: where it landed, and how long the load took.
+      // allowReturn: see waitForTabLoad; via: see page.via in programs.js.
+      const load = async (url, { allowReturn = false, via = null } = {}) => {
         enter('opening');
         let fromUrl = null;
         if (tabId == null) {
-          previous = await updateAuto(program.id, { lastAttemptAt: startedAt, lastResult: 'running' }, deadline);
-          checkCaptureDeadline(deadline);
-          if (program.preferOpenTab && source === 'one-click') {
-            enter('open-tab');
-            const res = await captureOpenAccount(program, null, source, deadline, { profile });
-            checkCaptureDeadline(deadline);
-            if (res) {
-              recordStep(res, { loadMs: 0, readMs: Date.now() - phaseAt });
-              return;
-            }
-            enter('opening');
-          }
           let id;
           if (foreground) {
             const [current] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -333,28 +314,69 @@ async function readAccountPagesOnce(program, source, onPage, profile) {
           checkCaptureDeadline(deadline);
           await chrome.tabs.update(tabId, { url });
         }
-        const overviewTier = requiresOverviewMember ? accountRecord?.account?.tier : null;
         enter('loading');
         const loadStarted = phaseAt;
-        let loaded = await waitForTabLoad(tabId, deadline, fromUrl, Boolean(page.returnsToAccount), leftForSignIn);
+        let loaded = await waitForTabLoad(tabId, deadline, fromUrl, allowReturn, leftForSignIn);
         // On its way to the page (page.via): judged where the site takes it next, not here.
-        if (page.via?.(loaded.pendingUrl || loaded.url || '')) loaded = await waitPastWaypoint(tabId, deadline, page.via);
-        const landed = loaded.pendingUrl || loaded.url || '';
+        if (via?.(loaded.pendingUrl || loaded.url || '')) loaded = await waitPastWaypoint(tabId, deadline, via);
+        return { landed: loaded.pendingUrl || loaded.url || '', loadMs: Date.now() - loadStarted };
+      };
+      // A tab that did not end up on the page: the step, and whether the run stops there.
+      const offPage = (page, landedUrl) => {
+        const { step, stop } = offPageStep(page, program, landedUrl);
+        seen.set(step, { landedPath: landedPathOf(step, landedUrl) });
+        steps.push(step);
+        return stop;
+      };
+      let first = null; // the first page's read, which may pick more pages (program.followUp)
+      for (const [index, page] of (followOnly ? [] : program.pages).entries()) {
+        const { label, url, matches, requiresOverviewMember, shouldVisit, foregroundOnly } = page;
+        if (foregroundOnly && !foreground) continue;
+        currentPage = page.page;
+        const settings = await loadSettings();
+        checkCaptureDeadline(deadline);
+        if (!canSyncProgram(settings, program.id)) {
+          steps.push(stepSummary(page.page, syncDisabled(program)));
+          break;
+        }
+        if (shouldVisit && !shouldVisit(accountRecord)) continue;
+        if (page.progressOnly && accountSaved?.progressOff) continue;
+        const overview = requiresOverviewMember ? memberRead : null;
+        const overviewMember = overview?.record.account?.memberSuffix;
+        if (requiresOverviewMember && !overviewMember) {
+          steps.push({ page: page.page, ok: false, reason: 'missing-member', error: `未核对到 ${program.name} 会员号。` });
+          continue;
+        }
+        onPage?.(label);
+        if (tabId == null) {
+          previous = await updateAuto(program.id, { lastAttemptAt: startedAt, lastResult: 'running' }, deadline);
+          checkCaptureDeadline(deadline);
+          if (program.preferOpenTab && source === 'one-click') {
+            enter('open-tab');
+            const res = await captureOpenAccount(program, null, source, deadline, { profile });
+            checkCaptureDeadline(deadline);
+            if (res) {
+              recordStep(res, { loadMs: 0, readMs: Date.now() - phaseAt });
+              first = res;
+              break;
+            }
+          }
+        }
+        const overviewTier = requiresOverviewMember ? accountRecord?.account?.tier : null;
+        const { landed, loadMs } = await load(url, { allowReturn: Boolean(page.returnsToAccount), via: page.via });
         const readStarted = Date.now();
         const res = matches(landed)
           ? await capture(tabId, source, deadline, { overview, overviewMember, overviewTier,
             onPhase: enter, expectedProgram: program.id, matchesPage: matches, profile })
           : { reason: 'left-page', landedUrl: landed };
-        const timing = { loadMs: readStarted - loadStarted, readMs: Date.now() - readStarted };
+        const timing = { loadMs, readMs: Date.now() - readStarted };
         checkCaptureDeadline(deadline);
         if (res.reason === 'left-page') {
-          const { step, stop } = offPageStep(page, program, res.landedUrl);
-          seen.set(step, { landedPath: landedPathOf(step, res.landedUrl) });
-          steps.push(step);
-          if (stop) break;
+          if (offPage(page, res.landedUrl)) break;
           continue;
         }
         if (index === 0) {
+          first = res;
           accountRecord = res.record;
           accountSaved = res.saves?.[0]?.after ?? null;
         }
@@ -363,6 +385,30 @@ async function readAccountPagesOnce(program, source, onPage, profile) {
         }
         recordStep(res, timing);
         if (steps.length === 1 && !res.ok) break; // the first page carries the account header; no point going on
+      }
+      // Pages picked from what the first one showed (program.followUp: Chase's Freedom Flex homes),
+      // read in the run's own tab; then `back`, so the site is left as the user had it.
+      const follow = followOnly ?? (steps[0]?.ok ? first?.follow : null);
+      if (follow) {
+        const page = { page: program.followUp.page, label: program.followUp.label };
+        currentPage = page.page;
+        onPage?.(page.label);
+        for (const { url, card } of follow.pages) {
+          const { landed, loadMs } = await load(url);
+          const readStarted = Date.now();
+          const res = program.isAccountPage(landed)
+            ? await capture(tabId, source, deadline, { onPhase: enter, expectedProgram: program.id, matchesPage: program.isAccountPage, profile,
+              followCard: card })
+            : { reason: 'left-page', landedUrl: landed };
+          checkCaptureDeadline(deadline);
+          if (res.reason === 'left-page') {
+            offPage(page, res.landedUrl);
+            break;
+          }
+          recordStep(res, { loadMs, readMs: Date.now() - readStarted });
+        }
+        // Only with time to spare: a run that read everything should not end as a timeout.
+        if (follow.back && deadline - Date.now() > FOLLOW_BACK_MS) await load(follow.back);
       }
       if (program.openTabBalance && steps[0]?.reason !== 'not-selected' && accountRecord?.points?.balance == null) {
         enter('open-tab');
@@ -413,7 +459,9 @@ async function readAccountPagesOnce(program, source, onPage, profile) {
   }
   const { result, blocker } = runResult(steps, timedOut);
   const timeout = steps.find(({ reason }) => reason === 'timeout');
-  const updateStatus = updateAuto(program.id, {
+  // A follow-up of a read made elsewhere: that read set the status (a failed extra page must not
+  // turn it into a sign-in prompt), and nothing here is worth a notification of its own.
+  const updateStatus = followOnly ? Promise.resolve() : updateAuto(program.id, {
     loginFailures: loginFailuresAfter(previous?.loginFailures, result, source, steps),
     lastAttemptAt: startedAt,
     lastResult: result,
@@ -426,7 +474,7 @@ async function readAccountPagesOnce(program, source, onPage, profile) {
   if (timedOut) updateStatus.catch(() => {});
   else await updateStatus;
   const settings = await loadSettings();
-  if (source !== 'one-click' && canSyncProgram(settings, program.id)) {
+  if (source !== 'one-click' && !followOnly && canSyncProgram(settings, program.id)) {
     if (timedOut) notifyCaptureTimeout(program, timeout);
     if (blocker && previous?.lastBlockedPage !== blocker.page) notifyDialogBlock(program, blocker);
   }
@@ -468,8 +516,10 @@ const runs = new Map();
 export const isRunning = (programId) => runs.has(programId);
 
 // profile: whose a new account read here is (a sign-in that waits for one profile's); else the
-// current profile's.
-export function readAccountPages(program, source, onPage, { profile = null } = {}) {
+// current profile's. follow: read only these follow-up pages (a capture's `follow`, see
+// programs.js followUp), for a read made elsewhere (Chase's sign-in tab): the program's status is
+// that read's, and stays as it is.
+export function readAccountPages(program, source, onPage, { profile = null, follow = null } = {}) {
   const existing = runs.get(program.id);
   if (existing) {
     logEvent('run.join', { program: program.id, source, running: existing.source });
@@ -484,7 +534,7 @@ export function readAccountPages(program, source, onPage, { profile = null } = {
   const read = () => readAccountPagesOnce(program, source, (label) => {
     run.label = label;
     run.onPage?.(label);
-  }, profile);
+  }, profile, follow);
   run.promise = (readsInFront(program, source) ? inFrontTurn(read) : read()).finally(() => runs.delete(program.id));
   return run.promise;
 }

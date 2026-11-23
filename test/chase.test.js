@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { CHASE, chaseCardKeys, chaseReadOptions, isChaseAccountPage, markMissingChaseCards, parseChasePage } from '../src/lib/chase.js';
+import {
+  CHASE, chaseCardKeys, chaseFlexReads, chaseReadOptions, isChaseAccountPage, markMissingChaseCards, parseChasePage,
+} from '../src/lib/chase.js';
 import { accountIssue } from '../src/lib/next-step.js';
 import { programById } from '../src/lib/programs.js';
 import { readOptionsProblems } from '../src/lib/read-options.js';
@@ -15,6 +17,9 @@ import { readPage } from '../src/page/read-page.js';
 const html = readFileSync(new URL('./fixtures/chase-overview.html', import.meta.url), 'utf8');
 
 const sectionMatches = (rows) => ({ 'chase-accounts': rows });
+// Synthetic account indexes in the form of Chase's card links.
+const FLEX_HOME = `${CHASE.overviewUrl}?AI=100000001`;
+const SAPPHIRE_HOME = `${CHASE.overviewUrl}?AI=100000002`;
 const fixtureRows = (html, marker) => [...htmlElements(html, marker)].map(({ contents }) =>
   htmlToLines(contents).join(' ').match(new RegExp(chaseReadOptions(CHASE.selectorUrl).snapshotList.text, 'i'))?.[0] ?? null);
 
@@ -112,15 +117,31 @@ test('Chase reads the card list inside its web components, which body.innerText 
   const flexText = 'Freedom Flex (...0075)\nAvailable Points: 1,250 pts';
   const sapphireText = 'Sapphire Preferred (...2468)\nAvailable Points: 36,842 pts';
   const sapphire = { innerText: sapphireText, textContent: sapphireText };
-  const flex = { innerText: flexText, textContent: flexText };
+  // As on the live list (November 2026): the row's screen-reader text, then its label and balance,
+  // with framework comments between. textContent runs them together ("…1,250 ptsFreedom Flex").
+  const text = (value) => ({ nodeType: 3, nodeValue: value, textContent: value });
+  const node = (...childNodes) => ({ nodeType: 1, childNodes,
+    textContent: childNodes.filter((child) => child.nodeType !== 8).map((child) => child.textContent).join('') });
+  const comment = { nodeType: 8, nodeValue: '?lit$1$', textContent: '?lit$1$' };
+  const flex = {
+    ...node(node(text('Chase Freedom Flex Credit Card, Freedom Flex (...0075), Available Points: 1,250 pts')), comment,
+      node(text('Freedom Flex (...0075)')), node(text('Available Points: 1,250 pts'))),
+    innerText: flexText,
+  };
+  assert.match(flex.textContent, /ptsFreedom Flex/);
   const inner = { children: [flex], querySelectorAll: (selector) => selector === row ? [flex] : [] };
+  // Each row is also a link to that card's home (only Chase's own /home?AI= links come back).
+  const link = (label, href) => ({ href, innerText: '', textContent: '', getAttribute: (name) => (name === 'aria-label' ? label : null) });
+  const links = [link('Choose Freedom Flex (...0075)', FLEX_HOME), link('Choose Sapphire Preferred (...2468)', SAPPHIRE_HOME),
+    link('Choose Freedom Flex (...0075)', 'https://example.com/home?AI=1'), link('Rewards help', `${CHASE.overviewUrl}?AI=3`)];
   const list = { querySelectorAll: () => [], shadowRoot: { children: [sapphire],
-    querySelectorAll: (selector) => selector === row ? [sapphire] : selector === '*' ? [{ shadowRoot: inner }] : [] } };
+    querySelectorAll: (selector) => selector === row ? [sapphire] : selector === '*' ? [{ shadowRoot: inner }]
+      : selector === options.snapshotLinks.selector ? links : [] } };
   const document = {
     body: { innerText: 'Welcome!\nSelect the card you would like to use.', outerHTML: '', querySelectorAll: (selector) => (selector === '*' ? [list] : []) },
     title: 'Ultimate Rewards',
     querySelector: () => null,
-    querySelectorAll: (selector) => selector === host ? [list] : [],
+    querySelectorAll: (selector) => selector === host || selector === '*' ? [list] : [],
   };
   const previous = { document: globalThis.document, location: globalThis.location };
   Object.assign(globalThis, { document, location: new URL(CHASE.selectorUrl) });
@@ -129,9 +150,38 @@ test('Chase reads the card list inside its web components, which body.innerText 
   assert.equal(options.deepText, true);
   const read = await readPage(options);
   assert.equal(read.checks.text, true, 'the wait sees the list too');
-  const { records } = parseChasePage(read);
-  assert.deepEqual(records.map((r) => [r.accountKey, r.points.balance]), [['chase:2468', 36_842], ['chase:0075', 1_250]]);
+  const parsed = parseChasePage(read);
+  assert.deepEqual(parsed.records.map((r) => [r.accountKey, r.points.balance]), [['chase:2468', 36_842], ['chase:0075', 1_250]]);
+  assert.deepEqual(read.sectionMatches['chase-accounts'], ['...2468) Available Points: 36,842 pts',
+    'Freedom Flex (...0075), Available Points: 1,250 pts'], 'the Flex row keeps its name: its parts are read with spaces between');
+  assert.deepEqual(parsed.records.map((r) => r.chaseFreedomFlex), [false, true]);
+  assert.deepEqual(read.links, [{ label: 'Choose Freedom Flex (...0075)', href: FLEX_HOME },
+    { label: 'Choose Sapphire Preferred (...2468)', href: SAPPHIRE_HOME }], 'only card links to Chase’s own homes');
+  // No card is chosen on the selector page: read Flex's home, and leave it chosen.
+  assert.equal(parsed.activeCard, null);
+  assert.deepEqual(chaseFlexReads({ read, parsed }), { pages: [{ url: FLEX_HOME, card: '0075' }], back: null });
   assert.equal(await readPage({ ...options, deepText: false }).then((r) => r.textMatches.length), 0, 'without it, nothing');
+});
+
+test("a Freedom Flex not selected on home is read on its own home, then the selected card is chosen again", () => {
+  const rows = ['Freedom Flex (...0075) 25 pts', '...2468) 23 pts'];
+  const links = [{ label: 'Choose Freedom Flex (...0075)', href: FLEX_HOME }, { label: 'Choose Sapphire Preferred (...2468)', href: SAPPHIRE_HOME }];
+  const home = (ending, meter) => {
+    const read = { url: CHASE.overviewUrl, textMatches: [`...${ending}) 25 Available points`], sectionMatches: sectionMatches(rows), meter, links };
+    return { read, parsed: parseChasePage({ ...read, capturedAt: '2026-11-22T12:00:00Z' }) };
+  };
+  const sapphire = home('2468');
+  assert.equal(sapphire.parsed.activeCard, '2468');
+  assert.deepEqual(chaseFlexReads(sapphire), { pages: [{ url: FLEX_HOME, card: '0075' }], back: SAPPHIRE_HOME });
+  // Flex is the selected card and its tracker was read: nothing more to open.
+  assert.equal(chaseFlexReads(home('0075', { matches: ['$12.34/$75.00'] })), null);
+  // Flex selected, tracker not shown: read it again, nothing to go back to.
+  assert.deepEqual(chaseFlexReads(home('0075')), { pages: [{ url: FLEX_HOME, card: '0075' }], back: null });
+  // No links on the page (an older layout): nothing to open.
+  assert.equal(chaseFlexReads({ read: { ...sapphire.read, links: undefined }, parsed: sapphire.parsed }), null);
+  // No Freedom Flex: nothing to open.
+  assert.equal(chaseFlexReads({ read: sapphire.read, parsed: { ...sapphire.parsed, records: sapphire.parsed.records.slice(1) } }), null);
+  assert.equal(programById('chase').followUp.pick, chaseFlexReads);
 });
 
 test('Chase combines the home balance and chooser balances without picking a card', () => {
@@ -271,4 +321,27 @@ test('only the selected Freedom Flex gets its quarterly tracker and keeps it on 
     { matches: ['$12/$75 earned', '$19/$75 earned'] }, { percent: 105 }]) {
     assert.equal(read(meter)[0].chaseQuarterlyProgress, undefined);
   }
+});
+
+test("a Freedom Flex's own home is read for that card alone, without the card list", () => {
+  const capturedAt = '2026-11-22T12:00:00Z';
+  const flexHome = (ending, meter) => parseChasePage({ url: FLEX_HOME, textMatches: [`...${ending})\n1,250\nAvailable points`], meter, capturedAt,
+    followCard: '0075' });
+  const read = flexHome('0075', { matches: ['$12.34/$75.00'], percent: null });
+  assert.equal(read.ok, true, 'no card list needed: the list was read just before');
+  assert.equal(read.cardOnly, true);
+  const [flex] = read.records;
+  assert.deepEqual([flex.accountKey, flex.points.balance, flex.chaseFreedomFlex], ['chase:0075', 1_250, true]);
+  assert.deepEqual([flex.chaseQuarterlyProgress.unit, flex.chaseQuarterlyProgress.value], ['cash', 12.34]);
+  assert.equal(flex.chaseGroupAt, undefined, 'the card stays in the group its list read gave it');
+  assert.equal(flexHome('0075').records[0].chaseQuarterlyProgress, undefined, 'no tracker: the balance alone');
+  assert.equal(flexHome('2468').reason, 'wrong-card', 'Chase did not switch to the Flex');
+  assert.equal(parseChasePage({ url: FLEX_HOME, textMatches: [], followCard: '0075' }).reason, 'balance-unavailable');
+  assert.equal(chaseFlexReads({ read: { links: [{ label: 'Choose Freedom Flex (...0075)', href: FLEX_HOME }] }, parsed: read }), null,
+    'nothing more to read after it');
+  // It keeps its group: merged into the stored card, the other cards untouched.
+  const stored = { ...flex, chaseGroupAt: '2026-11-22T11:59:00Z', chaseQuarterlyProgress: undefined, points: { balance: 1_000 } };
+  const { records } = applyCapture({ 'chase:0075': stored }, [], flex);
+  assert.equal(records['chase:0075'].chaseGroupAt, '2026-11-22T11:59:00Z');
+  assert.equal(records['chase:0075'].points.balance, 1_250);
 });

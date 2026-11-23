@@ -148,7 +148,17 @@ export async function readPage(options = {}) {
       return total === -1 || total > rows.length;
     })) return [];
     const pattern = new RegExp(snapshot.text, 'i');
-    return rows.map((row) => row.textContent.match(pattern)?.[0] ?? null);
+    return rows.map((row) => spacedText(row).match(pattern)?.[0] ?? null);
+  };
+  // An element's text with a space between its parts. textContent runs them together: Chase's card
+  // row "…Available Points: 1,250 pts" then its label "Freedom Flex (...0075)" read
+  // "ptsFreedom Flex", which hides both where the amount ends and the card's name.
+  // Comments (a framework's markers) are left out, as textContent leaves them out.
+  const spacedText = (node) => {
+    if (node.nodeType === 3) return node.nodeValue;
+    if (node.nodeType != null && node.nodeType !== 1) return '';
+    const text = node.childNodes?.length ? [...node.childNodes].map(spacedText).join(' ') : node.textContent || '';
+    return text.replace(/\s+/g, ' ');
   };
   // Also wait for shadow DOM rows and balances to stop changing. A document-level
   // MutationObserver cannot see mutations inside a shadow root.
@@ -434,6 +444,26 @@ export async function readPage(options = {}) {
 
     // A passive read leaves "Show more" alone: the list it read is only the part on screen.
     const partial = options.passive && options.expandField && findExpander() ? [options.expandField] : [];
+    // Where the listed items lead: only links whose label and address match come back. A list can
+    // show its rows before their links (a background tab renders slowly): wait a little for one
+    // link per row.
+    const links = [];
+    if (options.snapshotLinks) {
+      const label = new RegExp(options.snapshotLinks.label, 'i');
+      const address = new RegExp(options.snapshotLinks.href, 'i');
+      const readLinks = () => {
+        links.length = 0;
+        for (const link of findDeep(document, options.snapshotLinks.selector)) {
+          const text = (link.getAttribute('aria-label') || textOf(link)).replace(/\s+/g, ' ').trim().slice(0, 200);
+          const href = link.href || '';
+          if (label.test(text) && address.test(href) && !links.some((item) => item.href === href)) links.push({ label: text, href });
+        }
+      };
+      const rows = Math.max(0, ...Object.values(sectionMatches).map((list) => list.length));
+      readLinks();
+      for (const until = Date.now() + 3000; links.length < rows && Date.now() < until && onExpectedPage(); readLinks()) await sleep(250);
+      if (!onExpectedPage()) return null;
+    }
     const result = {
       url: location.href,
       title: document.title,
@@ -443,6 +473,7 @@ export async function readPage(options = {}) {
       ...(meter && { meter }),
       ...(options.snapshotHeadings?.length && { sections }),
       ...(Object.keys(sectionMatches).length && { sectionMatches }),
+      ...(options.snapshotLinks && { links }),
       ...(points && { pointsBalance: balance > 0 ? balance : confirmedBalance }),
       ready,
       checks: readyChecks(),

@@ -156,12 +156,22 @@ const selectorList = {
   row: 'li.list-item--navigational, label:has(input[type="radio"][name="account"])', text: SELECTOR,
 };
 export const chaseSignedIn = { selector: 'ur-nav-header[data-displayed-balance]', text: `^${AMOUNT}$`, attribute: 'data-displayed-balance' };
+// Each card in the list (on the selector page and, rendered with the chooser, on home) is a link
+// labelled "Choose Freedom Flex (...0075)" to that card's home, /home?AI=<account index>. Opening
+// it selects the card, for this tab and for the next /home or /account-selector (checked November
+// 2026). The address is used to open the card and never kept.
+const cardLinks = {
+  selector: 'a.list-item__navigational[aria-label]',
+  label: String.raw`^Choose\s.*${MASKED_CARD}$`,
+  href: String.raw`^${CHASE_ORIGIN.replaceAll('.', '\\.')}/home\?AI=\d+$`,
+};
 
 export function chaseReadOptions(url) {
   const path = chasePath(url);
   // Chase draws its card list inside web components (open shadow roots), which body.innerText
   // leaves out: deepText adds their text.
-  const options = { ready: { text: path === '/account-selector' ? SELECTOR : SUMMARY }, snapshotReadyText: true, deepText: true, expand: false };
+  const options = { ready: { text: path === '/account-selector' ? SELECTOR : SUMMARY }, snapshotReadyText: true, deepText: true, expand: false,
+    snapshotLinks: cardLinks };
   if (path !== '/home') return { ...options, snapshotList: selectorList };
   return {
     ...options,
@@ -196,10 +206,42 @@ function balancesFrom(textMatches, sourcePattern) {
   return summaries;
 }
 
-export function parseChasePage({ url, textMatches = [], sectionMatches, meter, capturedAt = new Date().toISOString() }) {
+// followCard: the Freedom Flex whose own home this is, read after the list (chaseFlexReads): only
+// that card's balance and quarterly progress. The chooser is not opened there (a site dialog can
+// cover it, and the list has just been read); the other cards keep what the list read gave, and
+// this card keeps its group (cardOnly: capture.js does not mark the others missing).
+function parseFlexHome({ textMatches, meter, capturedAt, followCard }) {
+  const home = [...balancesFrom(textMatches, SUMMARY)];
+  const [suffix, balance] = home[0] || [];
+  if (home.length !== 1 || balance == null) return { ok: false, reason: 'balance-unavailable', error: 'Freedom Flex 的积分首页还没显示可用积分。' };
+  if (!compatibleMemberSuffix(suffix, followCard)) {
+    return { ok: false, reason: 'wrong-card', error: 'Chase 没有切到 Freedom Flex，这次没读到季度进度。' };
+  }
+  const progress = quarterlyProgress(meter, capturedAt);
+  return {
+    ok: true,
+    cardOnly: true,
+    activeCard: suffix,
+    records: [{
+      program: CHASE.id,
+      programName: CHASE.name,
+      accountKey: `${CHASE.id}:${suffix}`,
+      account: { memberSuffix: suffix, tier: null, status: null },
+      points: { balance, lastActivity: null, expiresAt: null, expiresInferred: false },
+      awards: [],
+      sourcePage: 'overview',
+      capturedAt,
+      chaseFreedomFlex: true,
+      ...(progress && { chaseQuarterlyProgress: progress }),
+    }],
+  };
+}
+
+export function parseChasePage({ url, textMatches = [], sectionMatches, meter, capturedAt = new Date().toISOString(), followCard = null }) {
   const unavailable = { ok: false, reason: 'balance-unavailable', error: 'Chase 积分页面还没显示可用积分。' };
   const incomplete = { ok: false, reason: 'card-list-incomplete', error: '没能读全 Chase 卡片。请打开 Chase 账户列表，等所有卡片的可用积分显示后再试。' };
   const path = chasePath(url);
+  if (followCard) return path === '/home' ? parseFlexHome({ textMatches, meter, capturedAt, followCard }) : unavailable;
   if (path !== '/home' && path !== '/account-selector') return unavailable;
   const list = sectionMatches?.[CARD_LIST] || [];
   if (!list.length) return textMatches.length ? incomplete : unavailable;
@@ -247,5 +289,24 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, meter, c
     chaseFreedomFlex: flexCards.has(suffix),
     ...(progress && suffix === progressSuffix && { chaseQuarterlyProgress: progress }),
   }));
-  return { ok: true, records };
+  // activeCard: the card home shows (the selected one); none on the selector page.
+  return { ok: true, records, activeCard: progressSuffix ?? null };
+}
+
+// What a run reads after a list read (programs.js followUp): the home of each Freedom Flex card
+// whose quarterly progress the page did not show (another card, or none, is selected), each with
+// its card (parseChasePage's followCard), and then the selected card's home again, so Chase keeps
+// the card the user had chosen. On the selector page no card was chosen yet: the last Flex read
+// stays selected. Null when there is nothing to read, and after a Flex home's own read.
+// read: readPage's result (its card links); parsed: parseChasePage's.
+export function chaseFlexReads({ read, parsed }) {
+  if (parsed?.cardOnly) return null;
+  const links = read?.links || [];
+  const endingOf = (label) => String(label).match(new RegExp(MASKED_CARD, 'i'))?.[1];
+  const linkOf = (suffix) => links.find(({ label }) => endingOf(label) && compatibleMemberSuffix(endingOf(label), suffix))?.href ?? null;
+  const pages = (parsed?.records || []).filter((record) => record.chaseFreedomFlex && !record.chaseQuarterlyProgress)
+    .map((record) => ({ url: linkOf(record.account.memberSuffix), card: record.account.memberSuffix })).filter(({ url }) => url);
+  if (!pages.length) return null;
+  const back = parsed.activeCard ? linkOf(parsed.activeCard) : null;
+  return { pages, back: back && back !== pages.at(-1).url ? back : null };
 }

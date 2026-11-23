@@ -85,6 +85,9 @@ const panelsOn = new Map([[CHASE.overviewUrl, ['Sapphire Preferred (...2468), 36
 const partialOn = new Set(); // urls whose award list a passive read sees only in part ("Show more")
 const leavesTo = new Map(); // url -> where the page sends the tab while it is read (readPage then answers nothing)
 const movesOn = new Map(); // url -> where the page moves the tab by itself a moment after loading (Bilt's settings)
+const linksOn = new Map(); // url -> the links readPage's snapshotLinks finds there (Chase's cards)
+const metersOn = new Map(); // url -> what readPage's snapshotMeter finds there (Chase's quarterly tracker)
+const openedOn = new Map(); // url -> how many panels the last read there was asked to open
 // A tab that has just loaded `tab.url`: a page in movesOn changes its address a moment later.
 const arrived = (tab) => {
   const from = tab.url;
@@ -159,6 +162,7 @@ globalThis.chrome = {
         Object.assign(tabs.get(target.tabId), { url: leavesTo.get(url), status: 'complete' });
         return [{ result: null }];
       }
+      openedOn.set(url, args[0].open?.length ?? 0);
       injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage, passive: args[0].passive, expand: args[0].expand,
         anchors: args[0].anchors?.map(({ id }) => id), readyText: args[0].ready?.text });
       const blocked = blockedOn.get(url);
@@ -176,6 +180,8 @@ globalThis.chrome = {
       };
       return [{ result: { ...snapshot, url, title: 'Account', ready: !blocked, opened: [], expandClicks: 0,
         lazyLoaded: false, waitedMs: 1, ...(blocked && { blocked }), ...(args[0].pointsBalance && { pointsBalance: null }),
+        ...(args[0].snapshotLinks && { links: linksOn.get(url) || [] }),
+        ...(args[0].snapshotMeter && metersOn.has(url) && { meter: metersOn.get(url) }),
         ...(args[0].passive && partialOn.has(url) && { partial: [args[0].expandField] }) } }];
     },
   },
@@ -452,6 +458,44 @@ test('Chase resumes on the account selector and saves every card with visit refr
   }
 });
 
+test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its own; the sign-in tab stays", async () => {
+  const flexHome = `${CHASE.overviewUrl}?AI=100000001`;
+  delete REDIRECTS[CHASE.selectorUrl];
+  linksOn.set(CHASE.selectorUrl, [{ label: 'Choose Freedom Flex (...0075)', href: flexHome },
+    { label: 'Choose Sapphire Preferred (...2468)', href: `${CHASE.overviewUrl}?AI=100000002` }]);
+  PAGES[flexHome] = fixture('chase-overview').replace('Chase Sapphire Preferred® (...2468)', 'Chase Freedom Flex® (...0075)')
+    .replace('36,842', '1,250');
+  panelsOn.set(flexHome, ['Sapphire Preferred (...2468), 36,842 pts', 'Freedom Flex (...0075), 1,250 pts', 'Freedom Unlimited (...6004), 0 pts']);
+  metersOn.set(flexHome, { matches: ['$40.00/$75.00'], percent: null });
+  // Signed in again, on the card list ("Choose card"), with no card chosen.
+  const tab = await chrome.tabs.create({ url: CHASE.selectorUrl, active: true });
+  try {
+    await send({ type: 'clearDebugLog' });
+    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+    // The wait ends (null) once the read, follow-up included, is done.
+    for (let i = 0; i < 400 && session.dump()[CHASE_LOGIN_KEY] !== null; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    const progress = local.dump().records['chase:0075'].chaseQuarterlyProgress;
+    assert.deepEqual([progress?.unit, progress?.value], ['cash', 40]);
+    assert.deepEqual([tabs.get(tab.id).url, tabs.get(tab.id).active], [CHASE.selectorUrl, true], 'the sign-in tab is left as it was');
+    assert.deepEqual([...tabs.keys()], [USER_TAB.id, tab.id], 'its tab is closed, and the sign-in tab is in front again');
+    assert.equal(local.dump().autoRefresh.chase.lastResult, 'ok');
+    const log = (await send({ type: 'debugLog' })).text;
+    assert.match(log, / page program=chase page=overview ok=true .*source=login-resume follow=1\n/);
+    assert.match(log, / run\.start program=chase source=login-resume foreground=true\n/, 'in front: Chase shows its card links slowly in the background');
+    assert.match(log, / page program=chase page=flex ok=true /);
+  } finally {
+    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
+    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+    tabs.delete(tab.id);
+    activate(USER_TAB.id);
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+    for (const map of [linksOn, metersOn]) map.clear();
+    panelsOn.delete(flexHome);
+    delete PAGES[flexHome];
+  }
+});
+
 test('Chase reads the full chooser from an open home page without opening another tab', async () => {
   const tab = await chrome.tabs.create({ url: CHASE.overviewUrl, active: true });
   try {
@@ -489,6 +533,76 @@ test('Chase refuses to save the home balance alone or any part of an incomplete 
     await send({ type: 'cancelChaseLogin' });
     await chrome.tabs.remove(own.id);
     activate(USER_TAB.id);
+  }
+});
+
+test("Chase reads a Freedom Flex's quarterly progress on its own home, then chooses the selected card again", async () => {
+  const flexHome = `${CHASE.overviewUrl}?AI=100000001`;
+  const sapphireHome = `${CHASE.overviewUrl}?AI=100000002`;
+  const cardLinks = [
+    { label: 'Choose Sapphire Preferred (...2468)', href: sapphireHome },
+    { label: 'Choose Freedom Flex (...0075)', href: flexHome },
+    { label: 'Choose Freedom Unlimited (...6004)', href: `${CHASE.overviewUrl}?AI=100000003` },
+  ];
+  const chooser = ['Sapphire Preferred (...2468), 36,842 pts', 'Freedom Flex (...0075), 1,250 pts', 'Freedom Unlimited (...6004), 0 pts'];
+  PAGES[flexHome] = fixture('chase-overview').replace('Chase Sapphire Preferred® (...2468)', 'Chase Freedom Flex® (...0075)')
+    .replace('36,842', '1,250');
+  panelsOn.set(flexHome, chooser);
+  metersOn.set(flexHome, { matches: ['$12.34/$75.00'], percent: null });
+  const { update } = chrome.tabs;
+  let visited = [];
+  chrome.tabs.update = async (id, props) => {
+    if (props.url) visited.push(props.url);
+    return update(id, props);
+  };
+  const run = async () => {
+    visited = [];
+    await send({ type: 'clearDebugLog' });
+    const res = await send({ type: 'oneClick', programIds: ['chase'] });
+    return { result: res.results[0], log: (await send({ type: 'debugLog' })).text, progress: local.dump().records['chase:0075']?.chaseQuarterlyProgress };
+  };
+  try {
+    // No card chosen yet: the selector page lists them; Flex's home is read and stays chosen.
+    delete REDIRECTS[CHASE.selectorUrl];
+    linksOn.set(CHASE.selectorUrl, cardLinks);
+    const fresh = await run();
+    assert.equal(fresh.result.result, 'ok');
+    assert.deepEqual(fresh.result.steps.map((step) => [step.page, step.ok]), [['overview', true], ['flex', true]]);
+    assert.deepEqual(visited, [flexHome]);
+    assert.deepEqual([fresh.progress.unit, fresh.progress.value], ['cash', 12.34]);
+    // Flex's home is read for Flex alone (the chooser is not opened there): the other cards are not
+    // taken for gone, and the three stay one group.
+    const chase = Object.values(local.dump().records).filter((r) => r.program === CHASE.id);
+    assert.deepEqual(chase.map((r) => r.chaseMissingSince ?? null), [null, null, null]);
+    assert.equal(new Set(chase.map((r) => r.chaseGroupAt)).size, 1);
+    assert.equal(openedOn.get(flexHome), 0, 'nothing opened on the Flex home');
+    assert.match(fresh.log, / page program=chase page=flex ok=true /);
+    assert.match(fresh.log, / page program=chase page=overview ok=true .*follow=1\n/, 'the log says the list read picked one page to read next');
+    assert.doesNotMatch(fresh.log, /AI=|100000001/, 'the card links stay out of the log');
+
+    // Sapphire chosen: home shows Sapphire; Flex's home is read, then Sapphire's chosen again.
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+    panelsOn.set(CHASE.overviewUrl, chooser);
+    linksOn.set(CHASE.overviewUrl, cardLinks);
+    const chosen = await run();
+    assert.equal(chosen.result.result, 'ok');
+    assert.deepEqual(visited, [flexHome, sapphireHome]);
+    assert.equal(injections.some(({ url }) => url === sapphireHome), false, 'going back reads nothing');
+    assert.deepEqual([...tabs.values()], [USER_TAB], 'and the tab is closed');
+
+    // Flex is the chosen card and shows its tracker: nothing more to open.
+    REDIRECTS[CHASE.selectorUrl] = flexHome;
+    await run();
+    assert.deepEqual(visited, []);
+  } finally {
+    chrome.tabs.update = update;
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+    panelsOn.set(CHASE.overviewUrl, ['Sapphire Preferred (...2468), 36,842 pts']);
+    for (const map of [linksOn, metersOn]) map.clear();
+    panelsOn.delete(flexHome);
+    delete PAGES[flexHome];
+    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
+    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
   }
 });
 

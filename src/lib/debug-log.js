@@ -15,7 +15,9 @@ export const LOG_LIMIT = 500;
 export const LOG_DAYS = 7;
 
 const PROGRAM_IDS = new Set(PROGRAMS.map((program) => program.id));
-const PAGE_IDS = new Set([...PROGRAMS.flatMap((program) => program.pages.map((page) => page.page)), 'error']);
+const PAGE_IDS = new Set([
+  ...PROGRAMS.flatMap((program) => [...program.pages.map((page) => page.page), ...(program.followUp ? [program.followUp.page] : [])]), 'error',
+]);
 
 // Each check returns the value to keep, or undefined to drop it.
 const program = (v) => (PROGRAM_IDS.has(v) ? v : undefined);
@@ -101,11 +103,12 @@ const EVENTS = {
   // checks: the conditions the read waited on (element, elementText, text, signedOut) as last seen;
   // anchors: how many elements each selector it relies on found; found: what the parse got;
   // landed: where a tab that left the page went instead (a sign-in page, elsewhere on the site…);
-  // landedPath: that page's path, for a sign-in page or one on the same site.
+  // landedPath: that page's path, for a sign-in page or one on the same site; follow: how many
+  // pages the read picked to read next (programs.js followUp: Chase's Freedom Flex homes).
   page: {
     program, page, ok: bool, reason: code, loadMs: ms, readMs: ms, dataAfterMs: ms, waitedMs: ms, ready: bool,
     blocked: fields, balance: bool, awards: count, warnings: count, found, checks: flags, anchors: counts, source: code,
-    landed: oneOf('sign-in', 'same-site', 'other-site', 'hidden'), landedPath: sitePath,
+    landed: oneOf('sign-in', 'same-site', 'other-site', 'hidden'), landedPath: sitePath, follow: count,
   },
   // Where a run stood when its time ran out (see capture-policy.js timeoutDetail).
   timeout: { program, page, phase: code, phaseMs: ms, tab: code, stage: code, dataSeen: bool, signedOut: bool, checks: flags },

@@ -8,9 +8,9 @@
 import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY, isChaseAccountPage, isChaseRewardsUrl } from '../lib/chase.js';
 import { memberText } from '../lib/mask.js';
 import { readWanted, waitTarget } from '../lib/signed-in.js';
-import { canSyncProgram } from '../lib/programs.js';
+import { canSyncProgram, programById } from '../lib/programs.js';
 import { recordFound } from '../lib/capture-policy.js';
-import { captureCurrentPage } from './capture.js';
+import { captureCurrentPage, readAccountPages } from './capture.js';
 import { showTab } from './tabs.js';
 import { logEvent } from './debug.js';
 import { exclusive, hasHostPermission, loadSettings, loadState, saveResumedResult, updateAuto } from './state.js';
@@ -169,7 +169,8 @@ function readPending(pending) {
     const result = await captureCurrentPage(tab.id, 'login-resume', { expectedProgram: CHASE.id, canSave, profile: pending.profile ?? null });
     // The other reads log their pages as part of a run; this one stands alone.
     logEvent('page', { program: CHASE.id, page: 'overview', source: 'login-resume', ok: Boolean(result.ok), reason: result.reason,
-      found: recordFound(result.record), checks: result.diagnostics?.checks, anchors: result.diagnostics?.anchors });
+      found: recordFound(result.record), checks: result.diagnostics?.checks, anchors: result.diagnostics?.anchors,
+      follow: result.follow?.pages.length });
     if (!result.ok && result.reason !== 'cancelled') {
       await exclusive(async () => {
         const current = await loginState();
@@ -190,6 +191,13 @@ function readPending(pending) {
         error: `读到的是另一个 Chase 账号${ending ? `（${memberText(ending)} 等）` : ''}，已保存到它的卡片。在 Chase 官网退出、换成要更新的账号登录后会自动读取。` };
     }
     if (result.ok) {
+      // A Freedom Flex shows its quarterly progress only on its own home: read that in a background
+      // tab, and go back to the card that was chosen (programs.js followUp). The sign-in tab stays.
+      const more = result.follow
+        ? await readAccountPages(programById(CHASE.id), 'login-resume', undefined, { profile: pending.profile ?? null, follow: result.follow })
+          .catch(() => null)
+        : null;
+      if (more?.changes?.length) result.changes = [...(result.changes || []), ...more.changes];
       const finishedAt = new Date().toISOString();
       await updateAuto(CHASE.id, {
         lastAttemptAt: finishedAt, lastSuccessAt: finishedAt, lastResult: 'ok', lastBlockedPage: null, lastTimeout: null, loginFailures: 0,

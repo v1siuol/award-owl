@@ -10,6 +10,11 @@
 //              does not track, record.progressOff), via(url) (an address the site may send the
 //              tab to first, and leaves for the page by itself: the run waits a few seconds for
 //              the tab to move on before it reads).
+// followUp:    { page, label, pick({ read, parsed }) }: pages a run reads after its first, in its
+//              own tab, picked from what the first one showed: pick gives { pages: [{ url, card }],
+//              back } (read each page for its card, passed to parse as followCard, with nothing
+//              opened on it; then load back without reading it) or null. Chase: each Freedom Flex
+//              card's home, for its quarterly progress, then the card that was selected.
 // readOptions: what readPage should wait for and click on a given page (contract: read-options.js).
 // signedIn:    a selector whose text is the member's name when signed in, and says
 //              "Sign In / Join" when not.
@@ -32,7 +37,7 @@ import {
   BILT, BILT_MEMBER_ID, isBiltActivityPage, isBiltProfilePage, isBiltProfileWaypoint, isBiltStatusPage, isBiltUrl, isBiltWalletPage,
   parseBiltPage,
 } from './bilt.js';
-import { CHASE, chaseReadOptions, chaseSignedIn, isChaseAccountPage, parseChasePage } from './chase.js';
+import { CHASE, chaseFlexReads, chaseReadOptions, chaseSignedIn, isChaseAccountPage, parseChasePage } from './chase.js';
 import { DELTA, deltaReadOptions, deltaSignedIn, isDeltaCertificates, isDeltaOverview, isDeltaUrl, parseDeltaPage } from './delta.js';
 import { HILTON, hiltonReadOptions, hiltonSignedIn, isHiltonAccountPage, isHiltonUrl, parseHiltonPage } from './hilton.js';
 import { HYATT, isAccountOverviewPage, isActivityPage, isAwardsPage, isHyattUrl, parseHyattPage } from './hyatt.js';
@@ -329,6 +334,11 @@ const chase = {
   isSiteUrl: isChaseAccountPage,
   isAccountPage: isChaseAccountPage,
   pages: [{ page: 'overview', label: 'Ultimate Rewards', url: CHASE.selectorUrl, matches: isChaseAccountPage }],
+  followUp: { page: 'flex', label: 'Freedom Flex', pick: chaseFlexReads },
+  // In a background tab the card list (November 2026) takes 10 seconds or more to show, or never
+  // does, and the cards' links come later still: a read the user asked for is made in front, so the
+  // Freedom Flex home can be found and read. The scheduled refresh stays in the background.
+  foregroundRead: true,
   readOptions: chaseReadOptions,
   signedIn: chaseSignedIn,
   parse: parseChasePage,

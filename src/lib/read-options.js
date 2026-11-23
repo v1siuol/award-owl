@@ -20,6 +20,9 @@
 // open.snapshot    { id, host, row, text }: within the panel, return one match of `text`
 //                  per `row` in the list, once every row has a value and the list is stable
 // snapshotList     the same list snapshot from the page itself, including open shadow roots
+// snapshotLinks    { selector, label, href }: return [{ label, href }] for the links (open shadow
+//                  roots included) whose aria-label (else text) matches `label` and whose address
+//                  matches `href`, for a page that lists where its items lead (Chase's cards)
 // shadowHost       selector of an open shadow root's host containing the ready element or opener
 // expand           click "Show more / Load more" controls (default true)
 // expandSelector   the expand controls, when not the usual buttons inside <main>
@@ -88,6 +91,7 @@ const OPTIONS = {
   snapshotSelector: isString,
   snapshotHeadings: list(shape(HEADING)),
   snapshotList: isListSnapshot,
+  snapshotLinks: (v) => shape({ selector: isString, label: isPattern, href: isPattern })(v) && isString(v.selector) && isPattern(v.label) && isPattern(v.href),
   snapshotReadyText: isBool,
   deepText: isBool,
   readOnly: isBool,
