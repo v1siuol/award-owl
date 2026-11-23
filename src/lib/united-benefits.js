@@ -73,9 +73,9 @@ export function premierGapText(progress, currentTier) {
   const comboParts = next.combo ? [next.combo.pqp && `${n(next.combo.pqp)} PQP`, next.combo.pqf && `${n(next.combo.pqf)} PQF`].filter(Boolean) : null;
   const reached = next.pqp === 0 || (comboParts && !comboParts.length);
   const segments = next.segmentsLeft ? `还要飞 ${next.segmentsLeft} 段 United 航班（最少 ${next.minimumSegments} 段）` : '';
-  if (reached) return `距 ${next.name}：已达到门槛${segments ? `，${segments}` : '，等 United 更新会籍'}`;
+  if (reached) return segments ? `已够 ${next.name} 的 PQP，${segments}` : `已够 ${next.name}，等 United 更新会籍`;
   const combo = comboParts ? `，或${next.combo.pqp ? ' ' : '再拿 '}${comboParts.join(' + ')}` : '';
-  return `距 ${next.name}：还差 ${n(next.pqp)} PQP${combo}${segments ? `；${segments}` : ''}`;
+  return `升 ${next.name} 还差 ${n(next.pqp)} PQP${combo}${segments ? `；${segments}` : ''}`;
 }
 
 export function readPremierProgress(source) {

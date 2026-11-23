@@ -23,8 +23,7 @@ export const ui = {
   pageOutline: null, // the current page's structure while it is shown in settings (views/settings.js)
   outlineHelp: null, // { note?, pages?, grant? }: where to look for it, from the same request
   openMenu: null, // account key whose "…" menu is open
-  captureFor: null, // profile id whose "抓取账户" list is shown on the main page (views/profiles.js)
-  renamingProfile: null, // profile id whose name is being edited in settings
+  addingAccount: false, // the 「添加账户」 list under the cards is open (views/add-account.js)
   statusOpen: {}, // program name -> whether the user unfolded its changes in the result box
   notice: null, // { scope, kind, text }: feedback shown under the settings group it belongs to
   notifyCheck: null, // { scope, stage, os?, error? }: the notification check in progress (views/notifications.js)

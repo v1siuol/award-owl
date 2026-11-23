@@ -55,10 +55,10 @@ test('the copied text: a header about the setup, then one line per event', () =>
     // Stored data is checked again on the way out.
     { at: AT + 2000, type: 'page', program: 'delta', memberSuffix: '1234' },
     { at: AT + 3000, type: 'unknown', secret: 'x' },
-  ], { version: '0.2.0', chrome: '131', os: 'mac', programs: ['delta', 'evil'], autoCapture: true, autoRefreshDays: 7, notifications: false });
+  ], { version: '0.2.0', chrome: '131', os: 'mac', programs: ['delta', 'evil'], autoCapture: true, notifications: false });
   const lines = text.split('\n');
   assert.equal(lines[1], '插件 0.2.0 · Chrome 131 · mac');
-  assert.equal(lines[2], '同步项目：delta · 访问时刷新：开 · 定时刷新：每 7 天 · 系统通知：关');
+  assert.equal(lines[2], '同步项目：delta · 访问时刷新：开 · 系统通知：关');
   assert.match(lines[3], /^共 4 条，\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} 起$/);
   assert.match(lines[4], /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} run\.start program=delta source=one-click foreground=true$/);
   assert.match(lines[5], / page program=delta page=overview blocked=awards,tier-progress$/);
@@ -67,17 +67,17 @@ test('the copied text: a header about the setup, then one line per event', () =>
   assert.doesNotMatch(text, /1234|secret|evil/);
   assert.match(formatLog([], {}), /还没有记录。/);
   assert.deepEqual(cleanEnv({ version: '0.2.0; rm', chrome: 'Chrome/131', os: 'Mac OS 14' }),
-    { version: null, chrome: null, os: null, programs: [], autoCapture: false, autoRefreshDays: 0, notifications: false });
+    { version: null, chrome: null, os: null, programs: [], autoCapture: false, notifications: false });
 });
 
 test('settings and permission changes: what changed and its new value, nothing else', () => {
   const before = normalizeSettings({ syncPrograms: ['hyatt', 'delta'] });
   assert.equal(settingsChanges(before, before), null, 'saving the same settings logs nothing');
-  const after = normalizeSettings({ ...before, syncPrograms: ['hyatt', 'marriott'], autoRefreshDays: 7, notifications: false, reminderDays: '30, 7' });
+  const after = normalizeSettings({ ...before, syncPrograms: ['hyatt', 'marriott'], staleDays: 14, notifications: false, reminderDays: '30, 7' });
   const changes = settingsChanges(before, after);
-  assert.deepEqual(changes, { enabled: ['marriott'], disabled: ['delta'], autoRefreshDays: 7, notifications: false, reminderDays: [30, 7] });
+  assert.deepEqual(changes, { enabled: ['marriott'], disabled: ['delta'], notifications: false, staleDays: 14, reminderDays: [30, 7] });
   const line = formatLog([cleanEvent('settings', changes, AT), cleanEvent('permission', { granted: ['hyatt', 'evil'] }, AT)], {}).split('\n');
-  assert.match(line[4], / settings enabled=marriott disabled=delta autoRefreshDays=7 notifications=false reminderDays=30,7$/);
+  assert.match(line[4], / settings enabled=marriott disabled=delta notifications=false staleDays=14 reminderDays=30,7$/);
   assert.match(line[5], / permission granted=hyatt$/);
 });
 
@@ -94,7 +94,7 @@ test('a page line says what the read waited on, what it counted and what the par
 
 test('a notification is logged by kind and site only', () => {
   assert.deepEqual(notificationFields('award|marriott:1234|abc-9|60'), { kind: 'award', program: 'marriott' });
-  assert.deepEqual(notificationFields('relogin|hyatt'), { kind: 'relogin', program: 'hyatt' });
+  assert.deepEqual(notificationFields('capture-timeout|hyatt'), { kind: 'capture-timeout', program: 'hyatt' });
   assert.deepEqual(notificationFields('dialog-blocked|delta:overview'), { kind: 'dialog-blocked', program: 'delta' });
   assert.deepEqual(notificationFields('one-click'), { kind: 'one-click', program: undefined });
   assert.deepEqual(notificationFields('notify-test|8f2c'), { kind: 'notify-test', program: undefined });
@@ -104,7 +104,7 @@ test('a notification is logged by kind and site only', () => {
     { at: AT, type: 'hint', kind: 'stale', programs: ['hyatt'], reason: 'no-awards' });
 });
 
-test('diagnostic exports retain anonymous slots and the requested sites without account details', () => {
+test('diagnostic exports keep the requested sites without account details, or whose accounts they are', () => {
   const sensitive = { profile: 'Alice', accountKey: 'bilt:31415', url: 'https://example.com/private' };
   const text = formatLog([
     { at: AT, type: 'capture.click', entry: 'hint', scope: 'selected', requested: ['bilt', 'Alice'], eligible: ['bilt'], ...sensitive },
@@ -113,8 +113,8 @@ test('diagnostic exports retain anonymous slots and the requested sites without 
   ], {});
   assert.match(text, /capture\.click entry=hint scope=selected requested=bilt eligible=bilt/);
   assert.match(text, /capture\.save program=bilt created=1/);
-  assert.match(text, /hint kind=new-program programs=bilt current=2 visible=hyatt captured=hyatt,chase/);
-  assert.doesNotMatch(text, /Alice|31415|9000|example\.com/);
+  assert.match(text, /hint kind=new-program programs=bilt visible=hyatt\n?$/);
+  assert.doesNotMatch(text, /Alice|31415|9000|example\.com|current=|owner=|captured=/);
 });
 
 test('where a tab went keeps only its path, with ids masked', () => {
@@ -139,7 +139,7 @@ test('where a tab went keeps only its path, with ids masked', () => {
 
 test("the pages' structure is shown newest first, under a heading of checked fields", () => {
   const pages = {
-    'chase:overview': { program: 'chase', page: 'overview', ok: false, reason: 'balance-unavailable', source: 'auto-refresh', at: AT + 60_000,
+    'chase:overview': { program: 'chase', page: 'overview', ok: false, reason: 'balance-unavailable', source: 'auto-visit', at: AT + 60_000,
       visibility: 'hidden', readyState: 'complete', outline: 'https://ultimaterewardspoints.chase.com/home\nmain.card-section\n  "Aaaa Aaaa (...9999)"' },
     'hyatt:overview': { program: 'hyatt', page: 'overview', ok: true, source: 'auto-visit', at: AT + 30_000, visibility: 'visible',
       readyState: 'complete', outline: 'section' },
@@ -150,7 +150,7 @@ test("the pages' structure is shown newest first, under a heading of checked fie
   const text = outlinesText(pages);
   const [heading, chase, hyatt, bilt] = text.split('\n\n');
   assert.equal(heading, '读过的页面结构（不含文字内容，每页只留最近一次）：3 页');
-  assert.match(chase, /^== chase · overview · \/home · balance-unavailable · auto-refresh · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d · 标签页在后台 · readyState complete\nmain\.card-section\n/, 'the address becomes its path in the heading');
+  assert.match(chase, /^== chase · overview · \/home · balance-unavailable · auto-visit · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d · 标签页在后台 · readyState complete\nmain\.card-section\n/, 'the address becomes its path in the heading');
   assert.doesNotMatch(text, /https?:/);
   assert.match(hyatt, /^== hyatt · overview · 读到了 · auto-visit · .* · 标签页在前台 · readyState complete\nsection$/);
   assert.match(bilt, /^== bilt · wallet · 没读到 · one-click · .* · 标签页在前台 · readyState loading\nmain$/, 'a reason that is not a code is left out');

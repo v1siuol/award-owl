@@ -55,18 +55,17 @@ test("a site's sign-in, dialog or timeout is on its card, not the top line", () 
   assert.equal(siteIssue(programById('delta'), auto.delta).action, undefined, 'a timeout is tried again the same way');
   assert.equal(siteIssue(programById('hyatt'), { lastResult: 'ok' }), null);
   assert.equal(siteIssue(programById('hyatt'), undefined), null);
-  assert.equal(siteIssue(programById('hyatt'), { lastResult: 'login-needed', loginFailures: 2 }).text,
-    '上次抓取时没登录。定时刷新已暂停，登录后自动恢复', 'a paused schedule is said on the card');
+  assert.equal(siteIssue(programById('hyatt'), { lastResult: 'login-needed' }).text, '上次抓取时没登录');
   assert.equal(siteIssue(programById('delta'), { lastResult: 'timeout', lastTimeout: { page: 'overview', detail: '等标签页加载完成时超时' } }).text,
     '上次抓取超时（My SkyMiles：等标签页加载完成时超时）', 'and where a run timed out');
 });
 
-test('then a missing permission for automatic refresh, a site never captured, and old data', () => {
-  const permission = step({ settings: { autoRefreshDays: 7 }, granted: [] });
-  assert.deepEqual([permission.kind, permission.action.type, permission.action.programs.map((p) => p.id)], ['permission', 'grant', ['hyatt']]);
-  assert.equal(step({ settings: { autoCapture: false }, granted: [] }, { notifyPromptDone: true }).kind, 'auto-prompt',
-    'without automatic refresh, one-click asks for the permission itself');
-  assert.equal(step({ granted: [] }).kind, 'permission', 'refresh on visit (on by default) needs it for a captured site');
+test('then a missing permission for refresh on visit, a site never captured, and old data', () => {
+  const permission = step({ granted: [] });
+  assert.deepEqual([permission.kind, permission.action.type, permission.action.programs.map((p) => p.id)], ['permission', 'grant', ['hyatt']],
+    'refresh on visit (on by default) needs it for a captured site');
+  assert.equal(step({ settings: { autoCapture: false }, granted: [] }, { notifyPromptDone: true }), null,
+    'without refresh on visit, one-click asks for the permission itself');
   assert.notEqual(step({ granted: [], revoked: ['hyatt'] }).kind, 'permission', 'not for a permission the user took back');
   assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta'] }, granted: ['hyatt'] }).kind, 'new-program',
     'a site never captured asks for its permission when it is first captured');
@@ -98,16 +97,13 @@ test('stale names the sites, and says when their award page was never read', () 
 
 test('after the first capture the question about notifications, once', () => {
   assert.deepEqual(step({}), { kind: 'notify-prompt', text: '需要到期提醒通知吗？', detail: '券、积分快到期或数据该刷新时，用系统通知提醒你' });
-  assert.equal(step({ settings: { notifications: false } }).kind, 'auto-prompt', 'notifications turned off in settings answer it');
+  assert.equal(step({ settings: { notifications: false } }), null, 'notifications turned off in settings answer it');
   assert.equal(step({ accounts: [account('hyatt', { stale: true, refreshAge: 45 })] }).kind, 'stale', 'a problem comes first');
 });
 
-test('then the offer of automatic refresh, once; then nothing', () => {
-  const done = { notifyPromptDone: true };
-  assert.equal(step({}, done).kind, 'auto-prompt');
-  assert.equal(step({}, { ...done, autoPromptDone: true }), null, 'each card says when it was read');
-  const auto = step({ settings: { autoRefreshDays: 7 }, auto: { hyatt: { lastSuccessAt: hoursAgo(0.25), lastResult: 'ok' } } }, done);
-  assert.equal(auto, null, 'the scheduled refresh being on is a setting, not a status');
+test('then nothing: each card says when it was read', () => {
+  assert.equal(step({}, { notifyPromptDone: true }), null);
+  assert.equal(step({ auto: { hyatt: { lastSuccessAt: hoursAgo(0.25), lastResult: 'ok' } } }, { notifyPromptDone: true }), null);
 });
 
 test('one account under a shorter or longer ending is the same; default and other programs are not', () => {

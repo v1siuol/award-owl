@@ -2,7 +2,6 @@ import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
 import { extraBalances } from './balances.js';
 import { daysBetween } from './dates.js';
 import { memberText } from './mask.js';
-import { multipleProfiles, profileIdOf, profileName } from './profiles.js';
 
 const HEADER = [
   'program', 'account', 'tier', 'points', 'points_expires', 'points_expiry_inferred',
@@ -17,13 +16,10 @@ export function csvCell(value) {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-// profiles: with more than one, each row starts with whose account it is (lib/profiles.js).
-export function toCSV(records, today, profiles = null) {
-  const whose = multipleProfiles(profiles);
-  const rows = [whose ? ['profile', ...HEADER] : HEADER];
+export function toCSV(records, today) {
+  const rows = [HEADER];
   for (const r of Object.values(records || {})) {
     const account = [
-      ...(whose ? [profileName(profiles, profileIdOf(r, profiles))] : []),
       r.programName,
       r.account?.memberSuffix ? memberText(r.account.memberSuffix) : '',
       r.account?.tier ?? '',
@@ -75,6 +71,6 @@ export function toCSV(records, today, profiles = null) {
   return `﻿${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
-export function toJSON(records, exportedAt = new Date().toISOString(), profiles = null) {
-  return JSON.stringify({ exportedAt, ...(multipleProfiles(profiles) && { profiles }), records: Object.values(records || {}) }, null, 2);
+export function toJSON(records, exportedAt = new Date().toISOString()) {
+  return JSON.stringify({ exportedAt, records: Object.values(records || {}) }, null, 2);
 }

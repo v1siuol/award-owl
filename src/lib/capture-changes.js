@@ -47,7 +47,7 @@ function progressChanges(before, after) {
       const gap = tierGapText(after.program, tierProgress, after.account?.tier);
       if (gap) {
         const deadline = tierDeadline(tierProgress);
-        changes.push(after.program === 'bilt' ? `${gap}（年度累计至 ${deadline}）` : `${gap}（${deadline} 截止）`);
+        changes.push(`${gap}（${deadline} 截止）`);
       }
     }
   }

@@ -3,14 +3,14 @@
 //   state.js      chrome.storage reads and writes (one at a time)
 //   capture.js    reading an account tab, and a program's pages in a tab it opens
 //   one-click.js  the popup's one-click run and its permission hand-off
-//   auto.js       refresh on visiting a site, and the scheduled refresh
+//   auto.js       refresh on visiting a site
 //   login-wait.js signing in again, then reading (Chase: chase-login.js)
 //   notify.js     reminders, the badge and other notifications
 //   messages.js   requests from the popup
 // What a read means (save, skip, which result) is decided in lib/capture-policy.js.
 // Listeners are registered at the top level so Chrome can wake the worker for them.
 
-import { backgroundRefresh, onTabRemoved, onTabUpdated } from './background/auto.js';
+import { onTabRemoved, onTabUpdated } from './background/auto.js';
 import { cancelChaseLogin, CHASE_LOGIN_ALARM, noteChaseLeft, resumeChaseLogin } from './background/chase-login.js';
 import {
   cancelLogins, LOGIN_WAIT_ALARM, onLoginPermissionAdded, pruneLogins, resumeLogins, startLogin,
@@ -23,8 +23,8 @@ import { noteRevoked } from './background/state.js';
 import { CHASE, isChaseAccountPage } from './lib/chase.js';
 import { PROGRAMS } from './lib/programs.js';
 
+// The reminder check: every few hours, for what is about to expire or has not been read for a while.
 const ALARM = 'perk-check';
-const STARTUP_ALARM = 'perk-startup';
 const CHECK_EVERY_MINUTES = 6 * 60;
 
 async function ensureAlarm() {
@@ -40,16 +40,11 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(() => {
   ensureAlarm();
   runChecks();
-  // Give the browser a couple of minutes to settle before any background tab opens.
-  chrome.alarms.create(STARTUP_ALARM, { delayInMinutes: 2 });
 });
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === CHASE_LOGIN_ALARM) return resumeChaseLogin().catch(() => {});
   if (alarm.name === LOGIN_WAIT_ALARM) return resumeLogins().catch(() => {});
-  if (alarm.name !== ALARM && alarm.name !== STARTUP_ALARM) return;
-  await runChecks();
-  const trigger = alarm.name === STARTUP_ALARM ? 'startup' : 'alarm';
-  await backgroundRefresh(trigger).catch(() => logEvent('auto.check', { trigger, reason: 'check-failed' }));
+  if (alarm.name === ALARM) await runChecks();
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
@@ -82,9 +77,12 @@ chrome.permissions.onRemoved.addListener((removed) => {
   pruneLogins().catch(() => {});
 });
 chrome.runtime.onMessage.addListener(onMessage);
-// "需要重新登录" opens the site and reads it once the user has signed in; others open their page.
-chrome.notifications.onClicked.addListener((id) => {
-  if (!id.startsWith('relogin|')) return openFromNotification(id);
+// "该刷新了" opens the account's site and reads it once the user is signed in there (at once when
+// they already are), as the card's refresh icon does when signed out; others open their page.
+chrome.notifications.onClicked.addListener(async (id) => {
+  if (!id.startsWith('stale|')) return openFromNotification(id);
+  const [, accountKey] = id.split('|');
   chrome.notifications.clear(id);
-  return startLogin(id.slice('relogin|'.length)).catch(() => {});
+  const started = await startLogin(accountKey.split(':')[0], false, accountKey).catch(() => null);
+  if (!started?.ok) openFromNotification(id);
 });

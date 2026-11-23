@@ -153,7 +153,8 @@ export function tierNights(programId, tierName) {
 
 export const tierDeadline = (progress) => progress?.deadline ?? (progress?.year ? `${progress.year}-12-31` : null);
 
-// "距 Explorist：还差 18 晚，或 46,900 基础积分", or a top-tier line. Null when the tier is unknown.
+// "升 Explorist 还差 18 晚，或 46,900 基础积分", or a top-tier line ("保级 Globalist 还差 …"). Null when
+// the tier is unknown, or for a Bilt top tier already held through next year (biltStatusNotes says so).
 export function tierGapText(programId, progress, currentTier, { renewal = false } = {}) {
   const ladder = LADDERS[programId];
   if (!ladder || !progress) return null;
@@ -161,16 +162,15 @@ export function tierGapText(programId, progress, currentTier, { renewal = false 
   const index = tierIndex(ladder, currentTier);
   if (index == null) return null;
   const isTop = index === ladder.tiers.length - 1;
-  if (isTop && programId === 'bilt' && biltCoversNextYear(progress, currentTier)) return '已是最高等级 Platinum';
+  if (isTop && programId === 'bilt' && biltCoversNextYear(progress, currentTier)) return null;
   const maintain = renewal && programId === 'bilt' && progress.maintainTier === ladder.tiers[index]?.name && index >= 0;
   const target = ladder.tiers[isTop || maintain ? index : index + 1];
   const paths = pathsTo(target);
   const extra = target.extra ? `（${target.extra}）` : '';
-  if (isTop && lifetime) return `已是最高等级 ${target.name}（终身），不用保级`;
+  if (isTop && lifetime) return `终身 ${target.name}，无需保级`;
   if (paths.some((path) => path.every((key) => progress[key] != null && progress[key] >= target[key]))) {
-    if (programId === 'bilt' && (isTop || maintain)) return `已达到 ${target.name} 年度门槛`;
-    if (isTop) return `已是最高等级 ${target.name}，今年已够保级${extra}`;
-    return extra ? `房晚已够 ${target.name}${extra}` : `已达到 ${target.name} 门槛，等 ${ladder.site} 更新会籍`;
+    if (isTop || maintain) return `已够保级 ${target.name}${programId === 'bilt' ? '' : extra}`;
+    return extra ? `房晚已够 ${target.name}${extra}` : `已够 ${target.name}，等 ${ladder.site} 更新会籍`;
   }
 
   const gaps = paths.filter((path) => path.some((key) => progress[key] != null)).map((path) =>
@@ -181,12 +181,7 @@ export function tierGapText(programId, progress, currentTier, { renewal = false 
     }).join('，且 '));
   const gap = [...new Set(gaps)].join('，或 ');
   if (!gap) return null;
-  // Below the top tier a co-brand credit card may already cover requalification.
-  if (programId === 'bilt') {
-    if (maintain || isTop) return `距 ${target.name} 年度门槛还差 ${gap}`;
-    return `升至 ${target.name} 还差 ${gap}`;
-  }
-  return isTop ? `已是最高等级 ${target.name}；保级还差 ${gap}${extra}` : `距 ${target.name}：还差 ${gap}${extra}`;
+  return `${isTop || maintain ? '保级' : '升'} ${target.name} 还差 ${gap}${programId === 'bilt' ? '' : extra}`;
 }
 
 // The date Bilt publishes for this specific tier takes precedence over the annual earning chart.
@@ -198,9 +193,9 @@ export function biltStatusNotes(progress, tier) {
   const notes = [];
   if (progress.heldStatus?.tier === tier && tier) {
     const covered = biltCoversNextYear(progress, tier) && tier !== 'Blue';
-    notes.push(`${tier} 有效至 ${progress.heldStatus.through}${covered ? `，${progress.year} 年无需保级` : ''}`);
+    notes.push(`${tier} 有效至 ${progress.heldStatus.through}${covered ? '，今年无需保级' : ''}`);
   } else if (tier && tier !== 'Blue') {
-    notes.push(`尚未确认 ${tier} 的有效期`);
+    notes.push(`${tier} 有效期未知`);
   }
   if (progress.maintainTier === tier && nextTierName('bilt', tier) && !biltCoversNextYear(progress, tier)) {
     notes.push(tierGapText('bilt', progress, tier, { renewal: true }));

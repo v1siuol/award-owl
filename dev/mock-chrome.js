@@ -19,15 +19,14 @@
 //   /dev/preview.html?twohyatt=1      -> a second Hyatt account; the site is signed in as the first
 //   &twochase=1 (with all=1)          -> a second Chase sign-in (one card shares an ending); Chase is signed in as it
 //   &chasegone=1 (with all=1)         -> a Chase card (6004) is no longer on Chase's list
-//   /dev/preview.html?profiles=1      -> two profiles (我, 老婆); with twohyatt=1 the second Hyatt account is 老婆's
-//   &empty2=1                         -> ...and 老婆 has no accounts yet, shown first
+//   &addread=1                        -> 「登录另一个」 reads an account new to AwardOwl after 1.5 s, which is added
 
 import { trackCapture } from '../src/lib/capture-changes.js';
 import { runChanges } from '../src/lib/capture-policy.js';
 import { formatLog } from '../src/lib/debug-log.js';
 import { toCSV, toJSON } from '../src/lib/export.js';
 import { loginAction } from '../src/lib/login-wait.js';
-import { maskRecords } from '../src/lib/mask.js';
+import { maskRecords, memberText } from '../src/lib/mask.js';
 import { todayISO } from '../src/lib/dates.js';
 import { ALASKA } from '../src/lib/alaska.js';
 import { AMERICAN } from '../src/lib/american.js';
@@ -39,7 +38,7 @@ import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
 import { ALL_ORIGINS, PROGRAMS, programFor, syncablePrograms } from '../src/lib/programs.js';
-import { applyCapture, normalizeSettings, profileDashboard } from '../src/lib/store.js';
+import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
 import { htmlElements, htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
 
@@ -71,8 +70,6 @@ const fixtures = {
 };
 
 let state = { records: {}, history: [], settings: normalizeSettings() };
-let profiles = [{ id: 'me', name: '我' }];
-let currentProfile = 'me';
 
 function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
   const program = programFor(url);
@@ -92,7 +89,7 @@ function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
   if (!parsed.ok) return parsed;
   const recordsToSave = parsed.records || [parsed.record];
   const saves = recordsToSave.map((record) => {
-    const { records, history, saved } = applyCapture(state.records, state.history, record, undefined, currentProfile);
+    const { records, history, saved } = applyCapture(state.records, state.history, record, undefined);
     Object.assign(state, { records, history });
     return saved;
   });
@@ -127,10 +124,10 @@ const grantedOrigins = new Set(params.get('perm') === '0' ? [] : ALL_ORIGINS);
 const revoked = new Set(params.get('revoked') ? [params.get('revoked')] : []);
 for (const program of PROGRAMS.filter((p) => revoked.has(p.id))) for (const origin of program.origins) grantedOrigins.delete(origin);
 let auto = params.get('auto') === '1' ? { hyatt: { lastAttemptAt: new Date(Date.now() - 86400000).toISOString(), lastResult: 'ok' } } : {};
-if (params.get('auto') === '1') state.settings = normalizeSettings({ ...state.settings, autoCapture: true, autoRefreshDays: 7, syncPrograms: ['hyatt'] });
-if (params.get('paused') === '1') {
-  state.settings = normalizeSettings({ ...state.settings, autoRefreshDays: 7 });
-  auto = { hyatt: { lastAttemptAt: new Date(Date.now() - 3600000).toISOString(), lastResult: 'login-needed', loginFailures: 2 } };
+if (params.get('auto') === '1') state.settings = normalizeSettings({ ...state.settings, autoCapture: true, syncPrograms: ['hyatt'] });
+// signedout=1: the last read of Hyatt found it signed out.
+if (params.get('signedout') === '1') {
+  auto = { hyatt: { lastAttemptAt: new Date(Date.now() - 3600000).toISOString(), lastResult: 'login-needed' } };
 }
 
 // twohyatt=1: a second Hyatt account, while the site is signed in as the first.
@@ -158,23 +155,31 @@ if (params.get('chasegone') === '1' && state.records['chase:6004']) {
   state.records['chase:6004'] = { ...state.records['chase:6004'], capturedAt: old, chaseMissingSince: new Date(Date.now() - 86400000).toISOString() };
 }
 
-// profiles=1: 我 and 老婆; the second Hyatt account (twohyatt=1) is 老婆's.
-if (params.get('profiles') === '1') {
-  profiles = [{ id: 'me', name: '我' }, { id: 'pwife', name: '老婆' }];
-  for (const record of Object.values(state.records)) record.profile = record.accountKey === 'hyatt:4321Z' ? 'pwife' : 'me';
-  if (params.get('empty2') === '1') {
-    for (const record of Object.values(state.records)) record.profile = 'me';
-    currentProfile = 'pwife';
-  }
-}
-
 const dashboard = () => ({
-  ...profileDashboard(state.records, state.settings, todayISO(), profiles, currentProfile),
+  ...buildDashboard(state.records, state.settings, todayISO()),
   auto,
   grantedPrograms: PROGRAMS.filter((program) => program.origins.every((origin) => grantedOrigins.has(origin))).map((program) => program.id),
   revokedPrograms: [...revoked].filter((id) => !PROGRAMS.find((p) => p.id === id).origins.every((origin) => grantedOrigins.has(origin))),
 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// What login-wait.js does once the user has signed in to another account: the read adds it (here a
+// copy of the program's first account with another member number) and the result box says so.
+async function addAnotherAccount(program) {
+  const first = Object.values(state.records).find((r) => r.program === program.id);
+  if (!first) return;
+  const suffix = `${Math.floor(1000 + Math.random() * 9000)}`;
+  const key = `${program.id}:${suffix}`;
+  const capturedAt = new Date().toISOString();
+  state.records[key] = { ...first, accountKey: key, account: { ...first.account, memberSuffix: suffix }, capturedAt, pointsCapturedAt: capturedAt,
+    points: { ...first.points, balance: 1234 } };
+  auto = { ...auto, [program.id]: { ...auto[program.id], lastResult: 'ok', signedInAccounts: [key] } };
+  const changes = [`已添加账户 ${memberText(suffix)}`, '读到积分余额 1,234'];
+  const { [program.id]: _, ...waits } = session.loginWaits || {};
+  await sessionSet({ loginWaits: Object.keys(waits).length ? waits : undefined,
+    lastOneClick: { ok: true, finishedAt: capturedAt, latestProgramId: program.id, resumedLogin: program.name, resumedProgramId: program.id,
+      results: [{ programId: program.id, programName: program.name, ok: true, result: 'ok', steps: [], changes, text: `${program.name}：${changes.join(' · ')}` }] } });
+}
 
 function step(page, parsed) {
   const r = parsed.record;
@@ -278,7 +283,7 @@ const handlers = {
   debugLog: () => {
     const sample = ['<main>', '  <section class="card-section">', '    <mds-list>', '      #shadow-root'].join('\n');
     const outlines = params.get('outlines') === '0' ? {} : {
-      'chase:overview': { program: 'chase', page: 'overview', ok: false, reason: 'balance-unavailable', source: 'auto-refresh',
+      'chase:overview': { program: 'chase', page: 'overview', ok: false, reason: 'balance-unavailable', source: 'auto-visit',
         at: Date.now() - 3600000, visibility: 'hidden', readyState: 'complete', outline: sample },
       'delta:overview': { program: 'delta', page: 'overview', ok: true, source: 'one-click', at: Date.now() - 60000, visibility: 'visible',
         readyState: 'complete', outline: sample },
@@ -312,60 +317,34 @@ const handlers = {
     console.log('[mock] diagnostic', msg.event, JSON.stringify(msg.fields));
     return { ok: true };
   },
-  deleteAccount: (msg) => {
-    delete state.records[msg.accountKey];
+  deleteAccounts: (msg) => {
+    for (const key of msg.accountKeys) delete state.records[key];
     return { ok: true };
-  },
-  setCurrentProfile: (msg) => {
-    if (profiles.some(({ id }) => id === msg.profile)) currentProfile = msg.profile;
-    return { ok: true, dashboard: dashboard() };
-  },
-  addProfile: (msg) => {
-    const name = String(msg.name ?? '').trim();
-    if (!name) return { ok: false, error: '请填写名字。' };
-    const id = `p${Date.now().toString(36)}`;
-    for (const record of Object.values(state.records)) record.profile ??= profiles[0].id;
-    profiles = [...profiles, { id, name }];
-    currentProfile = id;
-    return { ok: true, profile: id, dashboard: dashboard() };
-  },
-  renameProfile: (msg) => {
-    profiles = profiles.map((p) => (p.id === msg.profile ? { ...p, name: String(msg.name).trim() } : p));
-    return { ok: true, dashboard: dashboard() };
-  },
-  deleteProfile: (msg) => {
-    if (profiles.length === 1) return { ok: false, error: '至少要留一个 profile。' };
-    for (const [key, record] of Object.entries(state.records)) if ((record.profile ?? profiles[0].id) === msg.profile) delete state.records[key];
-    profiles = profiles.filter(({ id }) => id !== msg.profile);
-    if (currentProfile === msg.profile) currentProfile = profiles[0].id;
-    return { ok: true, dashboard: dashboard() };
   },
   setProgressTracking: (msg) => {
     const record = state.records[msg.accountKey];
     if (record) record.progressOff = msg.on === true ? undefined : true;
     return { ok: true };
   },
-  moveAccounts: (msg) => {
-    for (const key of msg.accountKeys) if (state.records[key]) state.records[key].profile = msg.profile;
-    return { ok: true, dashboard: dashboard() };
-  },
   // The preview has no Chase tab to wait on: it only checks what the worker checks first.
   // Signing in again: the preview has no site tab, so a wait just shows until it is cancelled.
-  startLogin: async ({ programId, currentPage, expect, profile }) => {
+  startLogin: async ({ programId, currentPage, expect, another }) => {
     const program = PROGRAMS.find((p) => p.id === programId);
     if (!state.settings.syncPrograms.includes(programId)) return { ok: false, error: `请先在「设置 › 网站」开启 ${program.name}。` };
     if (!program.origins.every((origin) => grantedOrigins.has(origin))) return { ok: false, error: `请授予读取 ${program.site} 的权限。` };
     console.log('[mock] sign-in started', programId);
     if (programId !== CHASE.id) {
-      const expecting = expect ? { expect, sawSignedOut: false } : profile ? { profile, sawSignedOut: false } : {};
+      const expecting = expect ? { expect, sawSignedOut: false } : another ? { another: true, from: auto[programId]?.signedInAccounts || [], sawSignedOut: false } : {};
       await sessionSet({ loginWaits: { ...session.loginWaits, [programId]: { status: 'waiting', tabId: 99, expiresAt: Date.now() + 600000, ...expecting } } });
+      // addread=1: a sign-in to another account reads one new to AwardOwl after a moment.
+      if (another && params.get('addread') === '1') setTimeout(() => addAnotherAccount(program), 1500);
     } else if (currentPage && params.get('chaseread') === 'fail') {
       await sleep(800);
       return { ok: false, error: 'Chase 积分页面还没显示可用积分。 如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。' };
     } else {
       // "读取当前页" finishes the wait at once; otherwise Chase waits like the real one.
       await sessionSet({ chaseLogin: currentPage ? null : { status: 'waiting', tabId: 98, expiresAt: Date.now() + 600000,
-        ...(expect && { expect, sawSignedOut: false }), ...(!expect && profile && { profile, sawSignedOut: false }) } });
+        ...(expect && { expect, sawSignedOut: false }), ...(!expect && another && { another: true, from: auto.chase?.signedInAccounts || [], sawSignedOut: false }) } });
     }
     return { ok: true };
   },

@@ -70,23 +70,24 @@ export function otherSignedIn(status, login, accounts) {
 // Whether a read that got `keys` got the account a wait expects (one key of the sign-in).
 export const readExpected = (keys, expect) => !expect || keys.some((key) => sameAccount(key, expect));
 
-// Whether a read that got `keys` got what a wait is for: one account (wait.expect), any account of
-// one profile (wait.profile: one already its own, or one new to AwardOwl, which the read gave to
-// that profile), or anyone. ownerOf: an account key's profile.
-export function readWanted(keys, wait, ownerOf) {
+// Whether a read that got `keys` got what a wait is for: one account (wait.expect), another account
+// than the one signed in when the wait began (wait.another; wait.from: that one's keys), one stored
+// or new to AwardOwl, which the read added; or anyone.
+export function readWanted(keys, wait) {
   if (wait?.expect) return readExpected(keys, wait.expect);
-  if (wait?.profile) return keys.some((key) => ownerOf(key) === wait.profile);
+  if (wait?.another) return keys.some((key) => !(wait.from || []).some((was) => sameAccount(was, key)));
   return true;
 }
 
-// What a sign-in wait for `expect` (an account key) or `profile` (a profile id) waits for, and
-// whether it has already seen the site signed out: signed out, or already signed in as that
-// account (or one of that profile's), there is no sign-out to wait for. {} waits for anyone.
-// state: the worker's (records with their profiles, profiles, auto: each site's refresh status).
-export function waitTarget(state, programId, expect = null, profile = null) {
-  const target = expect ? { expect } : profile && state.profiles?.some(({ id }) => id === profile) ? { profile } : null;
-  if (!target) return {};
+// What a sign-in wait waits for, and whether it has already seen the site signed out. expect (an
+// account key): that account; signed out, or already signed in as it, there is no sign-out to wait
+// for. another: the user signs in to another account, to add it (or one stored), so the one signed
+// in now (from) has to sign out first. Neither: {}, anyone. state: the worker's (auto: each site's
+// refresh status).
+export function waitTarget(state, programId, expect = null, another = false) {
   const status = state.auto?.[programId];
   const signedIn = status?.lastResult === 'login-needed' ? [] : status?.signedInAccounts || [];
-  return { ...target, sawSignedOut: !signedIn.length || readWanted(signedIn, target, (key) => state.records?.[key]?.profile) };
+  if (expect) return { expect, sawSignedOut: !signedIn.length || readExpected(signedIn, expect) };
+  if (another) return { another: true, from: signedIn, sawSignedOut: !signedIn.length };
+  return {};
 }

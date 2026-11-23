@@ -2,7 +2,6 @@
 
 import { ui } from './ui.js';
 
-export const autoEnabled = (s) => Boolean(s?.autoCapture || s?.autoRefreshDays > 0);
 export const siteNames = (programs) => programs.map((program) => program.site).join(' 和 ');
 export const programsWithoutPermission = (programs) =>
   programs.filter((program) => !ui.dashboard?.grantedPrograms?.includes(program.id));

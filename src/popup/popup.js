@@ -14,9 +14,9 @@ import { h, hideTip, icon } from './dom.js';
 import { applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showError, statusForDisplay, ui } from './ui.js';
 import { placeAccountMenu } from './views/account.js';
 import { accountsView } from './views/accounts.js';
+import { addAccountView } from './views/add-account.js';
 import { expirySummaryView } from './views/expiry-summary.js';
 import { nextStepViews } from './views/next-step.js';
-import { profileCaptureView, profileTabs } from './views/profiles.js';
 import { settingsView } from './views/settings.js';
 import { statusView } from './views/status.js';
 
@@ -25,7 +25,7 @@ applyTheme(savedTheme());
 
 function go(page) {
   ui.page = page;
-  ui.renamingProfile = null;
+  ui.addingAccount = false;
   ui.debugLog = null;
   ui.pageOutline = null;
   ui.outlineHelp = null;
@@ -79,7 +79,7 @@ setRenderer(() => {
   // Settings report under the group that was used (ui.notice); the status box is the main page's.
   const page = ui.page === 'settings'
     ? [headerView(), settingsView()]
-    : [headerView(), profileTabs(), ...lead, profileCaptureView(), expirySummaryView(), accountsView()];
+    : [headerView(), ...lead, expirySummaryView(), accountsView(), addAccountView()];
   app.replaceChildren(...page.filter(Boolean));
   // The "开始抓取" button sits below the site list, so its click may have left the popup scrolled down.
   if (onboardingLogin && !showingOnboardingLogin) window.scrollTo(0, 0);

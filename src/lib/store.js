@@ -3,13 +3,11 @@
 import { rewardEntries } from './awards.js';
 import { chaseAccountGroup, listed } from './chase.js';
 import { daysBetween, localDateOf } from './dates.js';
-import { currentProfileOf, normalizeProfiles, profileIdOf } from './profiles.js';
 import { canSyncProgram, lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, autoRefreshDays: 0, syncPrograms: [], notifications: true,
+  reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, syncPrograms: [], notifications: true,
 });
-export const MAX_AUTO_REFRESH_DAYS = 90;
 export const HISTORY_LIMIT = 25;
 export const UPCOMING_EXPIRY_DAYS = 60;
 
@@ -29,15 +27,13 @@ export function normalizeSettings(input) {
   if (!reminderDays.length) reminderDays = [...DEFAULT_SETTINGS.reminderDays];
   const stale = Number(s.staleDays);
   const staleDays = Number.isInteger(stale) && stale > 0 ? stale : DEFAULT_SETTINGS.staleDays;
-  const refresh = Number(s.autoRefreshDays);
-  const autoRefreshDays = Number.isInteger(refresh) && refresh > 0 ? Math.min(refresh, MAX_AUTO_REFRESH_DAYS) : 0;
   const syncPrograms = selectedPrograms(s).map((program) => program.id);
   // Refresh on visit and system notifications are on unless the user turned them off (the toolbar
   // badge stays either way). Refresh on visit only reads a site that shows the user signed in, and
   // only once the user has granted the site's permission (the first one-click asks for it).
   const autoCapture = typeof s.autoCapture === 'boolean' ? s.autoCapture : DEFAULT_SETTINGS.autoCapture;
   const notifications = s.notifications !== false;
-  return { reminderDays, staleDays, autoCapture, autoRefreshDays, syncPrograms, notifications };
+  return { reminderDays, staleDays, autoCapture, syncPrograms, notifications };
 }
 
 // When each piece was last read, so the popup can flag just the piece that is out of date:
@@ -62,7 +58,7 @@ export function staleAge(timestamp, today, staleDays) {
 
 // record.progressOff: the user does not track this account's tier progress (its card's menu). The
 // progress stays stored, but is not shown, reported or exported, and pages read only for it are
-// skipped (programs.js progressOnly). Kept across reads like the profile.
+// skipped (programs.js progressOnly). Kept across reads.
 export function mergeRecord(prev, next) {
   const tookAwards = next.sourcePage === 'awards';
   if (!prev) {
@@ -118,13 +114,14 @@ export function mergeRecord(prev, next) {
   };
 }
 
-// Picks which stored record a new capture belongs to.
-function targetKey(records, record) {
+// Picks which stored record a new capture belongs to. another: the user signed in to add another
+// account (login-wait.js), so a record saved before its member number was known may be someone else's.
+function targetKey(records, record, another) {
   const sameProgram = Object.keys(records).filter((k) => records[k].program === record.program);
   const defaultKey = `${record.program}:default`;
   if (record.account?.memberSuffix) {
     // First time we see the member number: adopt the record saved before we knew it.
-    if (!records[record.accountKey] && records[defaultKey] && sameProgram.length === 1) return { key: record.accountKey, from: defaultKey };
+    if (!another && !records[record.accountKey] && records[defaultKey] && sameProgram.length === 1) return { key: record.accountKey, from: defaultKey };
     return { key: record.accountKey, from: record.accountKey };
   }
   // No member number this time: if there is only one account for this program, it must be that one.
@@ -132,10 +129,11 @@ function targetKey(records, record) {
   return { key: defaultKey, from: defaultKey };
 }
 
-// profile: whose a new account is (lib/profiles.js); an account already stored keeps its own.
-export function applyCapture(records, history, record, overview, profile = null) {
+// A member number not seen before is a new account: a record of its own, added with nothing asked.
+// another: see targetKey.
+export function applyCapture(records, history, record, overview, { another = false } = {}) {
   const all = { ...(records || {}) };
-  const { key, from } = targetKey(all, record);
+  const { key, from } = targetKey(all, record, another);
   const before = all[from] || null;
   const shortRead = overview?.saved?.after;
   const shortKey = shortRead?.accountKey;
@@ -145,9 +143,8 @@ export function applyCapture(records, history, record, overview, profile = null)
     shortRead.program === record.program && all[shortKey]?.capturedAt === shortRead.capturedAt;
   let previous = before;
   // A record found under the shorter ending is that account, read earlier in this same run: the
-  // user's choices for it (its profile, progressOff) come along.
+  // user's choices for it (progressOff) come along.
   const shortRecord = promote ? all[shortKey] : null;
-  const owner = before?.profile ?? shortRecord?.profile ?? profile;
   const progressOff = before?.progressOff ?? shortRecord?.progressOff;
   if (promote) {
     // The two pages belong to this refresh tab. Transfer only what it actually read,
@@ -159,7 +156,7 @@ export function applyCapture(records, history, record, overview, profile = null)
     history = history?.map((entry) => entry.accountKey === shortKey && entry.capturedAt === shortRead.capturedAt
       ? { ...entry, accountKey: key } : entry);
   }
-  const merged = mergeRecord(previous, { ...record, accountKey: key, ...(owner && { profile: owner }), ...(progressOff && { progressOff }) });
+  const merged = mergeRecord(previous, { ...record, accountKey: key, ...(progressOff && { progressOff }) });
   if (from !== key) delete all[from];
   all[key] = merged;
   const entry = {
@@ -255,11 +252,9 @@ export function accountGroupsForDisplay(accounts) {
   return [...groups.values()];
 }
 
-// profiles / profile: only that profile's accounts (lib/profiles.js); without one, everyone's.
-export function buildDashboard(records, settings, today, { profiles = null, profile = null } = {}) {
-  const saved = Object.values(records || {})
-    .map((record) => (profiles ? { ...record, profile: profileIdOf(record, profiles) } : record))
-    .filter((record) => !profile || record.profile === profile);
+// Every stored account, whoever's it is: the popup shows them all.
+export function buildDashboard(records, settings, today) {
+  const saved = Object.values(records || {});
   const accounts = saved
     .filter((record) => canSyncProgram(settings, record.program))
     .map((r) => {
@@ -284,23 +279,4 @@ export function buildDashboard(records, settings, today, { profiles = null, prof
   // The toolbar count: the same items as the summary, points included.
   const expiringSoon = upcomingCount(upcomingExpirationsFor(accounts));
   return { accounts, hasSavedAccounts: saved.length > 0, expiringSoon, settings, today };
-}
-
-// The popup's view with profiles (lib/profiles.js): the current profile's dashboard, plus
-// allAccounts (every profile's, to tell who a site is signed in as), anySavedAccounts, and
-// profileStats (per profile: its cards as the main page shows them, a Chase sign-in's cards as one;
-// how many of those are out of date; what expires soon).
-export function profileDashboard(records, settings, today, profileList, current) {
-  const profiles = normalizeProfiles(profileList);
-  const currentProfile = currentProfileOf(current, profiles);
-  const view = (profile) => buildDashboard(records, settings, today, { profiles, profile });
-  const everyone = view(null);
-  const profileStats = Object.fromEntries(profiles.map(({ id }) => {
-    const { accounts, expiringSoon } = view(id);
-    const cards = accountGroupsForDisplay(accounts);
-    return [id, { accounts: cards.length, stale: cards.filter((card) => card.some((acc) => acc.stale)).length, expiringSoon }];
-  }));
-  return {
-    ...view(currentProfile), allAccounts: everyone.accounts, anySavedAccounts: everyone.hasSavedAccounts, profiles, currentProfile, profileStats,
-  };
 }

@@ -8,7 +8,6 @@ import { creditAmount } from '../src/lib/awards.js';
 import { toCSV } from '../src/lib/export.js';
 import { programById, programFor, selectedPrograms } from '../src/lib/programs.js';
 import { dueReminders } from '../src/lib/reminders.js';
-import { shouldAutoRefresh } from '../src/lib/schedule.js';
 import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
 import { UNITED, isUnitedAccountPage, isUnitedPlusPointsPage, isUnitedTravelBankPage, needsPlusPointsPage, parseUnitedPage } from '../src/lib/united.js';
 import { premierGapText, premierTicks } from '../src/lib/united-benefits.js';
@@ -88,12 +87,11 @@ test('the signed-out United form and non-balance mileage totals are ignored', ()
   assert.equal(parse('<main><p>3,000 PQP</p><p>40 PQF</p></main>').reason, 'missing-balance');
 });
 
-test('United reminders and refreshes use the mileage capture date', () => {
+test('United reminders use the mileage capture date', () => {
   const r = parse().record;
   const { records, saved } = applyCapture({}, [], r);
-  const settings = normalizeSettings({ syncPrograms: ['united'], autoRefreshDays: 7 });
+  const settings = normalizeSettings({ syncPrograms: ['united'] });
   const today = '2026-11-20';
-  assert.deepEqual(shouldAutoRefresh({ records, settings, program: 'united', now: new Date(2026, 10, 24, 12).getTime() }), { due: false, reason: 'fresh' });
   assert.equal(buildDashboard(records, settings, today).accounts[0].refreshAge, 0);
   assert.ok(captureChanges(saved, today).includes('读到里程余额 42,750'));
   const { notifications } = dueReminders({ records, settings, today: '2026-12-22' });
@@ -155,13 +153,13 @@ test('Wallet and TravelBank refresh independently and share display, export and 
 });
 
 test('next Premier tier gap', () => {
-  assert.equal(premierGapText({ pqp: 5309, pqf: 8, year: 2026 }, 'Premier® Gold'), '距 Premier Platinum：还差 12,691 PQP，或 9,691 PQP + 37 PQF');
+  assert.equal(premierGapText({ pqp: 5309, pqf: 8, year: 2026 }, 'Premier® Gold'), '升 Premier Platinum 还差 12,691 PQP，或 9,691 PQP + 37 PQF');
   assert.equal(
     premierGapText({ pqp: 5309, pqf: 8, year: 2026, flightSegments: { completed: 2, required: 4 } }, 'MileagePlus® Member'),
-    '距 Premier Silver：还差 691 PQP，或再拿 7 PQF；还要飞 2 段 United 航班（最少 4 段）',
+    '升 Premier Silver 还差 691 PQP，或再拿 7 PQF；还要飞 2 段 United 航班（最少 4 段）',
   );
-  assert.equal(premierGapText({ pqp: 16000, pqf: 50, year: 2026 }, 'Premier Gold'), '距 Premier Platinum：已达到门槛，等 United 更新会籍');
-  assert.equal(premierGapText({ pqp: 10000, year: 2027 }, 'Premier Platinum'), '距 Premier 1K：还差 22,000 PQP');
+  assert.equal(premierGapText({ pqp: 16000, pqf: 50, year: 2026 }, 'Premier Gold'), '已够 Premier Platinum，等 United 更新会籍');
+  assert.equal(premierGapText({ pqp: 10000, year: 2027 }, 'Premier Platinum'), '升 Premier 1K 还差 22,000 PQP');
   assert.equal(premierGapText({ pqp: 10000, year: 2026 }, 'Premier 1K'), null, 'no tier above 1K');
   assert.equal(premierGapText({ pqp: 10000, year: 2026 }, null), null, 'unknown tier');
 });

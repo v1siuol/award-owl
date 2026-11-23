@@ -329,19 +329,20 @@ test('the page outline comes from the supported site the user is looking at', as
 
 test('a settings change keeps the other settings, even when sent from an older copy', async () => {
   await send({ type: 'saveSettings', settings: { autoCapture: false } }); // on by default
-  await send({ type: 'saveSettings', settings: { autoRefreshDays: 7 } });
+  await send({ type: 'saveSettings', settings: { staleDays: 14 } });
   const { settings } = await send({ type: 'saveSettings', settings: { autoCapture: true } });
-  assert.equal(settings.autoRefreshDays, 7, 'the switch did not undo the interval saved just before');
+  assert.equal(settings.staleDays, 14, 'the switch did not undo the number saved just before');
   assert.equal(settings.autoCapture, true);
-  const next = await send({ type: 'saveSettings', settings: { autoRefreshDays: 0, syncPrograms: [] } });
+  const next = await send({ type: 'saveSettings', settings: { staleDays: 30, syncPrograms: [], autoRefreshDays: 7 } });
   assert.equal(next.settings.autoCapture, true);
   assert.equal(next.settings.syncPrograms.length, PROGRAMS.length, 'only the four refresh and reminder settings are taken');
+  assert.equal('autoRefreshDays' in next.settings, false);
 
   await send({ type: 'setSyncProgram', programId: 'bilt', enabled: false });
   await send({ type: 'setSyncProgram', programId: 'bilt', enabled: true });
   chrome.permissions.onRemoved.listeners[0]({ origins: [...CHASE.origins] });
   const { text } = await send({ type: 'debugLog' });
-  assert.match(text, / settings autoRefreshDays=7\n/);
+  assert.match(text, / settings staleDays=14\n/);
   assert.match(text, / settings autoCapture=true\n/);
   assert.match(text, / settings disabled=bilt\n.* settings enabled=bilt\n/s);
   assert.match(text, / permission revoked=chase/);

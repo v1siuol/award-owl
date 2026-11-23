@@ -1,5 +1,5 @@
 // The service worker end to end for reads the user did not click: refresh on visit, the scheduled
-// refresh, waiting for a sign-in, reads in front, several accounts and profiles, and Bilt, against
+// refresh, waiting for a sign-in, reads in front, several accounts, and Bilt, against
 // a fake chrome.* (test-support/fake-chrome.js). Each test starts from a fresh install with every site
 // selected (reset) and reads what it needs first.
 
@@ -11,16 +11,13 @@ import { CHASE, CHASE_LOGIN_KEY } from '../src/lib/chase.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
-import { memberText } from '../src/lib/mask.js';
-import { accountIssue, nextStep } from '../src/lib/next-step.js';
-import { whoseText } from '../src/lib/profiles.js';
-import { accountGroupsForDisplay } from '../src/lib/store.js';
+import { accountIssue } from '../src/lib/next-step.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS, programById } from '../src/lib/programs.js';
 
 import {
-  PAGES, REDIRECTS, USER_TAB, activate, alarmSettings, fake, injections, leavesTo, local, movesOn, notifications, partialOn, readAll,
-  reset, send, session, slowPages, tabs,
+  PAGES, REDIRECTS, USER_TAB, activate, alarmSettings, cleared, fake, injections, leavesTo, local, movesOn, notifications, partialOn,
+  readAll, reset, send, session, slowPages, tabs,
 } from '../test-support/fake-chrome.js';
 import { useInstantClock } from '../test-support/instant-clock.js';
 
@@ -277,28 +274,6 @@ test('a read in front closes the popup it was started from: the popup opens agai
   }
 });
 
-test('the scheduled refresh waits while no browser window is open', async () => {
-  await readAll();
-  const onAlarm = chrome.alarms.onAlarm.listeners[0];
-  await send({ type: 'saveSettings', settings: { autoRefreshDays: 1 } });
-  const long = '2020-01-01T00:00:00.000Z';
-  const { records } = local.dump();
-  for (const record of Object.values(records)) Object.assign(record, { capturedAt: long, awardsCapturedAt: long });
-  await local.set({ records, autoRefresh: {} });
-  const before = injections.length;
-  fake.windowOpen = false;
-  try {
-    await onAlarm({ name: 'perk-check' });
-    assert.equal(injections.length, before, 'no page was opened or read');
-    assert.deepEqual(local.dump().autoRefresh, {}, 'nothing counts as an attempt');
-    assert.match((await send({ type: 'debugLog' })).text, /auto\.check trigger=alarm due=false reason=no-window/);
-  } finally {
-    fake.windowOpen = true;
-  }
-  await onAlarm({ name: 'perk-check' });
-  assert.ok(injections.length > before, 'with a window open the same refresh is due and runs');
-});
-
 test('a visit to My Awards reads the page passively and leaves a partly shown list to the daily read', async () => {
   await readAll();
   const onUpdated = chrome.tabs.onUpdated.listeners[0];
@@ -449,7 +424,7 @@ test('two Hyatt accounts: a card whose account is not signed in waits for the sw
   }
 });
 
-test("a second profile: its sign-in waits for the switch, the new account is its own, and the popup shows one profile at a time", async () => {
+test('another account: its sign-in waits for the switch, a read without the member number is not saved, the new account is added, and only the user deletes it', async () => {
   await readAll();
   const onUpdated = chrome.tabs.onUpdated.listeners[0];
   const settle = async (done = () => false) => {
@@ -457,72 +432,65 @@ test("a second profile: its sign-in waits for the switch, the new account is its
   };
   const hyatt = programById('hyatt');
   const saved = structuredClone(local.dump());
-  const B = Object.values(saved.records).find((r) => r.program === 'hyatt').accountKey; // the fixtures' account: mine
+  const B = Object.values(saved.records).find((r) => r.program === 'hyatt').accountKey; // the fixtures' account
   const A = 'hyatt:4321Z';
   await local.set({ autoRefresh: { ...saved.autoRefresh, hyatt: { ...saved.autoRefresh.hyatt, lastResult: 'ok', signedInAccounts: [B] } } });
   const wait = () => session.dump().loginWaits?.hyatt;
+  const lastText = () => session.dump().lastOneClick?.results?.[0]?.text;
   const hyattPages = [HYATT.awardsUrl, HYATT.activityUrl, HYATT.overviewUrl];
   const original = hyattPages.map((url) => PAGES[url]);
-  try {
-    // A profile is added and shown: it has no accounts yet, while every stored one stays the first's.
-    const added = await send({ type: 'addProfile', name: ' 老婆 ' });
-    assert.equal(added.ok, true);
-    const wife = added.profile;
-    let { dashboard } = added;
-    assert.deepEqual(dashboard.profiles.map(({ name }) => name), ['我', '老婆']);
-    assert.deepEqual([dashboard.currentProfile, dashboard.accounts.length, dashboard.anySavedAccounts], [wife, 0, true]);
-    assert.equal(nextStep({ dashboard }).kind, 'profile-empty');
-    assert.ok(Object.values(local.dump().records).every((record) => record.profile === 'me'));
-    assert.equal((await send({ type: 'addProfile', name: '老婆' })).dashboard.profiles.at(-1).name, '老婆 2', 'a name is not used twice');
-    await send({ type: 'deleteProfile', profile: local.dump().profiles.at(-1).id });
-    await send({ type: 'setCurrentProfile', profile: wife });
-
-    // Her Hyatt: the site is signed in as mine, so the wait is for the sign-out first.
-    assert.equal((await send({ type: 'startLogin', programId: 'hyatt', profile: wife })).ok, true);
-    assert.deepEqual([wait().profile, wait().sawSignedOut], [wife, false]);
-    const tab = tabs.get(wait().tabId);
-    // "已切换" while mine is still signed in: mine is read and stays mine, and the wait goes on.
-    await send({ type: 'loginReadNow', programId: 'hyatt' });
-    assert.deepEqual([wait().status, wait().sawSignedOut, wait().readAs], ['waiting', false, B]);
-    assert.equal(local.dump().records[B].profile, 'me');
-
-    // Signed out, then in as hers: read, given to her profile, and the wait is over.
+  const signOutThenIn = async (tab, pages) => {
     fake.signedIn = async () => false;
     await onUpdated(tab.id, { status: 'complete' }, { ...tab });
     await settle(() => wait()?.sawSignedOut);
-    hyattPages.forEach((url, i) => { PAGES[url] = original[i].replaceAll('123456789A', '987654321Z'); });
+    assert.equal(wait().sawSignedOut, true);
+    hyattPages.forEach((url, i) => { PAGES[url] = pages(original[i]); });
     fake.signedIn = async () => true;
     await onUpdated(tab.id, { status: 'complete' }, { ...tab });
     await settle(() => !wait());
     assert.equal(wait(), undefined);
-    assert.equal(local.dump().records[A].profile, wife);
+  };
+  try {
+    // The site is signed in as B, so the wait is for the sign-out first.
+    assert.equal((await send({ type: 'startLogin', programId: 'hyatt', another: true })).ok, true);
+    assert.deepEqual([wait().another, wait().from, wait().sawSignedOut], [true, [B], false]);
+    let tab = tabs.get(wait().tabId);
+    // "已切换" while B is still signed in: B is read (and kept), and the wait goes on.
+    await send({ type: 'loginReadNow', programId: 'hyatt' });
+    assert.deepEqual([wait().status, wait().sawSignedOut, wait().readAs], ['waiting', false, B]);
 
-    // Her view has her account only; mine says whose account the site is signed in as now.
-    ({ dashboard } = await send({ type: 'dashboard' }));
-    assert.deepEqual(dashboard.accounts.map(({ accountKey }) => accountKey), [A]);
-    assert.equal(dashboard.profileStats[wife].accounts, 1);
-    const myCards = accountGroupsForDisplay(dashboard.allAccounts.filter(({ profile }) => profile === 'me'));
-    assert.equal(dashboard.profileStats.me.accounts, myCards.length, 'as many as the cards the main page shows');
-    const mine = dashboard.allAccounts.find(({ accountKey }) => accountKey === B);
-    const whose = (other, login) => (other[0].profile !== login[0].profile ? whoseText(dashboard.profiles, other[0].profile) : '');
-    assert.equal(accountIssue(hyatt, dashboard.auto.hyatt, [mine], dashboard.allAccounts, memberText, whose).text, '网站当前登录的是老婆的尾号 4321Z');
+    // Signed in as someone whose pages show no member number: it can't be told from B, so nothing is saved.
+    const stored = Object.keys(local.dump().records).sort();
+    await signOutThenIn(tab, (page) => page.replaceAll('123456789A', ''));
+    assert.deepEqual(Object.keys(local.dump().records).sort(), stored);
+    assert.match(lastText(), /没读到 World of Hyatt 的会员号，分不清是不是另一个账户，这次没有保存/);
 
-    // A card read for the wrong profile moves; deleting a profile takes its accounts along, not the last one.
-    await send({ type: 'moveAccounts', accountKeys: [A], profile: 'me' });
-    assert.equal(local.dump().records[A].profile, 'me');
-    await send({ type: 'moveAccounts', accountKeys: [A], profile: wife });
-    assert.equal((await send({ type: 'deleteProfile', profile: wife })).ok, true);
+    // Again, and in as A: read, added beside B, and the result says so.
+    assert.equal((await send({ type: 'startLogin', programId: 'hyatt', another: true })).ok, true);
+    tab = tabs.get(wait().tabId);
+    await signOutThenIn(tab, (page) => page.replaceAll('123456789A', '987654321Z'));
+    assert.ok(local.dump().records[A], 'A was added');
+    assert.ok(local.dump().records[B], 'B stays');
+    assert.equal(session.dump().lastOneClick.results[0].changes[0], '已添加账户 尾号 4321Z');
+    assert.deepEqual(local.dump().autoRefresh.hyatt.signedInAccounts, [A]);
+
+    // The popup shows both; B's card says the site is signed in as A.
+    const { dashboard } = await send({ type: 'dashboard' });
+    assert.deepEqual(dashboard.accounts.filter(({ program }) => program === 'hyatt').map(({ accountKey }) => accountKey).sort(), [A, B].sort());
+    assert.equal('profiles' in dashboard, false);
+    const mine = dashboard.accounts.find(({ accountKey }) => accountKey === B);
+    assert.equal(accountIssue(hyatt, dashboard.auto.hyatt, [mine], dashboard.accounts).text, '网站当前登录的是尾号 4321Z');
+
+    // Only the user deletes an account.
+    assert.equal((await send({ type: 'deleteAccounts', accountKeys: [A] })).ok, true);
     assert.equal(local.dump().records[A], undefined);
-    assert.equal(local.dump().currentProfile, 'me');
-    assert.deepEqual(await send({ type: 'deleteProfile', profile: 'me' }), { ok: false, error: '至少要留一个 profile。' });
+    assert.ok(local.dump().records[B]);
     const { text } = await send({ type: 'debugLog' });
-    assert.match(text, /profile\.edit action=switch ok=true previous=1 current=2/);
-    assert.match(text, /profile\.edit action=delete ok=true previous=2 current=1 target=2 affected=1 programs=hyatt/);
-    assert.match(text, /capture\.save program=hyatt source=login-resume current=2 owner=1 created=0/);
-    assert.match(text, /capture\.save program=hyatt source=login-resume current=2 owner=2 created=1/);
+    assert.match(text, /login\.wait program=hyatt phase=started .*targetedAnother=true/);
     assert.match(text, /login\.wait program=hyatt phase=other-account/);
-    assert.doesNotMatch(text, /老婆|4321Z/);
-    assert.ok(!text.includes(wife));
+    assert.match(text, /capture\.save program=hyatt source=login-resume created=1/);
+    assert.match(text, /account\.delete program=hyatt count=1/);
+    assert.doesNotMatch(text, /4321Z/);
   } finally {
     fake.signedIn = async () => true;
     hyattPages.forEach((url, i) => { PAGES[url] = original[i]; });
@@ -569,7 +537,7 @@ test('signing in in another tab ends the wait: read by refresh on visit, or on r
     assert.notEqual(local.dump().records['chase:2468'].capturedAt, before);
 
     // Any other site: "我已登录" reads it without waiting for the tab AwardOwl opened.
-    await chrome.notifications.onClicked.listeners[0]('relogin|hyatt');
+    assert.equal((await send({ type: 'startLogin', programId: 'hyatt' })).ok, true);
     await settle(() => session.dump().loginWaits?.hyatt);
     opened.push(session.dump().loginWaits.hyatt.tabId);
     delete REDIRECTS[HYATT.awardsUrl];
@@ -587,85 +555,61 @@ test('signing in in another tab ends the wait: read by refresh on visit, or on r
   }
 });
 
-test('scheduled refreshes that keep finding Hyatt signed out pause, and signing in through the notification reads it', async () => {
+test('"该刷新了" opens the account\'s site and reads it once the user has signed in there', async () => {
   await readAll();
   const onAlarm = chrome.alarms.onAlarm.listeners[0];
   const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const click = chrome.notifications.onClicked.listeners[0];
   const settle = async (done = () => false) => {
     for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
   };
   const signInPage = 'https://www.hyatt.com/en-US/member/sign-in';
-  const hyattStatus = () => local.dump().autoRefresh.hyatt;
-  const hyattReads = () => injections.filter(({ url }) => url === HYATT.awardsUrl).length;
+  const hyatt = () => Object.values(local.dump().records).find((r) => r.program === 'hyatt');
   const long = '2019-06-01T00:00:00.000Z';
-  const makeDue = async () => {
-    const { records, autoRefresh } = local.dump();
-    for (const record of Object.values(records)) if (record.program === 'hyatt') Object.assign(record, { capturedAt: long, awardsCapturedAt: long });
-    await local.set({ records, autoRefresh: { ...autoRefresh, hyatt: { ...autoRefresh.hyatt, lastAttemptAt: long } } });
-  };
-  await send({ type: 'saveSettings', settings: { autoRefreshDays: 1 } });
+  const { records } = local.dump();
+  for (const record of Object.values(records)) if (record.program === 'hyatt') Object.assign(record, { capturedAt: long, awardsCapturedAt: long });
+  await local.set({ records });
+  // The reminder check (every few hours) finds Hyatt's data old.
+  await onAlarm({ name: 'perk-check' });
+  const reminder = notifications.find(({ id }) => id.startsWith(`stale|${hyatt().accountKey}|`));
+  assert.match(reminder.title, /该刷新了/);
+
+  // Signed out: the click opens Hyatt for this account, and nothing is read on the sign-in page.
   REDIRECTS[HYATT.awardsUrl] = signInPage;
+  fake.signedIn = async () => false;
   try {
-    await makeDue();
-    let before = notifications.length;
-    await onAlarm({ name: 'perk-check' });
-    assert.deepEqual([hyattStatus().lastResult, hyattStatus().loginFailures], ['login-needed', 1]);
-    // The data made old here also brings a "数据过期" reminder; the sign-in notice is what counts.
-    const shown = notifications.slice(before).filter(({ id }) => !id.startsWith('stale|'));
-    assert.deepEqual(shown.map(({ id }) => id), ['relogin|hyatt']);
-    assert.match(shown[0].message, /登录后会自动读取/);
-
-    await makeDue();
-    before = notifications.length;
-    await onAlarm({ name: 'perk-check' });
-    assert.equal(hyattStatus().loginFailures, 2);
-    assert.equal(notifications.length, before, 'the second sign-out in a row is not announced again');
-
-    await makeDue();
-    const attempt = hyattStatus().lastAttemptAt;
-    await onAlarm({ name: 'perk-check' });
-    assert.equal(hyattStatus().lastAttemptAt, attempt, 'paused: no tab is opened for Hyatt');
-
-    // The notification opens Hyatt; nothing is read while the page asks for a sign-in.
-    fake.signedIn = async () => false;
-    const readsBefore = hyattReads();
-    await chrome.notifications.onClicked.listeners[0]('relogin|hyatt');
-    await settle();
-    const { tabId } = session.dump().loginWaits.hyatt;
-    assert.equal(tabs.get(tabId).url, signInPage);
-    assert.equal(tabs.get(tabId).active, true);
-    await onUpdated(tabId, { status: 'complete' }, { ...tabs.get(tabId) });
+    await click(reminder.id);
+    await settle(() => session.dump().loginWaits?.hyatt);
+    const wait = session.dump().loginWaits.hyatt;
+    assert.equal(wait.expect, hyatt().accountKey, 'it waits for the account the reminder is about');
+    assert.deepEqual([tabs.get(wait.tabId).url, tabs.get(wait.tabId).active], [signInPage, true]);
+    assert.ok(cleared.has(reminder.id));
+    await onUpdated(wait.tabId, { status: 'complete' }, { ...tabs.get(wait.tabId) });
     await settle();
     assert.equal(session.dump().loginWaits.hyatt.status, 'waiting');
 
     // Signed in, the site sends the tab back to My Awards: AwardOwl reads Hyatt itself.
     delete REDIRECTS[HYATT.awardsUrl];
     fake.signedIn = async () => true;
-    before = notifications.length;
-    const tab = await chrome.tabs.update(tabId, { url: HYATT.awardsUrl });
-    await onUpdated(tabId, { status: 'complete' }, tab);
+    const before = notifications.length;
+    const tab = await chrome.tabs.update(wait.tabId, { url: HYATT.awardsUrl });
+    await onUpdated(wait.tabId, { status: 'complete' }, tab);
     await settle(() => !session.dump().loginWaits);
     assert.equal(session.dump().loginWaits, undefined, 'the wait is over');
-    assert.ok(hyattReads() > readsBefore);
-    assert.deepEqual([hyattStatus().lastResult, hyattStatus().loginFailures], ['ok', 0], 'and scheduled refreshes go on');
-    assert.equal(session.dump().lastOneClick.resumedLogin, HYATT.name);
+    assert.notEqual(hyatt().awardsCapturedAt, long, 'Hyatt was read');
     assert.equal(oneClickStatus(session.dump().lastOneClick, local.dump().settings).text, `${HYATT.name} 登录后已完成抓取`);
     assert.deepEqual(notifications.slice(before), [], 'the popup shows the result; no notification');
 
-    // Closing the tab opened for signing in ends that wait.
-    await chrome.notifications.onClicked.listeners[0]('relogin|marriott');
-    await settle(() => session.dump().loginWaits?.marriott);
-    const marriottTab = session.dump().loginWaits.marriott.tabId;
-    tabs.delete(marriottTab);
-    await chrome.tabs.onRemoved.listeners[0](marriottTab);
-    await settle(() => !session.dump().loginWaits);
+    // Without the permission to read the site, the click just opens it.
+    fake.hostGranted = false;
+    const opened = tabs.size;
+    await click(`stale|${hyatt().accountKey}|${long}`);
+    await settle(() => tabs.size > opened);
+    assert.equal([...tabs.values()].at(-1).url, HYATT.awardsUrl);
     assert.equal(session.dump().loginWaits, undefined);
   } finally {
     delete REDIRECTS[HYATT.awardsUrl];
-    fake.signedIn = async () => true;
     await send({ type: 'cancelLogins' });
-    for (const tab of [...tabs.values()]) if (tab.id !== USER_TAB.id) tabs.delete(tab.id);
-    activate(USER_TAB.id);
   }
 });
 
@@ -738,7 +682,7 @@ test('a waiting sign-in tab is watched by one probe at a time; a page load start
   let answer;
   fake.signedIn = () => new Promise((resolve) => { answer = resolve; });
   try {
-    await chrome.notifications.onClicked.listeners[0]('relogin|ihg');
+    assert.equal((await send({ type: 'startLogin', programId: 'ihg' })).ok, true);
     await settle(() => session.dump().loginWaits?.ihg);
     const before = fake.probes;
     await onAlarm({ name: 'login-wait' });

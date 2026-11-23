@@ -14,24 +14,24 @@ const CAPTURED_AT = '2026-11-21T12:00:00.000Z';
 const TODAY = '2026-11-21';
 
 test('Hyatt tier gap uses nights or base points, and handles the top tier', () => {
-  assert.equal(tierGapText('hyatt', { nights: 12, basePoints: 3100, year: 2026 }, 'Discoverist'), '距 Explorist：还差 18 晚，或 46,900 基础积分');
-  assert.equal(tierGapText('hyatt', { nights: 3, year: 2026 }, 'Member'), '距 Discoverist：还差 7 晚');
-  assert.equal(tierGapText('hyatt', { nights: 12, basePoints: 52000, year: 2026 }, 'Discoverist'), '已达到 Explorist 门槛，等 Hyatt 更新会籍');
-  assert.equal(tierGapText('hyatt', { nights: 45, basePoints: 70000, year: 2026 }, 'Globalist'), '已是最高等级 Globalist；保级还差 15 晚，或 30,000 基础积分');
-  assert.equal(tierGapText('hyatt', { nights: 70, basePoints: 0, year: 2026 }, 'Globalist'), '已是最高等级 Globalist，今年已够保级');
-  assert.equal(tierGapText('hyatt', { nights: 5, year: 2026 }, 'Lifetime Globalist'), '已是最高等级 Globalist（终身），不用保级');
+  assert.equal(tierGapText('hyatt', { nights: 12, basePoints: 3100, year: 2026 }, 'Discoverist'), '升 Explorist 还差 18 晚，或 46,900 基础积分');
+  assert.equal(tierGapText('hyatt', { nights: 3, year: 2026 }, 'Member'), '升 Discoverist 还差 7 晚');
+  assert.equal(tierGapText('hyatt', { nights: 12, basePoints: 52000, year: 2026 }, 'Discoverist'), '已够 Explorist，等 Hyatt 更新会籍');
+  assert.equal(tierGapText('hyatt', { nights: 45, basePoints: 70000, year: 2026 }, 'Globalist'), '保级 Globalist 还差 15 晚，或 30,000 基础积分');
+  assert.equal(tierGapText('hyatt', { nights: 70, basePoints: 0, year: 2026 }, 'Globalist'), '已够保级 Globalist');
+  assert.equal(tierGapText('hyatt', { nights: 5, year: 2026 }, 'Lifetime Globalist'), '终身 Globalist，无需保级');
   assert.equal(tierGapText('hyatt', { nights: 12, year: 2026 }, null), null, 'unknown tier');
   assert.equal(tierDeadline({ nights: 12, year: 2026 }), '2026-12-31');
 });
 
 test('Marriott tier gap counts nights, and Ambassador also needs qualifying spend', () => {
   // Platinum Elite may come from the Brilliant card, so no "requalify Platinum" line.
-  assert.equal(tierGapText('marriott', { nights: 38, year: 2026 }, 'Platinum Elite'), '距 Titanium Elite：还差 37 晚');
-  assert.equal(tierGapText('marriott', { nights: 0, year: 2026 }, 'Member'), '距 Silver Elite：还差 10 晚');
-  assert.equal(tierGapText('marriott', { nights: 80, year: 2026 }, 'Titanium Elite'), '距 Ambassador Elite：还差 20 晚（另需 $23,000 合格消费）');
+  assert.equal(tierGapText('marriott', { nights: 38, year: 2026 }, 'Platinum Elite'), '升 Titanium Elite 还差 37 晚');
+  assert.equal(tierGapText('marriott', { nights: 0, year: 2026 }, 'Member'), '升 Silver Elite 还差 10 晚');
+  assert.equal(tierGapText('marriott', { nights: 80, year: 2026 }, 'Titanium Elite'), '升 Ambassador Elite 还差 20 晚（另需 $23,000 合格消费）');
   assert.equal(tierGapText('marriott', { nights: 102, year: 2026 }, 'Titanium Elite'), '房晚已够 Ambassador Elite（另需 $23,000 合格消费）');
-  assert.equal(tierGapText('marriott', { nights: 60, year: 2026 }, 'Ambassador Elite'), '已是最高等级 Ambassador Elite；保级还差 40 晚（另需 $23,000 合格消费）');
-  assert.equal(tierGapText('marriott', { nights: 110, year: 2026 }, 'Ambassador Elite'), '已是最高等级 Ambassador Elite，今年已够保级（另需 $23,000 合格消费）');
+  assert.equal(tierGapText('marriott', { nights: 60, year: 2026 }, 'Ambassador Elite'), '保级 Ambassador Elite 还差 40 晚（另需 $23,000 合格消费）');
+  assert.equal(tierGapText('marriott', { nights: 110, year: 2026 }, 'Ambassador Elite'), '已够保级 Ambassador Elite（另需 $23,000 合格消费）');
 });
 
 test('Hyatt Account Overview gives this year\'s nights and base points, not the milestone labels', () => {
@@ -55,7 +55,7 @@ test('an overview capture adds nights without touching the stored awards', () =>
   assert.equal(saved.awards.length, awards.awards.length);
   assert.equal(saved.tierProgress.nights, 12);
   assert.deepEqual(captureChanges(state.saved, TODAY), [
-    '2026 年房晚 12', '基础积分 3,100', '距 Explorist：还差 18 晚，或 46,900 基础积分（2026-12-31 截止）',
+    '2026 年房晚 12', '基础积分 3,100', '升 Explorist 还差 18 晚，或 46,900 基础积分（2026-12-31 截止）',
   ]);
   const again = applyCapture(state.records, state.history, overview);
   assert.deepEqual(captureChanges(again.saved, TODAY), [], 'unchanged nights are not reported');
@@ -77,7 +77,7 @@ test('Marriott nights come from the "Stay N more nights" sentence, not the anima
   assert.ok(none.warnings.some((w) => w.includes('房晚')));
   const changes = captureChanges(applyCapture({}, [], res.record).saved, TODAY);
   assert.ok(changes.includes('2026 年房晚 27'));
-  assert.ok(changes.includes('距 Platinum Elite：还差 23 晚（2026-12-31 截止）'));
+  assert.ok(changes.includes('升 Platinum Elite 还差 23 晚（2026-12-31 截止）'));
 });
 
 test('tier chip colours are shared across programs by level', () => {
@@ -109,8 +109,8 @@ test('progress bar ticks and the tier they point at', () => {
 test('Hilton requires both eligible spend and either room measure for Diamond Reserve', () => {
   assert.deepEqual(tierPaths('hilton', 'Gold'), [['nights'], ['stays'], ['eligibleSpend']]);
   assert.deepEqual(tierPaths('hilton', 'Diamond'), [['nights', 'eligibleSpend'], ['stays', 'eligibleSpend']]);
-  assert.equal(tierGapText('hilton', { nights: 81, stays: 40, eligibleSpend: 17500 }, 'Diamond'), '距 Diamond Reserve：还差 $500 合格消费');
-  assert.equal(tierGapText('hilton', { nights: 79, stays: 40, eligibleSpend: 18000 }, 'Diamond'), '已达到 Diamond Reserve 门槛，等 Hilton 更新会籍');
+  assert.equal(tierGapText('hilton', { nights: 81, stays: 40, eligibleSpend: 17500 }, 'Diamond'), '升 Diamond Reserve 还差 $500 合格消费');
+  assert.equal(tierGapText('hilton', { nights: 79, stays: 40, eligibleSpend: 18000 }, 'Diamond'), '已够 Diamond Reserve，等 Hilton 更新会籍');
   assert.match(tierGapText('hilton', { nights: 80 }, 'Diamond'), /进度未知/);
 });
 
@@ -118,7 +118,7 @@ test('IHG Silver requires qualifying nights and higher tiers also accept qualify
   assert.equal(nextTierName('ihg', 'Club Member'), 'Silver Elite');
   assert.deepEqual(tierPaths('ihg', 'Club Member'), [['nights']]);
   assert.deepEqual(tierTicks('ihg', 'qualifyingPoints').map(({ at }) => at), [40000, 60000, 120000]);
-  assert.equal(tierGapText('ihg', { nights: 14, qualifyingPoints: 16330 }, 'Silver Elite'), '距 Gold Elite：还差 6 晚，或 23,670 合格积分');
+  assert.equal(tierGapText('ihg', { nights: 14, qualifyingPoints: 16330 }, 'Silver Elite'), '升 Gold Elite 还差 6 晚，或 23,670 合格积分');
 });
 
 test('a partial qualifying snapshot keeps other same-year measures and resets them for a new year', () => {

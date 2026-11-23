@@ -59,9 +59,9 @@ export async function oneClick(programIds = null, entry = programIds ? 'account'
 // A permission taken back in settings is asked for again in this click; the request must be the
 // first thing awaited, while the click still counts as the user's. If the prompt closes the popup,
 // the worker starts the sign-in itself once the permission is granted.
-// expect: a card's own account key, to wait until the site is signed in as that one; profile: a
-// profile's id, to wait for an account of that profile, or a new one for it (lib/profiles.js).
-export async function startLogin(programId, currentPage = false, expect = null, profile = null) {
+// expect: a card's own account key, to wait until the site is signed in as that one; another: to
+// wait for another account than the one signed in now, which the read adds (login-wait.js).
+export async function startLogin(programId, currentPage = false, expect = null, another = false) {
   const program = programById(programId);
   if (!program) return;
   if (revokedPrograms([program]).length) {
@@ -72,7 +72,7 @@ export async function startLogin(programId, currentPage = false, expect = null, 
   const missing = programsWithoutPermission([program]);
   try {
     if (missing.length) {
-      send({ type: 'armLogin', programId, currentPage, expect, profile }).catch(() => {});
+      send({ type: 'armLogin', programId, currentPage, expect, another }).catch(() => {});
       if (!(await requestHostPermission(missing).catch(() => false))) {
         send({ type: 'disarm' }).catch(() => {});
         throw new Error(`需要读取 ${siteNames(missing)} 的权限才能继续读取 ${program.id === CHASE.id ? 'Chase 积分' : program.name}。`);
@@ -90,7 +90,7 @@ export async function startLogin(programId, currentPage = false, expect = null, 
       show();
       ticking = setInterval(() => (ui.status?.reading ? show() : clearInterval(ticking)), 1000);
     }
-    const res = await send({ type: 'startLogin', programId, currentPage, expect, profile });
+    const res = await send({ type: 'startLogin', programId, currentPage, expect, another });
     if (!res?.ok) throw new Error(res?.error || `无法打开 ${program.site}。`);
     // Done: the result box shows the read (the worker saves it as the last result).
     if (ui.status?.reading) ui.status = null;
@@ -102,7 +102,7 @@ export async function startLogin(programId, currentPage = false, expect = null, 
   render();
 }
 let ticking = null;
-export const startChaseLogin = (currentPage = false, expect = null, profile = null) => startLogin(CHASE.id, currentPage, expect, profile);
+export const startChaseLogin = (currentPage = false, expect = null, another = false) => startLogin(CHASE.id, currentPage, expect, another);
 
 // The popup is redrawn whole after a change. Redrawn while a switch's knob is still sliding
 // (0.2 s in popup.css), the new switch would appear at the end at once, a visible jump: so a
@@ -149,10 +149,9 @@ export async function setAllPrograms(enabled, scope = null) {
   }
 }
 
-// Saves a change to the reminder and refresh settings. Turning automatic refresh on asks for the
+// Saves a change to the reminder and refresh settings. Turning refresh on visit on asks for the
 // sites' permission, which needs the user's click, so the request is the first thing awaited.
-const turnsAutoOn = (current, patch) => (patch.autoCapture === true && current.autoCapture !== true) ||
-  (Number(patch.autoRefreshDays) > 0 && !(current.autoRefreshDays > 0));
+const turnsAutoOn = (current, patch) => patch.autoCapture === true && current.autoCapture !== true;
 
 // Only the changed settings are sent, so two changes in quick succession don't undo each other.
 export async function saveSettings(patch, scope = null) {
@@ -224,65 +223,13 @@ export async function clearAll(scope = null) {
   });
 }
 
-export async function deleteAccount(accountKey) {
+// A card's record, or a Chase sign-in's cards: only ever at the user's word.
+export async function deleteAccounts(accountKeys) {
   await attempt(null, async () => {
-    const res = await send({ type: 'deleteAccount', accountKey });
+    const res = await send({ type: 'deleteAccounts', accountKeys });
     if (!res?.ok) throw new Error(res?.error || '删除失败。');
   });
 }
-
-// --- Profiles (lib/profiles.js) -------------------------------------------------------------------
-// Each answers with the new dashboard. scope: the settings group to report in; none on the main page.
-async function profileRequest(msg, scope = null) {
-  try {
-    const res = await send(msg);
-    if (!res?.ok) throw new Error(res?.error || '没能保存。');
-    ui.dashboard = res.dashboard;
-    return res;
-  } catch (err) {
-    showError(err, scope);
-    return null;
-  } finally {
-    render();
-  }
-}
-
-// The popup shows that profile, and accounts read from now on join it.
-export function switchProfile(profile) {
-  if (profile === ui.dashboard?.currentProfile) return null;
-  ui.captureFor = null;
-  ui.openMenu = null;
-  return profileRequest({ type: 'setCurrentProfile', profile });
-}
-
-// "抓取老婆的账户": that profile on the main page, with its list of sites to sign in to.
-export async function captureProfile(profile) {
-  if (profile !== ui.dashboard?.currentProfile && !(await profileRequest({ type: 'setCurrentProfile', profile }, 'profiles'))) return;
-  ui.captureFor = profile;
-  ui.page = 'main';
-  render();
-  window.scrollTo(0, 0);
-}
-
-export async function addProfile(name, scope = null) {
-  const res = await profileRequest({ type: 'addProfile', name }, scope);
-  if (res) await captureProfile(res.profile);
-  return Boolean(res);
-}
-
-export const renameProfile = (profile, name, scope = null) => profileRequest({ type: 'renameProfile', profile, name }, scope);
-
-export async function deleteProfile(profile, scope = null) {
-  const { profiles = [], profileStats = {} } = ui.dashboard || {};
-  const name = profiles.find(({ id }) => id === profile)?.name;
-  const count = profileStats[profile]?.accounts ?? 0;
-  if (!confirm(`删除 profile「${name}」？${count ? `它的 ${count} 个账户的本地数据也会删除。` : ''}`)) return;
-  if (await profileRequest({ type: 'deleteProfile', profile }, scope)) report('ok', `已删除「${name}」。`, scope);
-  render();
-}
-
-// A card read for the wrong profile goes to the right one (a Chase group: all its cards).
-export const moveAccounts = (accountKeys, profile) => profileRequest({ type: 'moveAccounts', accountKeys, profile });
 
 // Track this account's tier progress or not (lib/store.js progressOff).
 export async function setProgressTracking(accountKey, on) {

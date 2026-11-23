@@ -1,9 +1,10 @@
-// Qualifying progress, the gap to the next tier and the end of the qualifying year, in one box.
-// A progress bar from 0 to the top tier, with a tick per tier threshold and the current value
-// written above the end of the fill ("5,309 PQP"). Ticks: reached (on the fill), held (the
-// member's current tier, e.g. Platinum from a credit card, though the nights are short of it),
-// next (the tier after the current one; with the tier unknown, the first one not reached).
-// Hovering a threshold number names its tier.
+// Qualifying progress in one box: the title with the time left in the qualifying year on its right
+// (the date on hover), a progress bar per measure, and one line with the gap to the next tier.
+// A bar runs from 0 to the top tier, with a tick per tier threshold and the current value written
+// above the end of the fill ("5,309 PQP"). Ticks: reached (on the fill), held (the member's
+// current tier, e.g. Platinum from a credit card, though the nights are short of it), next (the
+// tier after the current one; with the tier unknown, the first one not reached). Hovering a
+// threshold number names its tier.
 
 import { daysBetween, spanText } from '../../lib/dates.js';
 import { biltStatusNotes, nextTierName, tierDeadline, tierGapText, tierPaths, tierTicks } from '../../lib/tiers.js';
@@ -20,7 +21,7 @@ function meter(value, unit, ticks, { current, next: nextTier } = {}, short = fmt
   const heldUpTo = ticks.findIndex((t) => tierKey(t.name).startsWith(tierKey(current)) && tierKey(current));
   const next = (nextTier && ticks.find((t) => t.name.startsWith(nextTier))) || ticks.find((t, i) => value < t.at && i > heldUpTo);
   const state = (t, i) => (value >= t.at ? ' reached' : i === heldUpTo ? ' held' : t === next ? ' next' : '');
-  const hint = (t, i) => `${t.name}：${display(t.at)}${state(t, i) === ' held' ? '（你已有此等级）' : state(t, i) === ' next' ? '（下一档）' : ''}`;
+  const hint = (t, i) => `${t.name} ${display(t.at)}${state(t, i) === ' held' ? ' · 当前等级' : state(t, i) === ' next' ? ' · 下一档' : ''}`;
   // Keep the value label inside the bar's width at either end.
   const align = share < 25 ? 'start' : share > 75 ? 'end' : 'middle';
   return h('div', {
@@ -50,15 +51,19 @@ function eitherOf(paths) {
     ways.flatMap((bars, i) => (i ? [h('div', { class: 'meter-or' }, 'or'), card(bars)] : [card(bars)])));
 }
 
-// Qualifying progress: a bar per measure, the gap to the next tier and the deadline.
-function progressBox(title, meters, gap, deadline, mark = null, deadlineLabel = '截止') {
+// The time left before the qualifying year ends, for the title row: "剩 1 个月 8 天", the date on hover.
+function deadlineView(deadline) {
+  if (!deadline) return null;
   const today = ui.dashboard?.today;
-  const left = deadline && today ? daysBetween(today, deadline) : null;
-  const deadlineText = deadline ? `${deadline} ${deadlineLabel}${left != null && left > 0 ? ` · 还剩 ${spanText(today, deadline)}` : left === 0 ? ' · 今天' : ''}` : null;
-  const hint = meters.some((m) => m && (Array.isArray(m) ? m.some(Boolean) : m.classList?.contains('meter')))
-    ? h('span', { class: 'info', 'data-tip': '停在刻度数字上，看是哪个等级的门槛' }) : null;
-  return h('div', { class: 'wide' }, h('dt', null, title, hint, mark), eitherOf(meters),
-    [gap, deadlineText].flat().filter(Boolean).map((note) => h('p', { class: 'metric-note' }, note)));
+  const left = today ? daysBetween(today, deadline) : null;
+  const text = left == null || left < 0 ? `${deadline} 截止` : left === 0 ? '今天截止' : `剩 ${spanText(today, deadline)}`;
+  return h('span', { class: 'metric-deadline', 'data-tip': left > 0 ? `${deadline} 截止` : null }, text);
+}
+
+// Qualifying progress: the title and time left, a bar per measure, and the gap to the next tier.
+function progressBox(title, meters, notes, deadline, mark = null) {
+  return h('div', { class: 'wide' }, h('dt', { class: 'metric-head' }, h('span', null, title, mark), deadlineView(deadline)),
+    eitherOf(meters), [notes].flat().filter(Boolean).map((note) => h('p', { class: 'metric-note' }, note)));
 }
 
 // United's Premier progress (PQP, and PQP + PQF), kept in record.premierProgress.
@@ -67,10 +72,10 @@ export function premierProgressMetric(progress, tier, mark = null) {
   const tiers = { current: tier, next: nextPremierTier(progress, tier)?.name };
   // Without ticks (an unknown year) the bars can't be drawn, so keep the numbers.
   if (!ticks) {
-    return progressBox(`${progress.year ? `${progress.year} 年` : ''}保级进度`,
+    return progressBox(`${progress.year ? `${progress.year} 年` : ''}会籍进度`,
       [h('dd', null, `${fmtNumber(progress.pqp)} PQP / ${fmtNumber(progress.pqf)} PQF`)], premierGapText(progress, tier), premierDeadline(progress), mark);
   }
-  return progressBox(`${progress.year} 年保级进度`,
+  return progressBox(`${progress.year} 年会籍进度`,
     [meter(progress.pqp, 'PQP', ticks.pqp, tiers, thousands),
       ticks.combo && [meter(progress.pqp, 'PQP', ticks.combo.pqp, tiers, thousands), meter(progress.pqf, 'PQF', ticks.combo.pqf, tiers)]],
     premierGapText(progress, tier), premierDeadline(progress), mark);
@@ -98,6 +103,5 @@ export function tierProgressMetric(acc, mark = null) {
   const meters = paths.length ? paths : Object.keys(units).map(bar).filter(Boolean);
   const gap = tierGapText(program, progress, account?.tier);
   const notes = program === 'bilt' ? [...biltStatusNotes(progress, account?.tier), gap] : [gap];
-  return progressBox(`${progress.year} 年会籍进度`, meters, notes.filter(Boolean).map((note) => shownText(note)), tierDeadline(progress), mark,
-    program === 'bilt' ? '结束本年度累计' : '截止');
+  return progressBox(`${progress.year} 年会籍进度`, meters, notes.filter(Boolean).map((note) => shownText(note)), tierDeadline(progress), mark);
 }

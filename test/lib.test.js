@@ -8,7 +8,7 @@ import { applyOrder, moveKey, stepKey } from '../src/lib/order.js';
 import { addMonths, calendarSpan, daysBetween, findDate, lastDateIn, spanText, todayISO } from '../src/lib/dates.js';
 import { csvCell, toCSV, toJSON } from '../src/lib/export.js';
 import { dueReminders } from '../src/lib/reminders.js';
-import { shouldAutoRefresh, shouldRefreshOnVisit } from '../src/lib/schedule.js';
+import { shouldRefreshOnVisit } from '../src/lib/schedule.js';
 import {
   applyCapture, buildDashboard, nextExpirationFor, normalizeSettings, staleAccountsFor, staleAge, upcomingCount, upcomingExpirationsFor, urgencyOf,
 } from '../src/lib/store.js';
@@ -70,16 +70,14 @@ test('htmlToLines keeps inline text together and drops scripts', () => {
 
 test('settings normalization', () => {
   const defaults = {
-    reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, autoRefreshDays: 0, syncPrograms: [], notifications: true,
+    reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, syncPrograms: [], notifications: true,
   };
   assert.deepEqual(normalizeSettings(), defaults);
   assert.deepEqual(normalizeSettings({ reminderDays: '7， 30,30 abc 90', staleDays: '14' }), { ...defaults, reminderDays: [90, 30, 7], staleDays: 14 });
   assert.deepEqual(normalizeSettings({ reminderDays: '', staleDays: 'x' }), defaults);
-  assert.deepEqual(normalizeSettings({ autoCapture: false, autoRefreshDays: '7' }), { ...defaults, autoCapture: false, autoRefreshDays: 7 });
+  assert.deepEqual(normalizeSettings({ autoCapture: false }), { ...defaults, autoCapture: false });
+  assert.equal('autoRefreshDays' in normalizeSettings({ autoRefreshDays: 7 }), false, 'the scheduled refresh is gone: its setting is not kept');
   assert.equal(normalizeSettings({ autoCapture: 'no' }).autoCapture, true, 'only a real false turns refresh on visit off');
-  assert.equal(normalizeSettings({ autoRefreshDays: 500 }).autoRefreshDays, 90);
-  assert.equal(normalizeSettings({ autoRefreshDays: -3 }).autoRefreshDays, 0);
-  assert.equal(normalizeSettings({ autoRefreshDays: 2.5 }).autoRefreshDays, 0);
   assert.deepEqual(normalizeSettings({ syncPrograms: ['marriott', 'unknown', 'marriott', 'hyatt'] }).syncPrograms, ['hyatt', 'marriott']);
   assert.deepEqual(normalizeSettings({ syncPrograms: 'hyatt' }).syncPrograms, []);
   assert.equal(normalizeSettings({ notifications: false }).notifications, false);
@@ -111,41 +109,16 @@ test('refresh on visiting hyatt.com: on by default, at most once a day', () => {
     { due: false, reason: 'today' },
     'an attempt after that sign-in counts again',
   );
+  const otherPageOnly = applyCapture({}, [], record({ sourcePage: 'other', capturedAt: local(20, 8) })).records;
+  assert.deepEqual(shouldRefreshOnVisit({ records: otherPageOnly, settings: on, now }), { due: true, reason: 'never' },
+    'only awards-page reads count for a site with awards');
 });
 
-test('background refresh schedule', () => {
-  const now = Date.parse('2026-11-20T18:00:00.000Z');
-  const settings = normalizeSettings({ autoRefreshDays: 7, syncPrograms: ['hyatt'] });
-  const { records } = applyCapture({}, [], record({ capturedAt: '2026-11-10T18:00:00.000Z' }));
-  const fresh = applyCapture({}, [], record({ capturedAt: '2026-11-18T18:00:00.000Z' })).records;
-
-  assert.deepEqual(shouldAutoRefresh({ records, settings: normalizeSettings(), now }), { due: false, reason: 'off' });
-  assert.deepEqual(shouldAutoRefresh({ records: {}, settings, now }), { due: true, reason: 'never' });
-  assert.deepEqual(shouldAutoRefresh({ records, settings, now }), { due: true, reason: 'stale' });
-  assert.deepEqual(shouldAutoRefresh({ records: fresh, settings, now }), { due: false, reason: 'fresh' });
-  assert.deepEqual(
-    shouldAutoRefresh({ records, settings, now, auto: { lastAttemptAt: '2026-11-20T08:00:00.000Z', lastResult: 'login-needed' } }),
-    { due: false, reason: 'recent-attempt' },
-    'a failed attempt 10 hours ago is not retried yet',
-  );
-  assert.deepEqual(
-    shouldAutoRefresh({ records, settings, now, auto: { lastAttemptAt: '2026-11-19T08:00:00.000Z', lastResult: 'login-needed' } }),
-    { due: true, reason: 'stale' },
-  );
-  assert.deepEqual(shouldAutoRefresh({ records, settings, now, auto: { lastAttemptAt: '2026-11-19T08:00:00.000Z', loginFailures: 2 } }),
-    { due: false, reason: 'needs-login' }, 'two signed-out refreshes in a row pause it');
-  assert.equal(shouldAutoRefresh({ records, settings, now, auto: { loginFailures: 1 } }).due, true);
-  const otherPageOnly = applyCapture({}, [], record({ sourcePage: 'other' })).records;
-  assert.equal(shouldAutoRefresh({ records: otherPageOnly, settings, now }).reason, 'never', 'only awards-page captures count');
-});
-
-test('automatic refreshes require a selected program even when enabled', () => {
-  const settings = normalizeSettings({ autoCapture: true, autoRefreshDays: 7, syncPrograms: ['marriott'] });
-  for (const shouldRefresh of [shouldRefreshOnVisit, shouldAutoRefresh]) {
-    assert.deepEqual(shouldRefresh({ settings, program: 'hyatt' }), { due: false, reason: 'not-selected' });
-    assert.deepEqual(shouldRefresh({ settings, program: 'marriott' }), { due: true, reason: 'never' });
-    assert.deepEqual(shouldRefresh({ settings: { ...settings, syncPrograms: [] }, program: 'marriott' }), { due: false, reason: 'not-selected' });
-  }
+test('refresh on visit requires a selected program even when enabled', () => {
+  const settings = normalizeSettings({ autoCapture: true, syncPrograms: ['marriott'] });
+  assert.deepEqual(shouldRefreshOnVisit({ settings, program: 'hyatt' }), { due: false, reason: 'not-selected' });
+  assert.deepEqual(shouldRefreshOnVisit({ settings, program: 'marriott' }), { due: true, reason: 'never' });
+  assert.deepEqual(shouldRefreshOnVisit({ settings: { ...settings, syncPrograms: [] }, program: 'marriott' }), { due: false, reason: 'not-selected' });
 });
 
 test('awards page capture replaces the award list; other pages keep it', () => {
@@ -172,8 +145,8 @@ test('awards page capture replaces the award list; other pages keep it', () => {
   assert.equal(r2.points.expiresAt, '2028-11-01', 'older activity does not replace newer');
   assert.equal(state.history.length, 3);
   assert.equal(state.history[0].source, 'manual');
-  state = applyCapture(state.records, state.history, record({ captureSource: 'auto-refresh' }));
-  assert.equal(state.history[0].source, 'auto-refresh');
+  state = applyCapture(state.records, state.history, record({ captureSource: 'auto-visit' }));
+  assert.equal(state.history[0].source, 'auto-visit');
 });
 
 test('capture changes compare the final account to its baseline across pages and key adoption', () => {

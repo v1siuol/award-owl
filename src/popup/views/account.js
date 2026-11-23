@@ -8,11 +8,10 @@ import { expiryIsFar, firstReminderDays } from '../../lib/expiry.js';
 import { pointsExpiryExempt, programById } from '../../lib/programs.js';
 import { chaseQuarter, listed } from '../../lib/chase.js';
 import { staleAge } from '../../lib/store.js';
-import { accountIssue, agoText, siteIssue } from '../../lib/next-step.js';
+import { accountIssue, agoText, loginText, siteIssue } from '../../lib/next-step.js';
 import { memberText } from '../../lib/mask.js';
 import { tierTone } from '../../lib/tiers.js';
-import { deleteAccount, moveAccounts, oneClick, setProgressTracking } from '../actions.js';
-import { whoseText } from '../../lib/profiles.js';
+import { deleteAccounts, oneClick, setProgressTracking, startLogin } from '../actions.js';
 import { h, icon } from '../dom.js';
 import { badgeText, render, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
 import { brandIcon } from './brand.js';
@@ -36,19 +35,15 @@ function expiryLines(p, program, tier) {
   const today = ui.dashboard?.today;
   const line = (...parts) => h('span', { class: 'line' }, parts);
   if (pointsExpiryExempt(program, tier, p)) return [line(program?.pointsNeverExpireLabel || '不过期')];
-  // An active account: the date keeps moving out, so no countdown until a reminder is near.
-  // Without the last activity (American shows only the date) there is no "最近活动" line.
+  // An active account: the date keeps moving out, so one calm line and no countdown until a
+  // reminder is near. The rule, the last activity and the date it gives are on hover.
   if (expiryIsFar(program, p, today, ui.dashboard?.settings)) {
     const tip = [
-      `${program.name} ${program.inactivityRule}。`,
-      p.lastActivity
-        ? `按最近一次活动 ${p.lastActivity}，最早 ${p.expiresAt} 过期${p.expiresInferred ? '（推算）' : ''}；有新活动会往后推。`
-        : `${p.expiresInferred ? '推算' : '网站显示'}最早 ${p.expiresAt} 过期；有新活动会往后推。`,
-      `离过期不到 ${firstReminderDays(ui.dashboard?.settings)} 天时才显示日期并提醒。`,
+      `${program.inactivityRule}。`,
+      p.lastActivity ? `最近活动 ${p.lastActivity}，最早 ${p.expiresAt} 过期。` : `网站显示最早 ${p.expiresAt} 过期。`,
+      `过期前 ${firstReminderDays(ui.dashboard?.settings)} 天开始提醒。`,
     ].join('\n');
-    const ago = p.lastActivity && spanText(p.lastActivity, today);
-    return [line(h('span', { class: 'calm info', 'data-tip': tip }, '持续有效')),
-      p.lastActivity ? line(`最近活动 ${ago ? `${ago}前` : '今天'}`) : null];
+    return [line(h('span', { class: 'calm info', 'data-tip': tip }, '持续有效'))];
   }
   if (p.expiresAt) {
     const tip = p.expiresInferred
@@ -156,31 +151,33 @@ document.addEventListener('keydown', (event) => {
 });
 document.addEventListener('scroll', () => closeMenu(), true);
 
-// The card's menu: move it to another profile (it was read for the wrong one; a Chase group moves
-// whole: `group`), and delete its record (a single card only).
-function accountActions(acc, label = acc.programName, group = null) {
+// The card's menu: its tier progress (an account that has some), a sign-in to add another account of
+// the program (login-wait.js `another`), and deleting it. Nothing deletes an account but this: a
+// single card's record, a Chase sign-in's cards (`group`, the group's own menu), or one Chase card
+// (`line`, its line in the group, whose menu only deletes it).
+function accountActions(acc, label = acc.programName, { group = null, line = false } = {}) {
+  const menuKey = group ? `group@${acc.accountKey}` : acc.accountKey;
   const remove = async () => {
-    const who = acc.account?.memberSuffix ? ` ${memberText(shownMember(acc.account.memberSuffix))}` : '';
-    if (!confirm(`删除 ${acc.programName}${who} 的本地数据？`)) return;
-    await deleteAccount(acc.accountKey);
+    const member = (suffix) => memberText(shownMember(suffix));
+    const who = group ? loginText(group, ui.dashboard?.accounts || group, member) : acc.account?.memberSuffix ? member(acc.account.memberSuffix) : '';
+    if (!confirm(`删除 ${acc.programName}${who ? ` ${who}` : ''} 的本地数据？`)) return;
+    await deleteAccounts((group || [acc]).map(({ accountKey }) => accountKey));
   };
-  const keys = (group || [acc]).map(({ accountKey }) => accountKey);
-  const moves = (ui.dashboard?.profiles || []).filter(({ id }) => id !== acc.profile)
-    .map(({ id, name }) => ({ label: `移到「${name}」`, run: () => moveAccounts(keys, id) }));
   // Tier progress, for an account that has some (or had it turned off): not everyone chases a tier.
   const progress = !group && (acc.tierProgress || acc.premierProgress || acc.progressOff)
     ? [{ label: acc.progressOff ? '跟踪会籍进度' : '不跟踪会籍进度', run: () => setProgressTracking(acc.accountKey, Boolean(acc.progressOff)) }]
     : [];
-  menuItems.set(acc.accountKey, [...progress, ...moves, ...(group ? [] : [{ label: '删除这条记录', cls: 'destructive', run: remove }])]);
-  const menuOpen = ui.openMenu === acc.accountKey;
+  const another = line ? [] : [{ label: '登录另一个账户', run: () => startLogin(acc.program, false, null, true) }];
+  menuItems.set(menuKey, [...progress, ...another, { label: group ? '删除这组卡' : '删除这条记录', cls: 'destructive', run: remove }]);
+  const menuOpen = ui.openMenu === menuKey;
   const toggleMenu = () => {
-    ui.openMenu = menuOpen ? null : acc.accountKey;
+    ui.openMenu = menuOpen ? null : menuKey;
     render();
-    if (!ui.openMenu) menuButton(acc.accountKey)?.focus();
+    if (!ui.openMenu) menuButton(menuKey)?.focus();
   };
   return {
     button: h('button', { type: 'button', class: 'ghost icon-button more', 'aria-label': `${label} 的更多操作`,
-      'aria-haspopup': 'menu', 'aria-expanded': String(menuOpen), 'data-account-menu': acc.accountKey, onclick: toggleMenu }, icon('more')),
+      'aria-haspopup': 'menu', 'aria-expanded': String(menuOpen), 'data-account-menu': menuKey, onclick: toggleMenu }, icon('more')),
   };
 }
 
@@ -210,19 +207,19 @@ export function chaseGroupView(accounts, handle) {
   const shown = accounts.filter(listed);
   const balance = shown.reduce((sum, account) => sum + (account.points?.balance ?? 0), 0);
   const capturedAt = shown.map((account) => account.pointsCapturedAt ?? account.capturedAt).filter(Boolean).sort()[0];
-  // A group has no record of its own to delete; its menu only moves it, with two profiles or more.
-  const actions = (ui.dashboard?.profiles?.length ?? 0) > 1 ? accountActions(first, first.programName, accounts) : null;
+  // The group's own menu: another Chase sign-in, or deleting this one's cards.
+  const actions = accountActions(first, first.programName, { group: accounts });
   return h('article', { class: 'card account', 'data-key': first.accountKey },
     h('div', { class: 'acc-head' }, handle, brandIcon(first.program, 28), h('span', { class: 'acc-title' }, first.programName),
       refreshView(first.program, accounts.map((account) => account.capturedAt).filter(Boolean).sort().at(-1), accounts),
-      actions?.button),
+      actions.button),
     otherAccountView(accounts),
     statsGrid([balanceStat({ points: { balance }, capturedAt }, programById(first.program), '积分合计')]),
     h('ul', { class: 'chase-cards', 'aria-label': 'Chase 卡片明细' }, accounts.map((account) => {
       const suffix = memberText(shownMember(account.account.memberSuffix));
       // The card's name as Chase lists it ("Sapphire Preferred"), before its ending.
       const name = account.chaseCardName ? h('span', { class: 'chase-card-name' }, account.chaseCardName) : null;
-      const actions = accountActions(account, `Chase ${account.chaseCardName ? `${account.chaseCardName} ` : ''}${suffix}`);
+      const actions = accountActions(account, `Chase ${account.chaseCardName ? `${account.chaseCardName} ` : ''}${suffix}`, { line: true });
       if (!listed(account)) {
         const since = localDateOf(account.chaseMissingSince);
         const tip = `${since} 起 Chase 的卡片列表里没有这张卡（销卡或换了卡号）。上次读到 ${shownNumber(account.points?.balance)} 分，` +
@@ -244,10 +241,8 @@ export function chaseGroupView(accounts, handle) {
 function issueFor(programId, login) {
   const program = programById(programId);
   const status = ui.dashboard?.auto?.[programId];
-  // Another profile's sign-in is named with its profile: "网站当前登录的是老婆的尾号 1234".
-  const whose = (other, mine) => (other[0].profile !== mine[0].profile ? whoseText(ui.dashboard?.profiles, other[0].profile) : '');
   return login
-    ? accountIssue(program, status, login, ui.dashboard?.allAccounts || ui.dashboard?.accounts || [], (suffix) => memberText(shownMember(suffix)), whose)
+    ? accountIssue(program, status, login, ui.dashboard?.accounts || [], (suffix) => memberText(shownMember(suffix)))
     : siteIssue(program, status);
 }
 
@@ -327,12 +322,14 @@ export function accountView(acc, handle = null) {
       acc.progressOff ? null : tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)),
     quarterlyCardProgress(acc),
     readHintView(acc),
+    // No awards: nothing to list, so nothing is said; the card just ends. Only an award list
+    // never read, or one read long ago, gets a line, since an empty card can't tell those apart.
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)
-      ? h('p', { class: 'awards-head' }, '券列表', staleMark(acc.awardsCapturedAt))
+      ? h('p', { class: 'awards-head' }, current.length ? '券列表' : '没有券', staleMark(acc.awardsCapturedAt))
       : null,
     current.length
       ? h('ul', { class: 'awards' }, current.map(awardView))
-      : tracksAwards ? h('p', { class: 'muted small' }, acc.awardsCapturedAt ? '账户里没有能用的券。' : '还没读到券的数据。') : null,
+      : tracksAwards && !acc.awardsCapturedAt ? h('p', { class: 'muted small' }, '还没读到券。') : null,
     expired ? h('p', { class: 'muted small' }, `另有 ${expired} 项已过期。`) : null,
   );
 }

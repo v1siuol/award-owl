@@ -8,7 +8,6 @@
 // went keeps only its path, masked by sitePath. Pure: no chrome.* here.
 
 import { PROGRAMS } from './programs.js';
-import { MAX_PROFILES } from './profiles.js';
 import { FIELDS } from './read-options.js';
 
 export const LOG_LIMIT = 500;
@@ -82,20 +81,17 @@ export function sitePath(value) {
   return `/${shown.join('/')}${segments.length > PATH_SEGMENTS ? '/…' : ''}`;
 }
 
-const slot = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_PROFILES ? v : undefined;
 const entry = oneOf('toolbar', 'setup', 'account', 'hint', 'regrant');
 const EVENTS = {
   'run.join': { program, source: code, running: code },
-  'login.wait': { program, phase: oneOf('started', 'retargeted', 'other-account'), targetedAccount: bool, targetedProfile: bool },
+  'login.wait': { program, phase: oneOf('started', 'retargeted', 'other-account'), targetedAccount: bool, targetedAnother: bool },
   'capture.click': { entry, scope: oneOf('all', 'selected'), requested: programs, eligible: programs },
   'capture.dispatch': { programs, reason: oneOf('start', 'joined', 'no-selection', 'no-permission') },
-  'capture.save': { program, source: code, current: slot, owner: slot, created: count, updated: count },
-  'profile.edit': { action: oneOf('switch', 'add', 'rename', 'delete', 'move'), ok: bool,
-    previous: slot, current: slot, target: slot, affected: count, programs },
-  'account.delete': { program, owner: slot },
-  'auto.check': { program, trigger: oneOf('visit', 'follow-up', 'startup', 'alarm'), due: bool,
-    reason: oneOf('busy', 'recent-visit', 'off', 'not-selected', 'no-permission', 'today', 'signed-out',
-      'never', 'stale', 'fresh', 'needs-login', 'recent-attempt', 'no-window', 'no-records', 'check-failed', 'checking'), programs },
+  'capture.save': { program, source: code, created: count, updated: count },
+  'account.delete': { program, count },
+  // Whether a visit to a site reads it (lib/schedule.js shouldRefreshOnVisit, background/auto.js).
+  'auto.check': { program, trigger: oneOf('visit', 'follow-up'), due: bool,
+    reason: oneOf('busy', 'recent-visit', 'off', 'not-selected', 'no-permission', 'today', 'signed-out', 'never', 'stale', 'check-failed') },
   // The service worker started; tabs a stopped worker left open were closed.
   'worker.start': { orphanTabs: count },
   'run.start': { program, source: code, foreground: bool },
@@ -132,12 +128,12 @@ const EVENTS = {
   // A setting the user changed: only what changed, with its new value (sites switched on or off,
   // switches, day counts).
   settings: {
-    enabled: programs, disabled: programs, autoCapture: bool, autoRefreshDays: count, notifications: bool,
+    enabled: programs, disabled: programs, autoCapture: bool, notifications: bool,
     staleDays: count, reminderDays: days,
   },
   // The line at the top of the popup (lib/next-step.js), when it changes: which kind, for which
   // sites and why (stale: no-awards, old or mixed). kind=none: it went away while the popup was open.
-  hint: { kind: code, programs, reason: code, current: slot, visible: programs, captured: programs },
+  hint: { kind: code, programs, reason: code, visible: programs },
   // A system notification: its kind (the first part of its id, see notificationFields) and site,
   // and whether it was handed to Chrome. reason when not: setting-off, chrome-denied, create-failed.
   notify: { kind: code, program, shown: bool, reason: code },
@@ -149,7 +145,7 @@ const EVENTS = {
 };
 
 // A notification id's kind and site, for a `notify` event: "award|marriott:1234|…" → award,
-// marriott; "relogin|hyatt" → relogin, hyatt; "one-click" → one-click. The rest of the id (account
+// marriott; "capture-timeout|hyatt" → capture-timeout, hyatt; "one-click" → one-click. The rest of the id (account
 // endings, award ids, dates) stays out.
 export function notificationFields(id) {
   const [kind, rest = ''] = String(id).split('|');
@@ -163,7 +159,7 @@ export function settingsChanges(before, after) {
     enabled: after.syncPrograms.filter((id) => !before.syncPrograms.includes(id)),
     disabled: before.syncPrograms.filter((id) => !after.syncPrograms.includes(id)),
   };
-  for (const key of ['autoCapture', 'autoRefreshDays', 'notifications', 'staleDays']) {
+  for (const key of ['autoCapture', 'notifications', 'staleDays']) {
     if (before[key] !== after[key]) changes[key] = after[key];
   }
   if (before.reminderDays.join() !== after.reminderDays.join()) changes.reminderDays = after.reminderDays;
@@ -197,7 +193,6 @@ export function cleanEnv(env) {
     os: code(env?.os) ?? null,
     programs: (env?.programs || []).filter((id) => PROGRAM_IDS.has(id)),
     autoCapture: env?.autoCapture === true,
-    autoRefreshDays: count(env?.autoRefreshDays) ?? 0,
     notifications: env?.notifications === true,
   };
 }
@@ -241,7 +236,7 @@ export function formatLog(events, rawEnv, outlines = {}) {
   const lines = [
     'AwardOwl 调试日志（不含会员号、余额、券和网址）',
     `插件 ${env.version ?? '?'} · Chrome ${env.chrome ?? '?'} · ${env.os ?? '?'}`,
-    `同步项目：${env.programs.join(', ') || '无'} · 访问时刷新：${env.autoCapture ? '开' : '关'} · 定时刷新：${env.autoRefreshDays ? `每 ${env.autoRefreshDays} 天` : '关'} · 系统通知：${env.notifications ? '开' : '关'}`,
+    `同步项目：${env.programs.join(', ') || '无'} · 访问时刷新：${env.autoCapture ? '开' : '关'} · 系统通知：${env.notifications ? '开' : '关'}`,
     events.length ? `共 ${events.length} 条，${timeText(events[0].at)} 起` : '还没有记录。',
   ];
   for (const { at, type, ...rest } of events) {

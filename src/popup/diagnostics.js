@@ -2,7 +2,6 @@
 // are on screen against what is stored, and how a run's line was laid out; and the top line's kind.
 // Counts and codes only.
 
-import { profileSlot } from '../lib/profiles.js';
 import { PROGRAMS } from '../lib/programs.js';
 import { send } from './ui.js';
 
@@ -23,9 +22,7 @@ function report(event, program, fields, revision) {
 export function reportHint(step, dashboard) {
   if (!step && !lastReports.has('hint|')) return;
   const sites = (accounts) => [...new Set(accounts.map((account) => account.program))];
-  report('hint', '', { kind: step?.kind ?? 'none', programs: step?.programs, reason: step?.reason,
-    current: profileSlot(dashboard.profiles, dashboard.currentProfile), visible: sites(dashboard.accounts),
-    captured: sites(dashboard.allAccounts ?? dashboard.accounts) });
+  report('hint', '', { kind: step?.kind ?? 'none', programs: step?.programs, reason: step?.reason, visible: sites(dashboard.accounts) });
 }
 
 export function reportAwardsRender(root, dashboard, status) {

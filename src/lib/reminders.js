@@ -7,7 +7,6 @@
 import { rewardEntries, rewardLabel } from './awards.js';
 import { daysBetween, localDateOf, spanText } from './dates.js';
 import { memberText } from './mask.js';
-import { multipleProfiles, profileIdOf, profileName } from './profiles.js';
 import { canSyncProgram, lastRefreshAt, programById } from './programs.js';
 import { sameAccount } from './signed-in.js';
 import { listed } from './chase.js';
@@ -20,9 +19,9 @@ function thresholdFor(daysLeft, thresholds) {
 
 const leftText = (n, today, iso) => (n === 0 ? '今天到期' : `还剩 ${(today && iso && spanText(today, iso)) || `${n} 天`}`);
 
-// profiles: with more than one, a title says whose account it is. auto: each site's refresh status,
-// whose signedInAccounts say whether a stale account's site is signed in as another account.
-export function dueReminders({ records, settings, notified, today, profiles = null, auto = {} }) {
+// auto: each site's refresh status, whose signedInAccounts say whether a stale account's site is
+// signed in as another account.
+export function dueReminders({ records, settings, notified, today, auto = {} }) {
   const log = { ...(notified || {}) };
   const notifications = [];
   const thresholds = [...settings.reminderDays].sort((a, b) => a - b);
@@ -37,8 +36,7 @@ export function dueReminders({ records, settings, notified, today, profiles = nu
     if (!canSyncProgram(settings, r.program)) continue;
     const program = programById(r.program);
     const who = r.account?.memberSuffix ? ` ${memberText(r.account.memberSuffix)}` : '';
-    const whose = multipleProfiles(profiles) ? `${profileName(profiles, profileIdOf(r, profiles))} · ` : '';
-    const title = `${whose}${r.programName}${who}`;
+    const title = `${r.programName}${who}`;
 
     for (const a of rewardEntries(r)) {
       if (!a.expiresAt) continue;

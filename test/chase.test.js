@@ -9,7 +9,6 @@ import { accountIssue } from '../src/lib/next-step.js';
 import { programById } from '../src/lib/programs.js';
 import { readOptionsProblems } from '../src/lib/read-options.js';
 import { dueReminders } from '../src/lib/reminders.js';
-import { shouldAutoRefresh } from '../src/lib/schedule.js';
 import { accountGroupsForDisplay, applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
 import { htmlElements, htmlToLines } from '../src/lib/text.js';
 import { readPage } from '../src/page/read-page.js';
@@ -341,8 +340,6 @@ test('a card gone from its Chase list stays with its sign-in, marked, and is nei
   assert.equal(accountIssue(programById('chase'), status, groups[0], accounts), null, 'not taken for another sign-in');
   assert.deepEqual(dueReminders({ records, settings, notified: {}, today: '2027-01-30' }).notifications.map(({ id }) => id.split('|')[1]).sort(),
     ['chase:0075', 'chase:2468'], 'no "该刷新了" for it');
-  assert.equal(shouldAutoRefresh({ records, settings: { ...settings, autoRefreshDays: 7 }, auto: {}, now: Date.parse('2026-11-22T12:00:00Z'), program: 'chase' }).due,
-    false, 'nor does it keep the schedule reading Chase');
 
   // Read again without it: it stays marked since the first time. Another card goes: the sign-in is still known by the one left.
   read(['2468', '0075'], '2026-11-21T10:00:00.000Z');

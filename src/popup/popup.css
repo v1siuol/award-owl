@@ -339,26 +339,14 @@ button.expiry-summary-item:hover { background: var(--fill); }
   background: var(--segment-on); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04);
 }
 .list-row > .row { gap: 16px; }
-/* --- Profiles (views/profiles.js) ------------------------------------------------------------ */
-/* The switch under the title bar: one segment per profile, spread over the width. */
-.profile-tabs .segmented { display: flex; width: 100%; overflow-x: auto; }
-.profile-tabs .segmented button {
-  flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  padding-block: 4px; font-size: 13px;
-}
-/* Another profile has something to look at: orange when it expires soon, grey when out of date. */
-.profile-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
-.profile-dot.soon { background: var(--soon-dot); }
-.profile-row .profile-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profile-row.current .profile-name { font-weight: 600; }
-.profile-row .profile-name .muted { font-weight: 400; }
-.profile-row .profile-current { margin-left: 6px; color: var(--accent); background: var(--fill); }
-.profile-switch { padding: 0; font: inherit; color: inherit; }
-.profile-switch:not(:disabled):hover { color: var(--accent); }
-.profile-row > .row { flex: none; gap: 12px; }
-.settings .profile-add input, .settings .profile-rename input { flex: 1; width: auto; min-width: 0; text-align: left; }
-.profile-capture .group-head button.link { font-size: 13px; }
-.profile-capture .list-row > button.link, .profile-capture .list-row > .muted { flex: none; }
+/* --- 添加账户 (views/add-account.js) ------------------------------------------------------- */
+/* Under the cards: a quiet line that opens the list of sites to sign in to another account. */
+.add-account-open { display: flex; justify-content: center; padding: 2px 0 4px; }
+.add-account-open button.link { font-size: 13px; }
+.add-account .group-head button.link { font-size: 13px; }
+.add-account .site-label { display: flex; flex-direction: column; min-width: 0; }
+.add-account .site-label .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-account .list-row > button.link, .add-account .list-row > .muted { flex: none; }
 .settings-actions { display: flex; gap: 8px; }
 .settings-actions button.primary { flex: 1; }
 .settings-actions button.danger { border-radius: 10px; padding-inline: 14px; }
@@ -442,7 +430,7 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
   margin: 4px 0 0; font-size: clamp(15px, calc(15cqi / var(--columns, 1)), 22px); font-weight: 600; line-height: 1.15; letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-/* How long the points last, under the balance: "持续有效 / 最近活动 …" or "date 到期 · 推算 / 还有 …".
+/* How long the points last, under the balance: "持续有效" or "date 到期 · 推算 / 还有 …".
    An inferred date has a dotted underline; the formula or rule is on hover. */
 .stats .expiry { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-size: 11px; line-height: 1.35; color: var(--muted); }
 .stats .expiry .line { overflow-wrap: anywhere; }
@@ -452,6 +440,9 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 .stats .expiry .unknown, .stats .expiry .tag { color: var(--muted); }
 .stats > div.wide { grid-column: 1 / -1; padding: 14px 0 0; border-top: 0.5px solid var(--separator); }
 .stats > div.wide dd { font-size: 13px; font-weight: 500; letter-spacing: 0; }
+/* Tier progress title, with the time left in the qualifying year on the right. */
+.stats dt.metric-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.metric-deadline { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
 .stats .metric-note { margin: 6px 0 0; font-size: 11px; line-height: 1.35; color: var(--muted); }
 .stats .metric-note + .metric-note { margin-top: 2px; }
 

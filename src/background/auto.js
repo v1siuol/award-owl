@@ -1,14 +1,14 @@
-// The opt-in automatic captures: when the user opens a supported site, and on a schedule.
+// The automatic capture: when the user opens a supported site (settings.autoCapture, on by default).
 
 import { listsAwards, programSummary, recordFound } from '../lib/capture-policy.js';
-import { canSyncProgram, programFor, syncablePrograms } from '../lib/programs.js';
-import { shouldAutoRefresh, shouldRefreshOnVisit } from '../lib/schedule.js';
+import { canSyncProgram, programFor } from '../lib/programs.js';
+import { shouldRefreshOnVisit } from '../lib/schedule.js';
 import { isSignedIn } from '../page/read-page.js';
 import { captureCurrentPage, isRunning, readAccountPages } from './capture.js';
 import { logEvent } from './debug.js';
-import { notifyCaptureTimeout, notifyRelogin } from './notify.js';
+import { notifyCaptureTimeout } from './notify.js';
 import { exclusive, hasHostPermission, loadSettings, loadState, saveRecentResult } from './state.js';
-import { isRefreshTab, normalWindowId } from './tabs.js';
+import { isRefreshTab } from './tabs.js';
 
 const VISIT_DEBOUNCE_MS = 2 * 60 * 1000;
 // tabId -> when a visit last read this tab's account data. Only a read that actually happened
@@ -19,7 +19,7 @@ const recentVisits = new Map();
 // signing in while the sign-in probe waits) asks for one more check once it is over.
 const checking = new Map();
 
-// A read the user did not start (a visit, the schedule) shows in the popup's result box, without a
+// A read the user did not start (a visit) shows in the popup's result box, without a
 // notification, when it changed something or has something to say (a warning). Nothing new, or
 // a failure the popup's top line already reports, leaves the box alone.
 async function reportBackgroundRead(program, res) {
@@ -131,29 +131,4 @@ export function onTabUpdated(tabId, info, tab) {
 export function onTabRemoved(tabId) {
   recentVisits.delete(tabId);
   lastVisitDecision.delete(tabId);
-}
-
-// Scheduled refresh. Only programs the user has captured before: a program they don't use is never opened.
-export async function backgroundRefresh(trigger = 'alarm') {
-  // With no browser window open there is nowhere to put the tab; the next alarm tries again.
-  if ((await normalWindowId()) == null) return logEvent('auto.check', { trigger, due: false, reason: 'no-window' });
-  const state = await loadState();
-  const captured = (program) => Object.values(state.records).some((r) => r.program === program.id);
-  const programs = syncablePrograms(state.settings);
-  logEvent('auto.check', { trigger, programs: programs.map(({ id }) => id), reason: 'checking' });
-  const outcomes = await Promise.allSettled(programs.map(async (program) => {
-    const decision = (due, reason) => logEvent('auto.check', { trigger, program: program.id, due, reason });
-    if (!captured(program)) return decision(false, 'no-records');
-    const plan = shouldAutoRefresh({ records: state.records, settings: state.settings, auto: state.auto[program.id], program: program.id });
-    if (!plan.due) return decision(false, plan.reason);
-    if (!(await hasHostPermission(program.origins))) return decision(false, 'no-permission');
-    decision(true, plan.reason);
-    const res = await readAccountPages(program, 'auto-refresh');
-    const { result, previousResult } = res;
-    await reportBackgroundRead(program, res);
-    if (result === 'login-needed' && previousResult !== 'login-needed' && canSyncProgram(await loadSettings(), program.id)) notifyRelogin(program);
-  }));
-  outcomes.forEach((outcome, index) => {
-    if (outcome.status === 'rejected') logEvent('auto.check', { trigger, program: programs[index].id, reason: 'check-failed' });
-  });
 }

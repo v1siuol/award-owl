@@ -218,12 +218,12 @@ test('Status Tracker reads the two annual totals for the verified account and ke
   const record = parse(html);
   assert.equal(record.accountKey, 'bilt:12345');
   assert.deepEqual(record.tierProgress, { year: 2026, heldStatus: { tier: 'Gold', through: '2028-01-16' }, maintainTier: 'Gold', qualifyingPoints: 45000, eligibleSpend: 9000 });
-  assert.equal(tierGapText('bilt', record.tierProgress, 'Gold'), '升至 Platinum 还差 155,000 合格积分，或 $41,000 合格消费');
-  assert.deepEqual(biltStatusNotes(record.tierProgress, 'Gold'), ['Gold 有效至 2028-01-16，2026 年无需保级']);
+  assert.equal(tierGapText('bilt', record.tierProgress, 'Gold'), '升 Platinum 还差 155,000 合格积分，或 $41,000 合格消费');
+  assert.deepEqual(biltStatusNotes(record.tierProgress, 'Gold'), ['Gold 有效至 2028-01-16，今年无需保级']);
   const older = { ...record.tierProgress, heldStatus: undefined };
-  assert.deepEqual(biltStatusNotes(older, 'Gold'), ['尚未确认 Gold 的有效期', '距 Gold 年度门槛还差 80,000 合格积分，或 $16,000 合格消费']);
-  assert.deepEqual(biltStatusNotes(record.tierProgress, 'Silver'), ['尚未确认 Silver 的有效期']);
-  assert.equal(tierGapText('bilt', { ...record.tierProgress, heldStatus: { tier: 'Platinum', through: '2028-01-16' } }, 'Platinum'), '已是最高等级 Platinum');
+  assert.deepEqual(biltStatusNotes(older, 'Gold'), ['Gold 有效期未知', '保级 Gold 还差 80,000 合格积分，或 $16,000 合格消费']);
+  assert.deepEqual(biltStatusNotes(record.tierProgress, 'Silver'), ['Silver 有效期未知']);
+  assert.equal(tierGapText('bilt', { ...record.tierProgress, heldStatus: { tier: 'Platinum', through: '2028-01-16' } }, 'Platinum'), null, 'the held-status note already says it');
   assert.match(htmlToLines(html).join('\n'), new RegExp(programById('bilt').readOptions(BILT.statusUrl).ready.text, 'i'));
   const graphic = html.replace(/<div>.*?<\/div>/g, '');
   assert.deepEqual(parse(graphic).tierProgress, record.tierProgress);

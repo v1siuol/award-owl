@@ -479,6 +479,58 @@ test('two Chase sign-ins: a shared card ending stays apart, and a group card wai
   }
 });
 
+test('another Chase sign-in: the one signed in has to leave first, and the new sign-in\'s cards are added beside it', async () => {
+  const onUpdated = chrome.tabs.onUpdated.listeners[0];
+  const settle = async (done = () => false) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const saved = structuredClone({ records: local.dump().records, autoRefresh: local.dump().autoRefresh });
+  const loginUrl = 'https://secure01ea.chase.com/web/auth/';
+  const page = `${CHASE.selectorUrl}?another=1`;
+  const firstList = fixture('chase-account-selector'); // 2468, 0075, 6004
+  const otherList = firstList.replaceAll('2468', '1111').replaceAll('0075', '2222').replaceAll('6004', '3333');
+  const records = () => local.dump().records;
+  const wait = () => session.dump()[CHASE_LOGIN_KEY];
+  const mine = { id: fake.nextTab++, url: page, status: 'complete', active: true };
+  tabs.set(mine.id, mine);
+  activate(mine.id);
+  try {
+    PAGES[page] = firstList;
+    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    const first = ['chase:2468', 'chase:0075', 'chase:6004'];
+    assert.deepEqual(local.dump().autoRefresh.chase.signedInAccounts.sort(), [...first].sort());
+
+    // 登录另一个: Chase is signed in as the first, so the wait is for its sign-out.
+    assert.equal((await send({ type: 'startChaseLogin', another: true })).ok, true);
+    assert.deepEqual([wait().another, wait().from.sort(), wait().sawSignedOut], [true, [...first].sort(), false]);
+    // "读取当前页" while the first is still in: read (and kept), and the wait goes on.
+    const again = await send({ type: 'startChaseLogin', currentPage: true });
+    assert.equal(again.ok, false);
+    assert.match(again.error, /读到的还是原来登录的 Chase 账号（尾号 \d{4} 等），已更新它的卡片/);
+    assert.deepEqual([wait().another, wait().sawSignedOut], [true, false]);
+
+    // Signed out, then in as another sign-in: its cards are added, and the first's stay as they were.
+    await new Promise((resolve) => setTimeout(resolve, 2)); // a sign-in's cards are grouped by when its list was saved
+    await onUpdated(mine.id, { url: loginUrl }, await chrome.tabs.update(mine.id, { url: loginUrl }));
+    await settle(() => wait()?.sawSignedOut);
+    PAGES[page] = otherList;
+    await onUpdated(mine.id, { status: 'complete' }, await chrome.tabs.update(mine.id, { url: page }));
+    await settle(() => !wait());
+    assert.equal(wait(), null);
+    const other = ['chase:1111', 'chase:2222', 'chase:3333'];
+    assert.ok(other.every((key) => records()[key]), 'the new sign-in has three cards');
+    assert.ok(first.every((key) => records()[key] && !records()[key].chaseMissingSince), "the first sign-in's cards are untouched");
+    assert.notEqual(records()['chase:1111'].chaseGroupAt, records()['chase:2468'].chaseGroupAt);
+    assert.equal(session.dump().lastOneClick.results[0].text, '已添加 Chase 账号（尾号 1111 等 3 张卡）。Chase 可用积分已更新。');
+  } finally {
+    delete PAGES[page];
+    await send({ type: 'cancelChaseLogin' });
+    for (const [id, tab] of tabs) if (tab.url === page || tab.url === loginUrl) tabs.delete(id);
+    await local.set(saved);
+    activate(USER_TAB.id);
+  }
+});
+
 test('a card gone from the Chase list is marked when the list is saved, and back on it loses the mark', async () => {
   const saved = structuredClone({ records: local.dump().records, autoRefresh: local.dump().autoRefresh });
   const page = `${CHASE.selectorUrl}?gone=1`;

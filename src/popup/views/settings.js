@@ -8,7 +8,6 @@ import { requestHostPermission, siteNames } from '../permissions.js';
 import { THEMES, applyTheme, refresh, render, report, savedTheme, send, showError, ui, writePref } from '../ui.js';
 import { notifySettingsRows } from './notifications.js';
 import { programSwitches } from './programs.js';
-import { profileSettings } from './profiles.js';
 
 // The debug log: shown in a read-only box before copying, so the user sees exactly what leaves.
 async function loadDebugLog() {
@@ -159,7 +158,7 @@ function field(text, input, toPatch, scope) {
 }
 
 export function settingsView() {
-  const s = ui.dashboard?.settings || { reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, autoRefreshDays: 0, notifications: true };
+  const s = ui.dashboard?.settings || { reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, notifications: true };
   const authorized = PROGRAMS.filter((program) => ui.dashboard?.grantedPrograms?.includes(program.id));
   const theme = savedTheme();
   const setTheme = (id) => {
@@ -181,14 +180,11 @@ export function settingsView() {
       h('span', { class: 'row-value', 'data-tip': siteNames(authorized) }, `已授予 ${authorized.length} 个网站`,
         h('button', { type: 'button', class: 'link quiet', onclick: () => revokePermissions(ALL_ORIGINS, `${authorized.length} 个网站`, 'sites') }, '收回')))
       : null),
-    profileSettings(noticeView('profiles')),
     group({
       title: '自动刷新',
       note: noticeView('refresh'),
     },
-    h('label', { class: 'list-row check' }, h('span', null, '访问这些网站时刷新'), autoCapture),
-    field('定时刷新间隔（天，0 为关闭）', h('input', { type: 'number', min: 0, max: 90, value: s.autoRefreshDays }),
-      (input) => ({ autoRefreshDays: input.value }), 'refresh')),
+    h('label', { class: 'list-row check' }, h('span', null, '访问这些网站时刷新'), autoCapture)),
     group({ title: '提醒', note: noticeView('reminders') },
       field('提前几天提醒（逗号分隔）', h('input', { type: 'text', value: s.reminderDays.join(', '), inputmode: 'numeric' }),
         (input) => ({ reminderDays: input.value }), 'reminders'),
