@@ -29,6 +29,10 @@
 //                 to get it in the tip), or null.
 // anchors:        [{ id, selector }]: the page markers the parser reads, counted on every page for the
 //                 debug log (read-options.js), so a renamed marker shows up as a count of 0.
+// visitInPlace(url): what a visit to `url` reads in the user's own tab: options for the capture
+//                 ({} for none), or null when it reads nothing there. A program with it never has a
+//                 visit read in a background tab (background/auto.js). Without it, a visit reads an
+//                 account page in place when it needs nothing opened, else in a background tab.
 
 import { ALASKA, alaskaReadOptions, alaskaSignedIn, isAlaskaOverview, isAlaskaUrl, isAlaskaWallet, parseAlaskaPage } from './alaska.js';
 import { AMERICAN, americanReadOptions, americanSignedIn, isAmericanOverview, isAmericanTravelCredits,
@@ -37,7 +41,7 @@ import {
   BILT, BILT_MEMBER_ID, isBiltActivityPage, isBiltProfilePage, isBiltProfileWaypoint, isBiltStatusPage, isBiltUrl, isBiltWalletPage,
   parseBiltPage,
 } from './bilt.js';
-import { CHASE, chaseQuarterlyReads, chaseReadOptions, chaseSignedIn, isChaseAccountPage, parseChasePage } from './chase.js';
+import { CHASE, chaseQuarterlyReads, chaseReadOptions, chaseSignedIn, chaseVisitInPlace, isChaseAccountPage, parseChasePage } from './chase.js';
 import { DELTA, deltaReadOptions, deltaSignedIn, isDeltaCertificates, isDeltaOverview, isDeltaUrl, parseDeltaPage } from './delta.js';
 import { HILTON, hiltonReadOptions, hiltonSignedIn, isHiltonAccountPage, isHiltonUrl, parseHiltonPage } from './hilton.js';
 import { HYATT, isAccountOverviewPage, isActivityPage, isAwardsPage, isHyattUrl, parseHyattPage } from './hyatt.js';
@@ -344,6 +348,8 @@ const chase = {
   readOptions: chaseReadOptions,
   signedIn: chaseSignedIn,
   parse: parseChasePage,
+  // A visit reads the page in place, never in a background tab (chase.js chaseVisitInPlace).
+  visitInPlace: chaseVisitInPlace,
   preferOpenTab: true,
   tracksAwards: false,
   pointsNeverExpire: true,

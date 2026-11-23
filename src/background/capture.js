@@ -6,7 +6,7 @@ import {
   awardsApplied, capturedRecord, leftForSignIn, listsAwards, recordFound, offPageStep, runChanges, runResult, stepTiming, syncDisabled, timeoutStep,
   withOpenTabBalance,
 } from '../lib/capture-policy.js';
-import { CHASE, chaseCardKeys, markMissingChaseCards } from '../lib/chase.js';
+import { CHASE, chaseCardKeys, chaseHomeCardKey, markMissingChaseCards } from '../lib/chase.js';
 import { todayISO } from '../lib/dates.js';
 import { stepSummary } from '../lib/dialog-block.js';
 import { PROGRAMS, canSyncProgram, programFor } from '../lib/programs.js';
@@ -66,7 +66,8 @@ async function capture(tabId, source, deadline, options = {}) {
 // pageId: which of the program's pages this is, for the debug log (else the first that matches).
 async function captureOnce(tabId, source, deadline,
   { readOnly = false, passive = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {},
-    overview = null, expectedProgram = null, matchesPage = null, canSave = null, another = false, followCard = null } = {}, reached = {}) {
+    overview = null, expectedProgram = null, matchesPage = null, canSave = null, another = false, followCard = null, cardHome = false } = {},
+  reached = {}) {
   const tab = await chrome.tabs.get(tabId);
   checkCaptureDeadline(deadline);
   if (matchesPage && !matchesPage(tab.url)) return { ok: false, reason: 'left-page', landedUrl: tab.url };
@@ -118,7 +119,7 @@ async function captureOnce(tabId, source, deadline,
   if (!read?.html && !read?.textMatches) return { ok: false, reason: 'empty', error: '页面还没加载出内容，稍等再试。' };
 
   const parsed = program.parse({ ...read, capturedAt: new Date().toISOString(), today: todayISO(), overviewMember, overviewTier, settings,
-    ...(followCard && { followCard }) });
+    ...(followCard && { followCard }), ...(cardHome && { cardHome }) });
   const results = (parsed.records ? parsed.records.map((record) => ({ ...parsed, record })) : [parsed])
     .map((item) => capturedRecord({ program, read, parsed: item, source, readOnly, expectedMember }));
   const failure = results.find((result) => !result.ok);
@@ -142,7 +143,13 @@ async function captureOnce(tabId, source, deadline,
     }
     const saves = [];
     // Chase cards of another sign-in with the same ending keep their own records (chaseCardKeys).
-    const incoming = program.id === CHASE.id ? chaseCardKeys(records, results.map(({ record }) => record)) : results.map(({ record }) => record);
+    let incoming = program.id === CHASE.id ? chaseCardKeys(records, results.map(({ record }) => record)) : results.map(({ record }) => record);
+    // A card's home read in place (chase.js parseCardHome) updates a card already stored, and only one.
+    if (parsed.cardHome) {
+      const key = chaseHomeCardKey(records, incoming[0].account.memberSuffix, state.auto[CHASE.id]?.signedInAccounts);
+      if (!key) return { ok: false, reason: 'card-unknown', error: '这张卡还不在已存的卡片里，或分不清是哪个 Chase 账号的：先读一次 Chase 账户列表。' };
+      incoming = [{ ...incoming[0], accountKey: key, account: { ...incoming[0].account, memberSuffix: records[key].account.memberSuffix } }];
+    }
     for (const record of incoming) {
       const applied = applyCapture(records, history, record, overview, { another });
       ({ records, history } = applied);
@@ -257,7 +264,7 @@ const FOLLOW_BACK_MS = 15 * 1000;
 
 // A read whose page structure is not kept: the tab went elsewhere (offPageStep), the program is
 // off, or the save was called off, so the page says nothing about the read.
-const OUTLINE_SKIPPED = new Set(['left-page', 'not-selected', 'cancelled', 'member-unknown', 'inject-failed', 'not-account-page']);
+const OUTLINE_SKIPPED = new Set(['left-page', 'not-selected', 'cancelled', 'member-unknown', 'card-unknown', 'inject-failed', 'not-account-page']);
 const OUTLINE_MS = 3000;
 
 // Keeps the structure of a page a read reached (debug.js keepPageOutline), right after the read

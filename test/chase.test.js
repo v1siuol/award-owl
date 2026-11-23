@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
-  CHASE, chaseCardKeys, chaseCardName, chaseQuarterlyReads, chaseReadOptions, isChaseAccountPage, markMissingChaseCards, parseChasePage,
+  CHASE, chaseCardKeys, chaseCardName, chaseHomeCardKey, chaseQuarterlyReads, chaseReadOptions, chaseVisitInPlace, isChaseAccountPage,
+  markMissingChaseCards, parseChasePage,
 } from '../src/lib/chase.js';
 import { accountIssue } from '../src/lib/next-step.js';
 import { programById } from '../src/lib/programs.js';
@@ -423,4 +424,35 @@ test("a Chase card's name is read from its list row, without Chase, Card or the 
     sectionMatches: { 'chase-accounts': ['...2468) 36,842 pts', 'Freedom Flex (...0075) 1,250 pts'] } });
   assert.deepEqual(parsed.records.map((r) => 'chaseCardName' in r), [false, true]);
   assert.deepEqual(parsed.records.map((r) => r.chaseQuarterlyCard), [false, true]);
+});
+
+test("a visit reads Chase in place: the card list as shown, or on a card's home that card alone", () => {
+  assert.deepEqual(chaseVisitInPlace(CHASE.selectorUrl), {});
+  assert.deepEqual(chaseVisitInPlace(`${CHASE.overviewUrl}?AI=3`), { cardHome: true });
+  assert.equal(chaseVisitInPlace('https://ultimaterewardspoints.chase.com/travel'), null);
+
+  const capturedAt = '2026-11-22T12:00:00Z';
+  const home = (matches, meter) => parseChasePage({ url: CHASE.overviewUrl, textMatches: matches, meter, capturedAt, cardHome: true });
+  const sapphire = home(['...2468) 36,842 Available points']);
+  assert.deepEqual([sapphire.ok, sapphire.cardOnly, sapphire.cardHome, sapphire.activeCard], [true, true, true, '2468']);
+  assert.deepEqual(sapphire.records.map((r) => [r.accountKey, r.points.balance, r.chaseQuarterlyCard]), [['chase:2468', 36_842, undefined]],
+    'that card only, and not taken for a Freedom without a tracker');
+  const flex = home(['...0075) 1,400 Available points'], { matches: ['$12.34 earned'] });
+  assert.deepEqual([flex.records[0].chaseQuarterlyCard, flex.records[0].chaseQuarterlyProgress.value], [true, 12.34], 'a tracker says it is a Freedom');
+  assert.equal(home([]).reason, 'balance-unavailable');
+  assert.equal(home(['...0075) 1,400 Available points', '...2468) 36,842 Available points']).reason,
+    'balance-unavailable', 'two cards on one home: which one is it?');
+  assert.equal(parseChasePage({ url: CHASE.selectorUrl, textMatches: [], capturedAt, cardHome: true }).reason, 'balance-unavailable');
+});
+
+test("a card's home updates a card already stored, and only one: the list's sign-in decides between two", () => {
+  const card = (key, group, extra = {}) => ({ program: 'chase', accountKey: key, account: { memberSuffix: key.split(':')[1].split('-')[0] },
+    chaseGroupAt: group, ...extra });
+  const records = Object.fromEntries([card('chase:2468', 'g1'), card('chase:0075', 'g1'), card('chase:0075-2', 'g2'),
+    card('chase:6004', 'g1', { chaseMissingSince: '2026-11-01' })].map((r) => [r.accountKey, r]));
+  assert.equal(chaseHomeCardKey(records, '2468'), 'chase:2468');
+  assert.equal(chaseHomeCardKey(records, '9999'), null, 'a card new to AwardOwl waits for the list');
+  assert.equal(chaseHomeCardKey(records, '6004'), null, 'a card gone from its list is not read again');
+  assert.equal(chaseHomeCardKey(records, '0075'), null, 'two sign-ins have it: unknown which');
+  assert.equal(chaseHomeCardKey(records, '0075', ['chase:0075-2', 'chase:7777']), 'chase:0075-2', 'the sign-in Chase was last read as');
 });

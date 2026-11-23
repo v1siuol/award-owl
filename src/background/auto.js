@@ -58,14 +58,15 @@ function visitDecision(tabId, program, due, reason, trigger = 'visit') {
 // loading) does not count. A list shown only in part ("Show more") is left to the daily read in a
 // background tab, which can expand it. So is the list on a page that has none (Hyatt's account
 // overview): reading that page alone would never bring the awards in.
-async function onAccountPageVisit(tabId, program, url) {
+// options: what the program reads in place (programs.js visitInPlace), passed to the capture.
+async function onAccountPageVisit(tabId, program, url, options = {}) {
   const { settings } = await loadState();
   if (!settings.autoCapture) return visitDecision(tabId, program, false, 'off');
   if (!canSyncProgram(settings, program.id)) return visitDecision(tabId, program, false, 'not-selected');
   if (!(await hasHostPermission(program.origins))) return visitDecision(tabId, program, false, 'no-permission');
   if (busy(tabId, program)) return visitDecision(tabId, program, false, 'busy');
   lastVisitDecision.delete(tabId);
-  const res = await captureCurrentPage(tabId, 'auto-visit', { passive: true });
+  const res = await captureCurrentPage(tabId, 'auto-visit', { ...options, passive: true });
   logEvent('visit', { program: program.id, ok: Boolean(res.ok), reason: res.reason, found: recordFound(res.record),
     checks: res.diagnostics?.checks, anchors: res.diagnostics?.anchors });
   if (res.reason === 'timeout' && canSyncProgram(await loadSettings(), program.id)) notifyCaptureTimeout(program);
@@ -107,9 +108,14 @@ async function checkVisit(tabId, url) {
   if (!program) return;
   if (busy(tabId, program)) return visitDecision(tabId, program, false, 'busy');
   if (visitedRecently(tabId)) return visitDecision(tabId, program, false, 'recent-visit');
-  const readInPlace = program.isAccountPage(url) && !program.readOptions(url).open &&
-    !program.pages.some((page) => page.requiresOverviewMember);
-  await (readInPlace ? onAccountPageVisit : onSiteVisit)(tabId, program, url);
+  // A program may say itself what a visit reads in place (programs.js visitInPlace: options for the
+  // read, or null for a page that is not read there); a page it does not read in place is left to
+  // a read in a background tab (onSiteVisit). Without it: an account page that needs nothing
+  // opened, of a program whose other pages need not know the member first.
+  const inPlace = program.visitInPlace ? program.visitInPlace(url)
+    : program.isAccountPage(url) && !program.readOptions(url).open && !program.pages.some((page) => page.requiresOverviewMember) ? {} : null;
+  if (inPlace) await onAccountPageVisit(tabId, program, url, inPlace);
+  else if (!program.visitInPlace) await onSiteVisit(tabId, program);
 }
 
 function forgetOldVisits(now = Date.now()) {

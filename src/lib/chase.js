@@ -253,11 +253,56 @@ function parseQuarterlyHome({ textMatches, meter, capturedAt, followCard }) {
   };
 }
 
-export function parseChasePage({ url, textMatches = [], sectionMatches, meter, capturedAt = new Date().toISOString(), followCard = null }) {
+// A card's own home read in place on a visit (cardHome, chaseVisitInPlace): the card the page
+// shows, its balance, and its quarterly progress when the page shows the tracker (then it is a
+// Freedom card). Nothing is clicked in the user's tab, so the chooser stays shut and the other
+// cards keep what they have (cardOnly). Which stored card it is: capture.js, chaseHomeCardKey.
+function parseCardHome({ textMatches, meter, capturedAt }) {
+  const home = [...balancesFrom(textMatches, SUMMARY)];
+  const [suffix, balance] = home[0] || [];
+  if (home.length !== 1 || balance == null) return { ok: false, reason: 'balance-unavailable', error: '这张卡的积分首页还没显示可用积分。' };
+  const progress = quarterlyProgress(meter, capturedAt);
+  return {
+    ok: true,
+    cardOnly: true,
+    cardHome: true,
+    activeCard: suffix,
+    records: [{
+      program: CHASE.id,
+      programName: CHASE.name,
+      accountKey: `${CHASE.id}:${suffix}`,
+      account: { memberSuffix: suffix, tier: null, status: null },
+      points: { balance, lastActivity: null, expiresAt: null, expiresInferred: false },
+      awards: [],
+      sourcePage: 'overview',
+      capturedAt,
+      ...(progress && { chaseQuarterlyCard: true, chaseQuarterlyProgress: progress }),
+    }],
+  };
+}
+
+// The stored card a card's home shows (parseCardHome): one already stored, and only one. A card
+// new to AwardOwl waits for the list, which says whose sign-in it is. With the same ending in two
+// sign-ins (chaseCardKeys), the one Chase was last read signed in as (signedIn: its keys); else none.
+export function chaseHomeCardKey(records, ending, signedIn = []) {
+  const same = Object.values(records || {}).filter((record) => record.program === CHASE.id && listed(record) &&
+    record.account?.memberSuffix && compatibleMemberSuffix(record.account.memberSuffix, ending));
+  if (same.length === 1) return same[0].accountKey;
+  const current = same.filter((record) => signedIn.includes(record.accountKey));
+  return current.length === 1 ? current[0].accountKey : null;
+}
+
+// What a visit to a Chase page reads, in the user's own tab (auto.js): the card list as it is shown,
+// or on a card's home that card alone ({ cardHome }). A background tab is never opened for a
+// visit: Chase's card list renders late or never there (see `foregroundRead` in programs.js).
+export const chaseVisitInPlace = (url) => (chasePath(url) === '/home' ? { cardHome: true } : isChaseAccountPage(url) ? {} : null);
+
+export function parseChasePage({ url, textMatches = [], sectionMatches, meter, capturedAt = new Date().toISOString(), followCard = null, cardHome = false }) {
   const unavailable = { ok: false, reason: 'balance-unavailable', error: 'Chase 积分页面还没显示可用积分。' };
   const incomplete = { ok: false, reason: 'card-list-incomplete', error: '没能读全 Chase 卡片。请打开 Chase 账户列表，等所有卡片的可用积分显示后再试。' };
   const path = chasePath(url);
   if (followCard) return path === '/home' ? parseQuarterlyHome({ textMatches, meter, capturedAt, followCard }) : unavailable;
+  if (cardHome) return path === '/home' ? parseCardHome({ textMatches, meter, capturedAt }) : unavailable;
   if (path !== '/home' && path !== '/account-selector') return unavailable;
   const list = sectionMatches?.[CARD_LIST] || [];
   if (!list.length) return textMatches.length ? incomplete : unavailable;

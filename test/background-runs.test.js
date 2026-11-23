@@ -103,7 +103,7 @@ test('a legacy four-digit record stays readable beside a new five-digit capture'
     assert.equal(accounts.get(currentKey).account.memberSuffix, '56789');
     assert.notEqual(accounts.get(currentKey).points.balance, 100);
   } finally {
-    await send({ type: 'deleteAccount', accountKey: legacyKey });
+    await send({ type: 'deleteAccounts', accountKeys: [legacyKey] });
   }
 });
 
@@ -112,7 +112,7 @@ test('a refresh upgrades its own four-digit overview when a detail page reveals 
   const fullKey = 'delta:45678';
   const overview = PAGES[DELTA.overviewUrl];
   const certificates = PAGES[DELTA.certificatesUrl];
-  await send({ type: 'deleteAccount', accountKey: fullKey });
+  await send({ type: 'deleteAccounts', accountKeys: [fullKey] });
   try {
     PAGES[DELTA.certificatesUrl] = certificates.replace('<span>MILES AVAILABLE</span><span>28,640</span>', '');
     PAGES[DELTA.overviewUrl] = overview.replace('7312345678', 'XXXX5678');

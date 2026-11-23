@@ -7,6 +7,7 @@ import { beforeEach, test } from 'node:test';
 
 import { CHASE, CHASE_LOGIN_KEY } from '../src/lib/chase.js';
 import { accountIssue, siteIssue } from '../src/lib/next-step.js';
+import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS, programById } from '../src/lib/programs.js';
 
 import {
@@ -37,8 +38,8 @@ test('Chase reuses an open rewards tab and keeps each selected card separate', a
     delete PAGES[url];
     panelsOn.delete(url);
     REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
-    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
-    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:6004'] });
   }
 });
 
@@ -97,14 +98,34 @@ test('Chase resumes on the account selector and saves every card with visit refr
     assert.ok(!notifications.some((item) => item.id === 'chase-captured'), 'the popup shows the result; no notification');
   } finally {
     await send({ type: 'cancelChaseLogin' });
-    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
-    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:6004'] });
     tabs.delete(other.id);
     tabs.delete(tabId);
     activate(USER_TAB.id);
     delete PAGES[rewardsUrl];
     REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
   }
+});
+
+test('Chase login resume displays no changes or a single balance change in the popup', async () => {
+  const url = `${CHASE.selectorUrl}?from=login-summary`;
+  const list = fixture('chase-account-selector');
+  PAGES[url] = list;
+  await chrome.tabs.create({ url, active: true });
+  const read = () => send({ type: 'startChaseLogin', currentPage: true });
+  const details = () => oneClickStatus(session.dump().lastOneClick).details;
+
+  assert.equal((await read()).ok, true);
+  await send({ type: 'clearDebugLog' });
+  assert.equal((await read()).ok, true);
+  assert.deepEqual(details(), [{ name: CHASE.name, text: '本次无变化' }]);
+  assert.match((await send({ type: 'debugLog' })).text, / login\.resume program=chase changes=0$/m);
+
+  PAGES[url] = list.replace('36,842 pts', '37,342 pts');
+  assert.equal((await read()).ok, true);
+  assert.deepEqual(details(), [{ name: CHASE.name, text: '尾号 2468 积分 +500（36,842 → 37,342）' }]);
+  assert.match((await send({ type: 'debugLog' })).text, / login\.resume program=chase changes=1$/m);
 });
 
 test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its own; the sign-in tab stays", async () => {
@@ -132,10 +153,11 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
     assert.match(log, / page program=chase page=overview ok=true .*source=login-resume follow=1\n/);
     assert.match(log, / run\.start program=chase source=login-resume foreground=true\n/, 'in front: Chase renders its card list slowly or never in the background');
     assert.match(log, / page program=chase page=quarterly ok=true /);
+    assert.match(log, / login\.resume program=chase changes=3$/m, 'the resume count includes the card list');
   } finally {
     await send({ type: 'cancelChaseLogin' });
-    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
-    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:6004'] });
     tabs.delete(tab.id);
     activate(USER_TAB.id);
     REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
@@ -251,8 +273,8 @@ test("Chase reads a Freedom Flex's quarterly progress on its own home, then choo
     for (const map of [linksOn, metersOn]) map.clear();
     panelsOn.delete(flexHome);
     delete PAGES[flexHome];
-    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
-    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:6004'] });
   }
 });
 
@@ -307,7 +329,7 @@ test('Chase reads every quarterly card on its own home: a Freedom Flex and an or
     for (const map of [linksOn, metersOn]) map.clear();
     delete PAGES[flexHome];
     delete PAGES[freedomHome];
-    for (const key of ['chase:0075', 'chase:6004']) await send({ type: 'deleteAccount', accountKey: key });
+    for (const key of ['chase:0075', 'chase:6004']) await send({ type: 'deleteAccounts', accountKeys: [key] });
   }
 });
 
@@ -318,8 +340,8 @@ test('Chase one-click reads the account selector without choosing a card', async
     assert.deepEqual(res.dashboard.accounts.filter((r) => r.program === CHASE.id).map((r) => r.points.balance), [1_250, 36_842, 0]);
     assert.deepEqual([...tabs.values()], [USER_TAB]);
   } finally {
-    await send({ type: 'deleteAccount', accountKey: 'chase:0075' });
-    await send({ type: 'deleteAccount', accountKey: 'chase:6004' });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:6004'] });
     REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
   }
 });
@@ -521,12 +543,76 @@ test('another Chase sign-in: the one signed in has to leave first, and the new s
     assert.ok(other.every((key) => records()[key]), 'the new sign-in has three cards');
     assert.ok(first.every((key) => records()[key] && !records()[key].chaseMissingSince), "the first sign-in's cards are untouched");
     assert.notEqual(records()['chase:1111'].chaseGroupAt, records()['chase:2468'].chaseGroupAt);
-    assert.equal(session.dump().lastOneClick.results[0].text, '已添加 Chase 账号（尾号 1111 等 3 张卡）。Chase 可用积分已更新。');
+    const { details } = oneClickStatus(session.dump().lastOneClick);
+    assert.equal(details[0].items[0], '已添加 Chase 账号（尾号 1111 等 3 张卡）');
   } finally {
     delete PAGES[page];
     await send({ type: 'cancelChaseLogin' });
     for (const [id, tab] of tabs) if (tab.url === page || tab.url === loginUrl) tabs.delete(id);
     await local.set(saved);
+    activate(USER_TAB.id);
+  }
+});
+
+test("a visit to a Chase card's home reads that card in the user's tab, and never opens a background tab", async () => {
+  delete REDIRECTS[CHASE.selectorUrl]; // the run reads the card list itself: 2468, 0075, 6004
+  await readAll();
+  assert.ok(['chase:2468', 'chase:0075', 'chase:6004'].every((key) => local.dump().records[key]));
+  const settle = async (done) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const records = () => local.dump().records;
+  // Read long ago: a visit would be due for a refresh, were Chase read in a background tab on visits.
+  const long = '2026-01-01T00:00:00.000Z';
+  const stored = local.dump().records;
+  for (const record of Object.values(stored)) if (record.program === CHASE.id) Object.assign(record, { capturedAt: long, pointsCapturedAt: long });
+  await local.set({ records: stored, autoRefresh: { ...local.dump().autoRefresh, chase: { lastAttemptAt: long, lastResult: 'ok',
+    signedInAccounts: ['chase:2468', 'chase:0075', 'chase:6004'] } } });
+  const before = structuredClone(records());
+  const { create } = chrome.tabs;
+  const opened = [];
+  chrome.tabs.create = async (options) => {
+    opened.push(options.url);
+    return create(options);
+  };
+  const home = (id, ending, name, balance) => {
+    const url = `${CHASE.overviewUrl}?AI=${id}`;
+    PAGES[url] = `<main><section><h1>${name} (...${ending})</h1><div><strong>${balance}</strong> <span>Available points</span></div></section></main>`;
+    const tab = { id: fake.nextTab++, url, status: 'complete', active: true };
+    tabs.set(tab.id, tab);
+    activate(tab.id);
+    return tab;
+  };
+  const visit = async (tab) => {
+    const from = injections.length;
+    await tabEvent(tab.id, { status: 'complete' }, { ...tab });
+    await settle(() => injections.length > from);
+    for (let i = 0; i < 50; i += 1) await new Promise(setImmediate);
+    return injections.slice(from);
+  };
+  try {
+    // Freedom Flex's home, with its tracker: its balance and quarter, read in place.
+    const flex = home(1, '0075', 'Freedom Flex', '1,400');
+    metersOn.set(flex.url, { matches: ['$12.34 earned'] });
+    const reads = await visit(flex);
+    assert.deepEqual(reads.map(({ id, passive }) => [id, passive]), [[flex.id, true]], "the user's tab, nothing clicked");
+    assert.equal(openedOn.get(flex.url), 0, 'the Choose account panel stays shut');
+    assert.equal(records()['chase:0075'].points.balance, 1_400);
+    assert.equal(records()['chase:0075'].chaseQuarterlyProgress.value, 12.34);
+    assert.equal(records()['chase:0075'].chaseGroupAt, before['chase:0075'].chaseGroupAt, 'it stays in its group');
+    for (const key of ['chase:2468', 'chase:6004']) {
+      assert.deepEqual(records()[key], before[key], `${key} is untouched, and not taken for gone`);
+    }
+
+    // A card not stored yet: nothing saved; the list will add it.
+    const unknown = home(2, '9999', 'Freedom Unlimited', '500');
+    await visit(unknown);
+    assert.equal(records()['chase:9999'], undefined);
+    assert.deepEqual(Object.keys(records()).filter((key) => key.startsWith('chase:')).sort(), Object.keys(before).filter((key) => key.startsWith('chase:')).sort());
+    assert.deepEqual(opened, [], 'no tab was opened for any of it');
+    assert.match((await send({ type: 'debugLog' })).text, / visit program=chase ok=false reason=card-unknown/);
+  } finally {
+    chrome.tabs.create = create;
     activate(USER_TAB.id);
   }
 });
