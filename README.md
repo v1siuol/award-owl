@@ -1,6 +1,6 @@
 # AwardOwl
 
-一个只在本地运行的 Chrome 插件。它从已登录的账户页面读取 Hyatt、Marriott、Hilton Honors 和 IHG One Rewards 的会籍、积分和券，United MileagePlus、Delta SkyMiles、American Airlines AAdvantage 和 Alaska Airlines Atmos Rewards 的会籍进度、积分或里程及旅行权益，Bilt Rewards 的积分、等级和 Bilt Cash，以及 Chase Ultimate Rewards 的可用积分。适用的权益快到期时会发出系统通知。
+一个只在本地运行的 Chrome 插件。它从已登录的账户页面读取 Hyatt、Marriott、Hilton Honors 和 IHG One Rewards 的会籍、积分和券，United MileagePlus、Delta SkyMiles、American Airlines AAdvantage 和 Alaska Airlines Atmos Rewards 的会籍进度、积分或里程及旅行权益，Bilt Rewards 的积分、等级和 Bilt Cash，Chase Ultimate Rewards 的可用积分，以及 Discover 的季度 5% 返现进度。适用的权益快到期时会发出系统通知。
 
 ## 工作方式
 
@@ -49,10 +49,10 @@
    - **Travel credit** 同步账户列出的 Trip Credit 和 Flight Credit，读取金额与期限，并接入到期提醒和导出。列表加载不完整时保留原有数据。票号和旅行额度号码不保存。[American Airlines 旅行额度说明](https://www.aa.com/web/i18n/customer-service/payment-options/travel-credit.html)
    **Alaska Airlines Atmos Rewards**：打开 Alaska Airlines 并授权读取 `www.alaskaair.com`。插件从 **Account Overview** 读取可兑换积分、当前会籍、会员号尾号和当年 Status Points。进度条显示下一档会籍差距和 12 月 31 日的资格截止日。[Atmos Rewards 会籍规则](https://news.alaskaair.com/loyalty/atmos-rewards-2026-expanded-status-earning-bew-partnerships-and-exclusive-perks-announced/)
    - **Wallet** 同步资金可用余额、账户内的旅行额度、升级券及折扣／同伴票，支持到期提醒和导出。权益列表加载不完整时保留原有数据。兑换码和支付卡信息不保存。[Alaska 折扣与同伴票说明](https://www.alaskaair.com/shared/tips/AboutDiscountCodes.aspx)
-   **Bilt**：Bilt 在后台标签页里只加载积分、等级和 Bilt Cash，**从不加载交易记录**（实测：Rewards Activity 等了 22 秒什么都没有，Wallet 上 Bilt 卡的「Recent activity」也一直是空的），而前台不到 1 秒就全部出来。所以：
+   **Bilt**：Bilt 在后台标签页里**不显示会员号，也从不加载交易记录**（实测：Personal information 上只有「Member ID」几个字，号码等了 40 秒也没出来，页面文字和页面自带的数据里都没有；Rewards Activity 等了 22 秒什么都没有，Wallet 上 Bilt 卡的「Recent activity」也一直是空的），而前台不到 1 秒就全部出来。所以：
    - **一键抓取**时，插件在**前台**新开一个标签页，依次读 **Personal information**（`/account/personal-information`，取 Member ID）、**Wallet**（`/wallet`）、**Status Tracker**（`/account/status-tracker`）和 **Rewards Activity**（`/rewards/activity`），读完切回你原来的标签页，再关掉它。切到前台会关掉插件弹窗，抓取照样跑完；读完回到你原来的标签页时，插件会把弹窗重新打开，结果显示在里面，不再发通知。如果你中途切去了别的标签页或别的程序（或 Chrome 早于 127，不支持重新打开弹窗），就改发通知，10 分钟内重新打开弹窗也能看到结果。读的时候如果你自己切到别的标签页，插件不会把你拉回来。
-   - **访问时自动刷新**不抢你的焦点，仍在后台读 Personal information、Wallet 和 Status Tracker：积分、等级、Bilt Cash 会更新，最近消费读不到时沿用上次推算的过期日。访问 Wallet 页面时也不再直接读这一页（它上面没有 Member ID），而是每天一次在后台把这几页一起读。
-   - **Member ID**：Bilt 只在「Account settings › Personal information」页面上显示会员号（「Member ID」后面 10 位数字）。插件先读这一页，确认是哪个账户，再读 Wallet、Status Tracker 和 Rewards Activity，所以同一个浏览器里几个人的 Bilt 账户各存一条（`bilt:` 加 Member ID 后 5 位），卡片上显示「尾号 …」。这一页还有姓名、生日和（网站已打码的）电话、邮箱：读取脚本只把「Member ID 1234567890」这一段文字带回来，其余内容不离开页面，保存的也只有后 5 位。没读到 Member ID 时这次不保存，免得写到别人的记录上。以前没有 Member ID 时存下的那条 Bilt 记录，第一次读到 Member ID 时会归到这个账户。后台标签页里这一页能不能显示 Member ID 还没实测；显示不出来时，后台刷新会在这一页超时，前台的一键抓取不受影响。Bilt 的账户设置是叠在别的页面上的浮层，网站有时会先把这一页转到 `/rewards/neighborhood?openAccountSettings=…`，大约一秒后页面自己打开设置、把地址改回来；插件会等它（最多 5 秒）再读，不会当成被转走。
+   - **访问时不刷新 Bilt**：后台标签页认不出是谁的账户，读到的积分可能写到别人的卡片上，所以打开 bilt.com 时插件什么都不做（访问时刷新的脚本不注册在 bilt.com 上），也不为 Bilt 提示「自动刷新需要读取网站的权限」。Bilt 只在一键抓取、卡片上的刷新和登录后续读时更新；超过「数据几天没更新就提醒」的天数没更新时照常提醒。
+   - **Member ID**：Bilt 只在「Account settings › Personal information」页面上显示会员号（「Member ID」后面 10 位数字）。插件先读这一页，确认是哪个账户，再读 Wallet、Status Tracker 和 Rewards Activity，所以同一个浏览器里几个人的 Bilt 账户各存一条（`bilt:` 加 Member ID 后 5 位），卡片上显示「尾号 …」。这一页还有姓名、生日和（网站已打码的）电话、邮箱：读取脚本只把「Member ID 1234567890」这一段文字带回来，其余内容不离开页面，保存的也只有后 5 位。没读到 Member ID 时这次不保存，免得写到别人的记录上。以前没有 Member ID 时存下的那条 Bilt 记录，第一次读到 Member ID 时会归到这个账户。后台标签页里这一页不显示号码（见上面），所以 Bilt 只在前台读。Bilt 的账户设置是叠在别的页面上的浮层，网站有时会先把这一页转到 `/rewards/neighborhood?openAccountSettings=…`，大约一秒后页面自己打开设置、把地址改回来；插件会等它（最多 5 秒）再读，不会当成被转走。
    - 只读不点。`src/lib/bilt.js` 解析（2026 年 11 月对照真实页面核对过）：
    - 积分和等级读每个页面都有的账户菜单（平时隐藏）：`<a href="/rewards/activity">` 里的「Your Points 58,240」和 `<a href="/account/status-tracker">` 里的「Your Status Gold」。
    - **会籍进度**从 Status Tracker 的年度累计积分和合格消费读取。两条进度条分别标出 Silver、Gold 和 Platinum 的门槛。卡片列出官网标明的当前等级有效期和升到下一档的差额。当前等级已覆盖下一整个日历年时，省略保级差额。关闭该账户的会籍进度跟踪后，同步会跳过这一页。[Bilt 会籍规则](https://support.biltrewards.com/hc/en-us/articles/5536520671117-How-do-you-earn-Bilt-Elite-Status)
@@ -69,6 +69,8 @@
    - 一张卡从 Chase 的列表里消失（销卡或换了卡号）后，它仍留在这张弹窗卡片里，余额位置写「已不在列表」，悬停显示从哪天起不在、上次读到多少分。它不计入积分合计，不算「需要刷新」，也不会被当成另一个 Chase 账号；不需要了就在它右边的「…」里删除。之后又出现在列表里，就照常读取。两张卡的账号关掉一张时，剩下那张仍认作同一个账号（列表里只剩这个账号原有的卡）。
    - 需要登录时，点「前往 Chase 官网」，在 Chrome 标签页完成登录。页面显示余额后会自动接着抓取，即使关掉了访问时自动刷新。续抓最多等待 10 分钟。关闭官网标签页或在弹窗点「取消等待」即可结束。等待结束后，可从已打开的账户列表或积分首页点「从当前积分页读取」。
    - 网站权限限于 `ultimaterewardspoints.chase.com`。读取脚本只返回余额匹配项（含卡尾号、卡名）及季度进度读数。积分在账户正常开放期间不过期。[Chase 积分规则](https://www.chase.com/personal/credit-cards/education/rewards-benefits/best-way-chase-points)
+
+   **Discover**：Discover 卡已迁到 Capital One 官网管理（2026 年 11 月起，`card.discover.com` 只会把你登出）。在「设置 › 网站」启用 Discover，在 Capital One 登录后点「一键抓取」。插件先读 **Account Summary**（`/accountSummary`），从账户列表里挑出 Discover 卡（卡面名称含「Discover」，Capital One 自己的卡不读），记下尾号；再依次打开每张 Discover 卡的返现页（`/Card/…/rewards`），读「5% cash back calendar」里本季度那一格的已赚返现和上限（「$18.42 earned out of $75」），页头的卡尾号要和列表里的一致才保存。本季度还没激活时显示「待激活」，跨季度而尚未读到新进度时显示「待同步」。Discover it Chrome、Miles、Secured、Business 没有轮换 5% 类别，不打开返现页，直接显示「不适用」。直接打开这两种页面时，Capital One 会先跳到网站根目录，再由页面自己转过去；插件会等它（最多 5 秒）再读。读取权限限于 `myaccounts.capitalone.com`，激活仍在 Capital One 官网完成。
 4. 每个网站的规则写在 `src/lib/programs.js` 里：要打开哪些页面、等什么出现、要点哪个按钮、怎么判断已登录。
 5. 结果存进 `chrome.storage.local`。会员号和卡号优先保存官网提供的最后 5 位。官网只显示 4 位时保存 4 位。旧的 4 位记录继续可读。
 6. 后台每 6 小时检查一次，按「提前 180 / 60 / 7 天」发通知（可在设置里改）。错过的提醒会补发，每个档位只发一次。券列表超过 30 天没刷新也会提醒；点通知会打开对应网站的账户页面。
@@ -86,13 +88,14 @@
 
 在弹窗的「设置」里开关。访问时刷新**默认开**，只刷新已打开的同步项目，并使用对应的网站读取权限（第一次「一键抓取」时授予，之前什么都不会发生）。开始卡片会说明访问时刷新默认开、可以关。
 
-插件怎么知道你打开了这些网站：在同步、已授权、并且开着访问时刷新的网站上，注册一个很小的内容脚本（`src/page/visit.js`）。页面加载完、或单页网站换了地址时，它通知后台。后台脚本只为这些网站醒来，你浏览别的网站时它不运行；它不监听所有标签页的事件。只有在等你登录（登录后续读、Chase 登录）的那几分钟里，后台才监听标签页事件，用来看那个标签页有没有退出、登录或被关掉，等待结束就不再监听。开关网站、开关访问时刷新、授予或收回权限时，脚本跟着更新；已经打开的页面要刷新一次才会带上它。
+插件怎么知道你打开了这些网站：在同步、已授权、并且开着访问时刷新的网站上（Bilt 除外，见上面 Bilt 一节），注册一个很小的内容脚本（`src/page/visit.js`）。页面加载完、或单页网站换了地址时，它通知后台。后台脚本只为这些网站醒来，你浏览别的网站时它不运行；它不监听所有标签页的事件。只有在等你登录（登录后续读、Chase 登录）的那几分钟里，后台才监听标签页事件，用来看那个标签页有没有退出、登录或被关掉，等待结束就不再监听。开关网站、开关访问时刷新、授予或收回权限时，脚本跟着更新；已经打开的页面要刷新一次才会带上它。
 
 没有定时在后台刷新：这些网站的登录几小时到几天就过期，定时打开的标签页基本只会碰到登录页，等于定时提醒你去登录。所以改为靠「数据该刷新了」的提醒（见下面）。
 
 - **访问这些网站时刷新**：
   - 在 Hyatt 的 My Awards 或 Account Activity 页面上，直接读当前页，不产生额外的网络请求。读的是你正在看的页面，所以只读已经显示出来的内容：不点「Show more」、不滚动。券列表还有「Show more」没展开时，这次读到的列表不完整，不会替换已存的券；完整列表交给下面那种每天一次的后台读取（今天还没刷新过才会开）。Marriott 的券要点按钮才出来，所以不碰你正在看的页面，直接走后台刷新。
   - Chase 只在你正在看的页面上读，不开后台标签页（见上面 Chase 一节）。
+  - Bilt 不读（见上面 Bilt 一节）。
   - 在其他页面上（比如首页），先确认你已登录（Hyatt 页头 `data-locator="account-panel"`、Marriott 页头 `data-testid="common-static-SignInDrawer"` 里有名字），再看这个网站今天（按本地日期）有没有刷新过；都满足时，在后台刷新这个网站。没登录时什么都不做，也不算尝试过（退出登录后页头显示 "Sign In / Join"，2026 年 11 月核对过）。每天第一次打开已登录的 Hyatt 页面时刷新一次。
   - 刚登录也算：同一个标签页 2 分钟内只读一次，但只有真正读到才算；没登录的那次检查不占这 2 分钟。检查还在等页面时你登录了、页面重新加载，检查结束后会对新页面再查一次，所以登录后跳回来的页面会马上刷新。
 - **「该刷新了」提醒**：某个账户的数据超过「设置 › 提醒 › 数据几天没更新就提醒」的天数（默认 30）没更新，发一次系统通知，刷新后重新计时。点这条通知，插件打开那个网站，等你登录这个账户后自动读取（和下面的登录后续读一样；已经登录的话直接读）。没有那个网站的读取权限时只打开网站。

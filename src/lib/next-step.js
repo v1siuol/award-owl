@@ -92,9 +92,10 @@ export function nextStep({ dashboard, busy = false, notifyPromptDone = false }) 
 
   // A site never captured is the next case: its "抓取" asks for the permission itself.
   const captured = new Set(accounts.map((acc) => acc.program));
-  // A permission the user took back is their choice: not asked for here.
-  const ungranted = syncablePrograms(settings)
-    .filter((p) => !grantedPrograms.includes(p.id) && !revokedPrograms.includes(p.id) && captured.has(p.id));
+  // A permission the user took back is their choice: not asked for here. Nor is one for a site a
+  // visit never reads (programs.js refreshOnVisit): its refresh icon asks for it.
+  const ungranted = syncablePrograms(settings).filter((p) => p.refreshOnVisit !== false
+    && !grantedPrograms.includes(p.id) && !revokedPrograms.includes(p.id) && captured.has(p.id));
   if (settings?.autoCapture && ungranted.length) {
     return { kind: 'permission', text: '自动刷新需要读取网站的权限', programs: ungranted.map((p) => p.id),
       action: { type: 'grant', label: '授权', programs: ungranted } };

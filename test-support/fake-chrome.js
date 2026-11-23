@@ -11,6 +11,7 @@ import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
 import { CHASE } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
+import { DISCOVER, discoverRewardsUrl } from '../src/lib/discover.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
@@ -33,6 +34,8 @@ const FAKE_DEFAULTS = {
 export const fake = { ...FAKE_DEFAULTS };
 
 export const fixture = (name) => readFileSync(new URL(`../test/fixtures/${name}.html`, import.meta.url), 'utf8');
+// The Discover card in the summary fixture: its tile's id, the one in its rewards page's address.
+export const DISCOVER_CARD = 'AbC+dEf/123=';
 export const PAGES = {
   [HYATT.awardsUrl]: fixture('hyatt-awards'),
   [HYATT.activityUrl]: fixture('hyatt-activity'),
@@ -56,6 +59,8 @@ export const PAGES = {
   [BILT.activityUrl]: fixture('bilt-activity'),
   [CHASE.selectorUrl]: fixture('chase-account-selector'),
   [CHASE.overviewUrl]: fixture('chase-overview'),
+  [DISCOVER.overviewUrl]: fixture('discover-overview'),
+  [discoverRewardsUrl(DISCOVER_CARD)]: fixture('discover-quarterly'),
 };
 // Chase can land on the active card's home page when a card has already been selected.
 export const REDIRECTS = { [CHASE.selectorUrl]: CHASE.overviewUrl };

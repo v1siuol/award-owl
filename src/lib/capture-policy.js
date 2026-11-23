@@ -53,7 +53,7 @@ export function recordFound(record) {
   return [
     record.account?.memberSuffix && 'member', record.account?.tier && 'tier', record.points?.balance != null && 'balance',
     record.points?.expiresAt && 'expiry', record.points?.lastActivity && 'activity',
-    (record.tierProgress || record.premierProgress) && 'progress', record.sourcePage === 'awards' && 'awards',
+    (record.tierProgress || record.premierProgress || record.discoverQuarterly) && 'progress', record.sourcePage === 'awards' && 'awards',
     Object.keys(record.credits || {}).length > 0 && 'credits', record.chaseCardName && 'cardName',
   ].filter(Boolean);
 }

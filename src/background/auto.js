@@ -150,25 +150,30 @@ function visitTab(tab) {
   });
 }
 
+// Whether a visit to the program's site is read: not one that says it never is (programs.js
+// refreshOnVisit, Bilt).
+const readsVisits = (program) => Boolean(program) && program.refreshOnVisit !== false;
+
 // A page of a supported site has loaded in `tab`, or the site moved it to another address
-// (src/page/visit.js).
+// (src/page/visit.js). A site whose visits are not read has no visit script; a page opened before
+// the script was taken off its site may still send word, and is not read either.
 export async function onPageVisit(tab) {
-  if (tab?.id == null || !programFor(tab.url)) return;
+  if (tab?.id == null || !readsVisits(programFor(tab.url))) return;
   forgetOldVisits();
   if (await signInTab(tab.id)) return;
   visitTab(tab);
 }
 
 // The visit script runs on the sites whose visits are read: synced, granted, with refresh on visit
-// on (settings.autoCapture). Called whenever one of those may have changed; the registration
-// outlives the worker and the browser session.
+// on (settings.autoCapture), whose visits are read at all (readsVisits). Called whenever one of
+// those may have changed; the registration outlives the worker and the browser session.
 const VISIT_SCRIPT_ID = 'visit';
 let syncing = Promise.resolve();
 export function syncVisitScript() {
   syncing = syncing.then(async () => {
     const settings = await loadSettings();
     const matches = [];
-    for (const program of settings.autoCapture ? syncablePrograms(settings) : []) {
+    for (const program of settings.autoCapture ? syncablePrograms(settings).filter(readsVisits) : []) {
       if (await hasHostPermission(program.origins)) matches.push(...program.origins);
     }
     const [current] = await chrome.scripting.getRegisteredContentScripts({ ids: [VISIT_SCRIPT_ID] });

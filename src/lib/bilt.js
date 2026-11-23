@@ -11,8 +11,8 @@
 //   - Rewards Activity (/rewards/activity) lists the last 14 days, newest first, grouped under
 //     date headings ("Yesterday", "November 17, 2026"), with rows such as
 //     "Transferred Bilt Points" / "-10,000 pts" and "Earn Bilt Cash" / "+$4.80".
-//   In a background tab Bilt never loads transactions (neither list above), so one-click reads
-//   Bilt in a foreground tab; see `foregroundRead` in programs.js;
+//   In a background tab Bilt never loads transactions (neither list above), nor the Member ID
+//   below, so Bilt is read only in a foreground tab; see `foregroundRead` in programs.js;
 //   - Account settings › Personal information (/account/personal-information) is the one page with
 //     the account's number: "Member ID" followed by ten digits (<span title="Member ID"> then a
 //     <span> with the number). It also shows the name, date of birth and masked phone and email:

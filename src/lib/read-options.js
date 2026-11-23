@@ -6,8 +6,6 @@
 // Patterns are strings, compiled with new RegExp(pattern, 'i') inside the page.
 //
 // readyMs          ms to wait for `ready` (the worker passes 20000)
-// backgroundReady  `ready` for a tab in the background, when the site shows less there (the
-//                  worker swaps it in; readPage never sees it)
 // ready            { selector?, text?, selectorText?, shadowHost?, all? }: the page is ready when `selector`
 //                  matches (and its text matches `selectorText`), or the page text matches
 //                  `text`; with `all`, both must hold
@@ -79,7 +77,6 @@ const ANCHOR = { id: (v) => isString(v) && /^[a-z]+(?:-[a-z0-9]+)*$/.test(v), se
 const OPTIONS = {
   readyMs: isNumber,
   ready: shape(READY),
-  backgroundReady: shape(READY),
   signedOut: isString,
   open: list(shape(OPEN)),
   expand: isBool,

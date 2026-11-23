@@ -17,6 +17,7 @@ const BRANDS = {
   alaska: { color: '#01426a', initials: 'AS' },
   bilt: { color: '#111111', initials: 'B' },
   chase: { color: '#0f4f9c', initials: 'C' },
+  discover: { color: '#b5480c', initials: 'D' },
 };
 
 // chrome-extension://<id>/_favicon/?pageUrl=…; null where there is no extension (the preview).

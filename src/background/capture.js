@@ -84,9 +84,6 @@ async function captureOnce(tabId, source, deadline,
   // A page the user is looking at is already loaded; a page we just opened may still be rendering.
   const options = { readyMs: 20000, expand: true, maxClicks: 8, ...program.readOptions(tab.url, settings) };
   if (program.anchors) options.anchors = [...(options.anchors || []), ...program.anchors];
-  // A tab in the background may never show what the foreground shows: wait for what it does show.
-  if (options.backgroundReady && !tab.active) options.ready = options.backgroundReady;
-  delete options.backgroundReady;
   if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [] });
   // The user's own tab: read what is shown, click and scroll nothing.
   if (passive) Object.assign(options, { passive: true, expand: false, open: [] });
@@ -369,8 +366,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
       };
       let first = null; // the first page's read, which may pick more pages (program.followUp)
       for (const [index, page] of (followOnly ? [] : program.pages).entries()) {
-        const { label, url, matches, requiresOverviewMember, shouldVisit, foregroundOnly } = page;
-        if (foregroundOnly && !foreground) continue;
+        const { label, url, matches, requiresOverviewMember, shouldVisit } = page;
         currentPage = page.page;
         const settings = await loadSettings();
         checkCaptureDeadline(deadline);
@@ -433,7 +429,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
         currentPage = page.page;
         onPage?.(page.label);
         for (const { url, card } of follow.pages) {
-          const { landed, loadMs } = await load(url);
+          const { landed, loadMs } = await load(url, { via: program.followUp.via });
           const readStarted = Date.now();
           const res = program.isAccountPage(landed)
             ? await capture(tabId, source, deadline, { onPhase: enter, expectedProgram: program.id, matchesPage: program.isAccountPage, another,

@@ -58,6 +58,10 @@ export function todayISO(now = new Date()) {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+export function quarterOf(day) {
+  return day ? `${day.slice(0, 4)} Q${Math.ceil(Number(day.slice(5, 7)) / 3)}` : null;
+}
+
 // Local calendar date of a timestamp (ms or ISO string).
 export function localDateOf(timestamp) {
   const t = typeof timestamp === 'number' ? timestamp : Date.parse(timestamp);

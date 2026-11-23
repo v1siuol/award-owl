@@ -64,6 +64,22 @@ test('a sign-in to add another account waits for any account but the one signed 
   assert.equal(readWanted(['hyatt:1111A'], {}), true);
 });
 
+test('a Chase sign-in whose last read was one card\'s own page still counts as all its cards', () => {
+  const card = (key, group) => ({ program: 'chase', accountKey: key, account: { memberSuffix: key.slice(6, 10) }, chaseGroupAt: group });
+  const records = {
+    'chase:1111': card('chase:1111', 'A'), 'chase:2222': card('chase:2222', 'A'), 'chase:3333': card('chase:3333', 'A'),
+    'chase:1111-2': card('chase:1111-2', 'B'), 'chase:4444': card('chase:4444', 'B'),
+  };
+  // The quarterly follow-up read the Freedom card's home last: the status keeps that card alone.
+  const state = { records, auto: { chase: { lastResult: 'ok', signedInAccounts: ['chase:1111'] } } };
+  const wait = waitTarget(state, 'chase', null, true);
+  assert.deepEqual(wait.from.sort(), ['chase:1111', 'chase:2222', 'chase:3333'], 'the whole sign-in, not the other with the same ending');
+  assert.equal(readWanted(['chase:1111', 'chase:2222', 'chase:3333'], wait), false, 'the same sign-in again');
+  assert.equal(readWanted(['chase:1111-2', 'chase:4444'], wait), true, 'the other sign-in');
+  assert.equal(waitTarget(state, 'chase', 'chase:3333').sawSignedOut, true, 'already signed in as the expected card\'s sign-in');
+  assert.equal(waitTarget(state, 'chase', 'chase:4444').sawSignedOut, false, 'another sign-in has to sign out first');
+});
+
 test('an old account whose site is signed in as another one asks for the switch', () => {
   const records = {
     'hyatt:1111A': hyatt('1111A', undefined, { awardsCapturedAt: '2026-11-20T10:00:00.000Z' }),

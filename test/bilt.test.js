@@ -26,10 +26,10 @@ test('Bilt URL checks and registry', () => {
   assert.equal(isBiltActivityPage('https://www.bilt.com/rewards/activities'), false);
   const bilt = programById('bilt');
   assert.equal(programFor('https://www.bilt.com/rewards/neighborhood'), bilt);
-  assert.equal(bilt.foregroundRead, true, 'Bilt loads transactions only in a visible tab');
-  assert.deepEqual(bilt.pages.map((p) => [p.page, Boolean(p.foregroundOnly), Boolean(p.requiresOverviewMember)]),
-    [['profile', false, false], ['wallet', false, true], ['status', false, true], ['activity', true, true]],
-    'Personal information first, for the Member ID; scheduled background refreshes skip Rewards Activity');
+  assert.equal(bilt.foregroundRead, true, 'Bilt shows the Member ID and transactions only in a visible tab');
+  assert.equal(bilt.refreshOnVisit, false, 'so a visit, which would read it in a background tab, never reads it');
+  assert.deepEqual(bilt.pages.map((p) => [p.page, Boolean(p.requiresOverviewMember)]),
+    [['profile', false], ['wallet', true], ['status', true], ['activity', true]], 'Personal information first, for the Member ID');
   assert.equal(isBiltProfilePage(BILT.profileUrl), true);
   assert.equal(isBiltProfilePage('https://www.bilt.com/account'), false);
   // The settings open over another page, which hands the address back to Personal information.
@@ -159,16 +159,6 @@ test('an activity page that never rendered is a warning, not a failed capture', 
   let state = applyCapture({}, [], activity().record);
   state = applyCapture(state.records, state.history, res.record);
   assert.equal(state.records['bilt:default'].points.expiresAt, '2028-05-17', 'the stored inference is kept');
-});
-
-test('the card says what a background read left out, and how to get it', () => {
-  const hint = (record) => programById('bilt').readHint(record);
-  assert.equal(hint({ credits: { biltCash: { balance: { amount: 1, currency: 'USD' } } }, points: { lastActivity: '2026-11-20' } }), null);
-  assert.equal(hint({ points: { balance: 10 } }).text, '未读到 Bilt Cash、最近消费');
-  assert.equal(hint({ points: { lastActivity: '2026-11-20' } }).text, '未读到 Bilt Cash');
-  assert.match(hint({ points: {} }).tip, /后台刷新读不到.*刷新图标/);
-  const wallet = programById('bilt').readOptions(BILT.walletUrl);
-  assert.deepEqual(wallet.backgroundReady, { selector: wallet.ready.selector, selectorText: wallet.ready.selectorText });
 });
 
 // What readPage hands back from Personal information: only the text the ready pattern matches.

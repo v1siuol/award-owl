@@ -3,10 +3,11 @@
 
 import { rewardParts } from '../../lib/awards.js';
 import { entriesCoverBalance, extraBalances } from '../../lib/balances.js';
-import { localDateOf, spanText } from '../../lib/dates.js';
+import { localDateOf, quarterOf, spanText } from '../../lib/dates.js';
+import { DISCOVER } from '../../lib/discover.js';
 import { expiryIsFar, firstReminderDays } from '../../lib/expiry.js';
 import { pointsExpiryExempt, programById } from '../../lib/programs.js';
-import { chaseQuarter, listed } from '../../lib/chase.js';
+import { listed } from '../../lib/chase.js';
 import { staleAge } from '../../lib/store.js';
 import { accountIssue, agoText, loginText, siteIssue } from '../../lib/next-step.js';
 import { memberText } from '../../lib/mask.js';
@@ -181,9 +182,16 @@ function accountActions(acc, label = acc.programName, { group = null, line = fal
   };
 }
 
+function quarterlyMeter(label, capturedAt, value, max, amount) {
+  return h('div', { class: 'flex-quarter' },
+    h('span', null, label, staleMark(capturedAt)),
+    h('span', null, ui.masked ? '•••' : amount),
+    ui.masked ? null : h('progress', { max, value, 'aria-label': label, 'aria-valuetext': amount }));
+}
+
 function quarterlyCardProgress(account) {
   if (!account.chaseQuarterlyCard || !listed(account)) return null;
-  const quarter = chaseQuarter(ui.dashboard?.today);
+  const quarter = quarterOf(ui.dashboard?.today);
   const progress = account.chaseQuarterlyProgress;
   // The card's line above already names it, when Chase showed its name.
   const label = account.chaseCardName ? `${quarter} 季度 5%` : `Freedom · ${quarter} 季度 5%`;
@@ -195,10 +203,23 @@ function quarterlyCardProgress(account) {
   const max = unit === 'percent' ? 100 : unit === 'cash' ? 75 : 1500;
   const amount = unit === 'percent' ? `${value}%` :
     `${unit === 'cash' ? '返现' : '消费'} ${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
-  return h('div', { class: 'flex-quarter' },
-    h('span', null, label, staleMark(progress.capturedAt)),
-    h('span', null, ui.masked ? '•••' : amount),
-    ui.masked ? null : h('progress', { max, value, 'aria-label': label, 'aria-valuetext': amount }));
+  return quarterlyMeter(label, progress.capturedAt, value, max, amount);
+}
+
+function discoverQuarterlyView(account) {
+  if (account.program !== DISCOVER.id) return null;
+  const quarter = quarterOf(ui.dashboard?.today);
+  const label = `${quarter} 季度 5%`;
+  const progress = account.discoverQuarterly;
+  if (progress?.quarter !== quarter || progress.status !== 'active') {
+    const status = progress?.quarter === quarter ? progress.status : null;
+    return h('div', { class: 'flex-quarter' },
+      h('span', null, label, status && staleMark(progress.capturedAt)),
+      h('span', { class: 'muted' }, status === 'inactive' ? '待激活' : status === 'ineligible' ? '不适用' : '待同步'));
+  }
+  const { earned, cap, capturedAt } = progress;
+  const amount = `返现 ${shownMoney({ amount: earned, currency: 'USD' })} / $${cap.toLocaleString('en-US')}`;
+  return quarterlyMeter(label, capturedAt, earned, cap, amount);
 }
 
 export function chaseGroupView(accounts, handle) {
@@ -284,13 +305,6 @@ function otherAccountView(login) {
     : null;
 }
 
-// What the stored record still lacks (Bilt: what a background read leaves out), the why on hover.
-// The card's refresh icon gets it. Plain text: the saved data is still shown, nothing is urgent.
-function readHintView(acc) {
-  const hint = programById(acc.program)?.readHint?.(acc);
-  return hint ? h('p', { class: 'card-note' }, h('span', { class: 'info', 'data-tip': hint.tip }, hint.text)) : null;
-}
-
 export function accountView(acc, handle = null) {
   const program = programById(acc.program);
   const tracksAwards = program?.tracksAwards !== false;
@@ -317,11 +331,11 @@ export function accountView(acc, handle = null) {
     ),
     otherAccountView([acc]),
     // A record without points is one whose balance the user does not track (United's miles).
-    statsGrid([acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
+    program?.tracksPoints !== false ? statsGrid([acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
       premier ? premierProgressMetric(premier, acc.account?.tier, staleMark(premier.capturedAt ?? acc.capturedAt)) : null,
-      acc.progressOff ? null : tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)),
+      acc.progressOff ? null : tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)) : null,
     quarterlyCardProgress(acc),
-    readHintView(acc),
+    discoverQuarterlyView(acc),
     // No awards: nothing to list, so nothing is said; the card just ends. Only an award list
     // never read, or one read long ago, gets a line, since an empty card can't tell those apart.
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)

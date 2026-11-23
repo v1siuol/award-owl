@@ -3,7 +3,6 @@
 //   /dev/preview.html                 -> one saved Hyatt capture
 //   /dev/preview.html?empty=1         -> nothing saved yet
 //   /dev/preview.html?all=1           -> every site captured (the whole main page at once)
-//   &bilthint=1                       -> ...as a background read leaves Bilt (no Bilt Cash or recent activity)
 //   /dev/preview.html?auto=1          -> auto-capture and 7-day background refresh turned on
 //   /dev/preview.html?perm=0          -> the hyatt.com permission is not granted yet
 //   &grant=0                          -> ...and the user declines it
@@ -33,6 +32,7 @@ import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
 import { CHASE } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
+import { DISCOVER, discoverRewardsUrl } from '../src/lib/discover.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
@@ -53,6 +53,8 @@ const fixtures = {
   [BILT.walletUrl]: await (await fetch('../test/fixtures/bilt-wallet.html')).text(),
   [BILT.activityUrl]: await (await fetch('../test/fixtures/bilt-activity.html')).text(),
   [CHASE.selectorUrl]: await (await fetch('../test/fixtures/chase-account-selector.html')).text(),
+  [DISCOVER.overviewUrl]: await (await fetch('../test/fixtures/discover-overview.html')).text(),
+  [discoverRewardsUrl('AbC+dEf/123=')]: await (await fetch('../test/fixtures/discover-quarterly.html')).text(),
   // One award dated in the past, like Marriott's panel keeps showing after they expire.
   [MARRIOTT.overviewUrl]: (await (await fetch('../test/fixtures/marriott-overview.html')).text()).replace('Expires: Dec 2, 2026', 'Expires: Jul 4, 2026'),
   [HILTON.overviewUrl]: await (await fetch('../test/fixtures/hilton-overview.html')).text(),
@@ -110,13 +112,6 @@ if (params.get('all') === '1') {
       const parsed = captureFixture(url, undefined, overview);
       if (parsed?.ok && !overview) overview = parsed.record;
     }
-  }
-}
-if (params.get('bilthint') === '1') {
-  for (const record of Object.values(state.records).filter((r) => r.program === 'bilt')) {
-    const { biltCash, ...credits } = record.credits || {};
-    record.credits = credits;
-    record.points = { ...record.points, lastActivity: null };
   }
 }
 

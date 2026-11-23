@@ -134,7 +134,7 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
   linksOn.set(CHASE.selectorUrl, [{ label: 'Choose Freedom Flex (...0075)', href: flexHome },
     { label: 'Choose Sapphire Preferred (...2468)', href: `${CHASE.overviewUrl}?AI=100000002` }]);
   PAGES[flexHome] = fixture('chase-overview').replace('Chase Sapphire Preferred® (...2468)', 'Chase Freedom Flex® (...0075)')
-    .replace('36,842', '1,250');
+    .replaceAll('36,842', '1,350');
   panelsOn.set(flexHome, ['Sapphire Preferred (...2468), 36,842 pts', 'Freedom Flex (...0075), 1,250 pts', 'Freedom Unlimited (...6004), 0 pts']);
   metersOn.set(flexHome, { matches: ['$40.00/$75.00'], percent: null });
   // Signed in again, on the card list ("Choose card"), with no card chosen.
@@ -153,7 +153,10 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
     assert.match(log, / page program=chase page=overview ok=true .*source=login-resume follow=1\n/);
     assert.match(log, / run\.start program=chase source=login-resume foreground=true\n/, 'in front: Chase renders its card list slowly or never in the background');
     assert.match(log, / page program=chase page=quarterly ok=true /);
-    assert.match(log, / login\.resume program=chase changes=3$/m, 'the resume count includes the card list');
+    const { details } = oneClickStatus(session.dump().lastOneClick);
+    assert.equal(details[0].items.length, 4);
+    assert.equal(details[0].items[3], '积分 +100（1,250 → 1,350）');
+    assert.match(log, / login\.resume program=chase changes=4$/m, 'the resume count includes the card list and quarterly page');
   } finally {
     await send({ type: 'cancelChaseLogin' });
     await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });

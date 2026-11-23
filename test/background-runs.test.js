@@ -12,6 +12,7 @@ import { OUTLINE_CHARS, OUTLINES_TOTAL_CHARS, keepPageOutline } from '../src/bac
 import { CHASE } from '../src/lib/chase.js';
 import { addMonths, todayISO } from '../src/lib/dates.js';
 import { DELTA } from '../src/lib/delta.js';
+import { DISCOVER, discoverRewardsUrl } from '../src/lib/discover.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
@@ -19,8 +20,8 @@ import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS } from '../src/lib/programs.js';
 
 import {
-  PAGES, REDIRECTS, USER_TAB, activate, blockedOn, cleared, fake, fixture, injections, local, notifications, readAll, reset, send, session,
-  tabs,
+  DISCOVER_CARD, PAGES, REDIRECTS, USER_TAB, activate, blockedOn, cleared, fake, fixture, injections, local, movesOn, notifications, readAll, reset, send,
+  session, tabs,
 } from '../test-support/fake-chrome.js';
 
 beforeEach(() => reset());
@@ -73,6 +74,50 @@ test('one click reads every selected program and saves one account each', async 
   assert.equal(chase.accountKey, 'chase:2468');
   assert.equal(chase.points.balance, 36_842);
   assert.equal(chase.points.expiresAt, null);
+});
+
+test('Discover reads the summary, then each Discover card\'s rewards page in the same tab, and keeps progress with its card', async () => {
+  const refresh = async () => (await send({ type: 'oneClick', programIds: [DISCOVER.id] })).results[0];
+  const saved = (ending) => local.dump().records[`discover:${ending}`]?.discoverQuarterly;
+  const rewardsUrl = discoverRewardsUrl(DISCOVER_CARD);
+  assert.equal((await refresh()).result, 'ok');
+  assert.deepEqual(injections.map(({ expectedPage }) => expectedPage), [DISCOVER.overviewUrl, rewardsUrl]);
+  assert.equal(injections[0].id, injections[1].id);
+  assert.equal(saved('4321').earned, 18.42);
+  assert.deepEqual(Object.keys(local.dump().records).filter((key) => key.startsWith('discover:')), ['discover:4321']);
+  assert.match((await refresh()).text, /本次无变化/);
+
+  PAGES[DISCOVER.overviewUrl] = PAGES[DISCOVER.overviewUrl].replaceAll('4321', '5678');
+  PAGES[rewardsUrl] = PAGES[rewardsUrl].replace('4321', '5678').replace('$18.42', '$20.00');
+  assert.equal((await refresh()).result, 'ok');
+  assert.equal(saved('5678').earned, 20);
+  assert.equal(saved('4321').earned, 18.42);
+
+  // A rewards page of another card than the summary listed: nothing is saved for either.
+  PAGES[rewardsUrl] = PAGES[rewardsUrl].replace('5678', '1111').replace('$20.00', '$21.00');
+  assert.equal((await refresh()).result, 'partial');
+  assert.equal(saved('5678').earned, 20);
+  assert.equal(saved('1111'), undefined);
+
+  PAGES[rewardsUrl] = '<main><p>Loading…</p></main>';
+  assert.equal((await refresh()).result, 'partial');
+  assert.equal(saved('5678').earned, 20);
+  const { text } = await send({ type: 'debugLog' });
+  assert.match(text, /page program=discover page=quarterly ok=true .*found=member,progress/);
+  assert.doesNotMatch(text, /18\.42|20\.00|4321|5678|AbC/);
+});
+
+test("Discover waits while Capital One sends a card's rewards page through its root first", async () => {
+  const root = 'https://myaccounts.capitalone.com/';
+  const rewardsUrl = discoverRewardsUrl(DISCOVER_CARD);
+  REDIRECTS[rewardsUrl] = root;
+  movesOn.set(root, rewardsUrl);
+  const [run] = (await send({ type: 'oneClick', programIds: [DISCOVER.id] })).results;
+  assert.equal(run.result, 'ok');
+  assert.equal(local.dump().records['discover:4321'].discoverQuarterly.earned, 18.42);
+
+  movesOn.delete(root);
+  assert.equal((await send({ type: 'oneClick', programIds: [DISCOVER.id] })).results[0].result, 'partial', 'left on the root: not read');
 });
 
 test("a card's own button reads only its site", async () => {
@@ -295,7 +340,7 @@ test('the debug log describes the runs without anything personal', async () => {
   assert.ok(injections.find(({ url }) => url === HYATT.awardsUrl).anchors.includes('description'), 'the parser markers are counted on the page');
   assert.match(text, / awards\.apply program=hyatt source=one-click action=replace reason=current-list /, 'every program with awards, not just Hilton');
   assert.match(text, / awards\.apply program=marriott /);
-  assert.doesNotMatch(text, / awards\.apply program=(?:united|bilt|chase) /, 'programs without an award list log none');
+  assert.doesNotMatch(text, / awards\.apply program=(?:united|bilt|chase|discover) /, 'programs without an award list log none');
 
   // Log lines carry today's timestamp, so dates are only a leak when they are not today.
   const stamps = new Set(text.match(/\d{4}-\d{2}-\d{2}(?= \d{2}:)/g));
@@ -420,7 +465,9 @@ test('全选 / 全不选 sets every site in one save', async () => {
   const all = await send({ type: 'setSyncPrograms', programIds: [...PROGRAMS.map((p) => p.id), 'unknown'] });
   assert.deepEqual(all.dashboard.settings.syncPrograms, PROGRAMS.map((p) => p.id));
   const { text } = await send({ type: 'debugLog' });
-  assert.match(text, / settings disabled=hyatt,marriott,.*,chase\n.* settings enabled=hyatt,marriott,.*,chase/s);
+  const ids = PROGRAMS.map((p) => p.id).join(',');
+  assert.ok(text.includes(` settings disabled=${ids}\n`));
+  assert.ok(text.includes(` settings enabled=${ids}\n`));
 });
 
 test('with notifications off nothing pops up, and turning them back on brings no burst of old reminders', async () => {

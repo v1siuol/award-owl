@@ -4,17 +4,18 @@
 // pages:       the account pages a refresh opens, in order. The first one must carry the
 //              account header; a refresh stops there if it fails (usually signed out).
 //              Optional per page: requiresOverviewMember, shouldVisit(record),
-//              foregroundOnly, returnsToAccount (a note when the site sends the tab back to
+//              returnsToAccount (a note when the site sends the tab back to
 //              an account page because this page has nothing to show), progressOnly (the page
 //              is read only for tier progress: skipped for an account whose progress the user
 //              does not track, record.progressOff), via(url) (an address the site may send the
 //              tab to first, and leaves for the page by itself: the run waits a few seconds for
 //              the tab to move on before it reads).
-// followUp:    { page, label, pick({ read, parsed }) }: pages a run reads after its first, in its
+// followUp:    { page, label, pick({ read, parsed }), via? }: pages a run reads after its first, in its
 //              own tab, picked from what the first one showed: pick gives { pages: [{ url, card }],
 //              back } (read each page for its card, passed to parse as followCard, with nothing
-//              opened on it; then load back without reading it) or null. Chase: each Freedom Flex
+//              opened on it; then load back without reading it) or null; via as for pages. Chase: each Freedom Flex
 //              or Freedom card's home, for its quarterly progress, then the card that was selected.
+//              Discover: each Discover card's rewards page on Capital One, for its 5% calendar.
 // readOptions: what readPage should wait for and click on a given page (contract: read-options.js).
 // signedIn:    a selector whose text is the member's name when signed in, and says
 //              "Sign In / Join" when not.
@@ -22,17 +23,18 @@
 // Optional hooks, so shared code never asks which program it is looking at:
 // balances:       money or counts kept under record.credits besides the points balance
 //                 ({ key, label, changeLabel?, exportType, money?, entriesCoverBalance? }).
+// tracksPoints:   false for cards that only track quarterly cashback, with no points box.
 // openTabBalance: read the points balance from an account page the user already has open when
 //                 the background tab could not ({ note, replacesWarning }).
 // preferOpenTab: for a single-page program, try an already open account page first.
-// readHint(record): { text, tip } for the card when the stored record still lacks something (the way
-//                 to get it in the tip), or null.
 // anchors:        [{ id, selector }]: the page markers the parser reads, counted on every page for the
 //                 debug log (read-options.js), so a renamed marker shows up as a count of 0.
 // visitInPlace(url): what a visit to `url` reads in the user's own tab: options for the capture
 //                 ({} for none), or null when it reads nothing there. A program with it never has a
 //                 visit read in a background tab (background/auto.js). Without it, a visit reads an
 //                 account page in place when it needs nothing opened, else in a background tab.
+// refreshOnVisit: false for a site a visit never reads, in place or in a background tab: it is read
+//                 only when the user asks (background/auto.js registers no visit script there).
 
 import { ALASKA, alaskaReadOptions, alaskaSignedIn, isAlaskaOverview, isAlaskaUrl, isAlaskaWallet, parseAlaskaPage } from './alaska.js';
 import { AMERICAN, americanReadOptions, americanSignedIn, isAmericanOverview, isAmericanTravelCredits,
@@ -43,6 +45,8 @@ import {
 } from './bilt.js';
 import { CHASE, chaseQuarterlyReads, chaseReadOptions, chaseSignedIn, chaseVisitInPlace, isChaseAccountPage, parseChasePage } from './chase.js';
 import { DELTA, deltaReadOptions, deltaSignedIn, isDeltaCertificates, isDeltaOverview, isDeltaUrl, parseDeltaPage } from './delta.js';
+import { DISCOVER, discoverQuarterlyReads, discoverReadOptions, discoverSignedIn, isDiscoverOverview, isDiscoverQuarterly, isDiscoverUrl,
+  isDiscoverWaypoint, parseDiscoverPage } from './discover.js';
 import { HILTON, hiltonReadOptions, hiltonSignedIn, isHiltonAccountPage, isHiltonUrl, parseHiltonPage } from './hilton.js';
 import { HYATT, isAccountOverviewPage, isActivityPage, isAwardsPage, isHyattUrl, parseHyattPage } from './hyatt.js';
 import { IHG, ihgReadOptions, ihgSignedIn, isIhgActivityPage, isIhgAwardsPage, isIhgElite,
@@ -275,19 +279,20 @@ const bilt = {
   openUrl: BILT.walletUrl,
   isSiteUrl: isBiltUrl,
   isAccountPage: (url) => isBiltProfilePage(url) || isBiltStatusPage(url) || isBiltWalletPage(url) || isBiltActivityPage(url),
-  // In a background tab Bilt loads points, status and Bilt Cash, but never transactions: neither
-  // Wallet's card "Recent activity" nor Rewards Activity. So one-click reads Bilt in a foreground
-  // tab (and hands the user's tab back after); scheduled refreshes stay in the background, read
-  // Wallet only, and keep the stored activity date.
+  // A background tab never shows whose account it is: Personal information shows the "Member ID"
+  // label there but never the number (checked November 2026: not in the page, its text or its
+  // data, after 40 seconds). Nor does Bilt load transactions there (Wallet's card "Recent
+  // activity", Rewards Activity). So Bilt is read only in a foreground tab, when the user asks
+  // (and the user's tab is handed back after): a visit never reads it.
   foregroundRead: true,
+  refreshOnVisit: false,
   // Only Personal information shows the Member ID, so it comes first and says whose account the
-  // other two pages are (requiresOverviewMember): several people's Bilt accounts stay apart.
+  // other pages are (requiresOverviewMember): several people's Bilt accounts stay apart.
   pages: [
     { page: 'profile', label: 'Personal information', url: BILT.profileUrl, matches: isBiltProfilePage, via: isBiltProfileWaypoint },
     { page: 'wallet', label: 'Wallet', url: BILT.walletUrl, matches: isBiltWalletPage, requiresOverviewMember: true },
     { page: 'status', label: 'Status Tracker', url: BILT.statusUrl, matches: isBiltStatusPage, requiresOverviewMember: true, progressOnly: true },
-    { page: 'activity', label: 'Rewards Activity', url: BILT.activityUrl, matches: isBiltActivityPage, foregroundOnly: true,
-      requiresOverviewMember: true },
+    { page: 'activity', label: 'Rewards Activity', url: BILT.activityUrl, matches: isBiltActivityPage, requiresOverviewMember: true },
   ],
   // Wait for both the account menu's points value and the page's own content: the activity list
   // briefly shows an empty state while loading, and the menu values arrive separately.
@@ -305,25 +310,12 @@ const bilt = {
     // "Yesterday" or "November 18, 2026" (the newest rows have the first two, checked November 2026).
     const cash = '(?=[\\s\\S]*redeem your bilt cash\\s*\\$\\s?(?!0+(?:\\.0+)?(?![\\d.,]))\\d)';
     const recent = '(?:(?![\\s\\S]*recent activity)|(?=[\\s\\S]*recent activity\\s+view all\\s+(?:[a-z]+ \\d{1,2}, \\d{4}|today|yesterday)\\b))';
-    // A background tab never gets Bilt Cash or the card's recent activity: waiting for them there
-    // only ran out the 20 seconds. The menu's points value is all a background read waits for.
-    return { ready: { ...menu, text: `^${cash}${recent}` },
-      backgroundReady: { selector: menu.selector, selectorText: menu.selectorText }, expand: false };
+    return { ready: { ...menu, text: `^${cash}${recent}` }, expand: false };
   },
   signedIn: { selector: 'a[href="/rewards/activity"], a[href="/account/status-tracker"]' },
   parse: parseBiltPage,
   tracksAwards: false,
   balances: [{ key: 'biltCash', label: 'Bilt Cash', exportType: 'bilt-cash-balance', money: true }],
-  // What a background read (a scheduled or visit refresh) leaves out: a short warning on the card,
-  // the why in its hover text.
-  readHint(record) {
-    const missing = [!record.credits?.biltCash && 'Bilt Cash', !record.points?.lastActivity && '最近消费'].filter(Boolean);
-    if (!missing.length) return null;
-    return {
-      text: `未读到 ${missing.join('、')}`,
-      tip: 'Bilt 只在打开的页面里显示 Bilt Cash 和消费记录，后台刷新读不到；没有最近消费也就推算不了积分过期日。点卡片右上角的刷新图标会在前台读一次 Bilt。',
-    };
-  },
   inferredNote: (lastActivity) => `最近一次账户活动 ${lastActivity} + 18 个月。只算交房租、Bilt 卡消费、兑换或转出积分、Bilt 抽奖；合作方送的积分不算。`,
   inactivityRule: '连续 18 个月没有账户活动（交房租、Bilt 卡消费、兑换或转出积分），积分才会过期',
   pointsNote: 'Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点卡片上的刷新图标会按最近的消费、转点和兑换推算。',
@@ -356,7 +348,28 @@ const chase = {
   pointsNeverExpireLabel: '账户正常开放期间不过期',
 };
 
-export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt, chase];
+const isDiscoverAccountPage = (url) => isDiscoverOverview(url) || isDiscoverQuarterly(url);
+const discover = {
+  id: DISCOVER.id,
+  name: DISCOVER.name,
+  site: 'myaccounts.capitalone.com',
+  origins: DISCOVER.origins,
+  openUrl: DISCOVER.overviewUrl,
+  isSiteUrl: isDiscoverUrl,
+  isAccountPage: isDiscoverAccountPage,
+  // matches: the cards' rewards pages too, which the follow-up reads (a read counts only a program's
+  // pages as account pages).
+  pages: [{ page: 'overview', label: 'Account Summary', url: DISCOVER.overviewUrl, matches: isDiscoverAccountPage, via: isDiscoverWaypoint }],
+  // Each Discover card's rewards page, for its 5% cash back calendar (discover.js discoverQuarterlyReads).
+  followUp: { page: 'quarterly', label: '5% Cash Back Calendar', pick: discoverQuarterlyReads, via: isDiscoverWaypoint },
+  readOptions: discoverReadOptions,
+  signedIn: discoverSignedIn,
+  parse: parseDiscoverPage,
+  tracksAwards: false,
+  tracksPoints: false,
+};
+
+export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt, chase, discover];
 export const ALL_ORIGINS = PROGRAMS.flatMap((p) => p.origins);
 export function selectedPrograms(settings) {
   const ids = Array.isArray(settings?.syncPrograms) ? settings.syncPrograms : [];

@@ -4,9 +4,11 @@
 // the parts each site's options rely on (the selectors and texts named there), not saved pages.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { CHASE, chaseReadOptions, chaseSignedIn, parseChasePage } from '../src/lib/chase.js';
+import { DISCOVER, discoverReadOptions, discoverRewardsUrl, parseDiscoverPage } from '../src/lib/discover.js';
 import { MARRIOTT, MARRIOTT_POINTS_BALANCE } from '../src/lib/marriott.js';
 import { programById } from '../src/lib/programs.js';
 import { unitedReadOptions } from '../src/lib/united.js';
@@ -16,6 +18,35 @@ import { useInstantClock } from '../test-support/instant-clock.js';
 
 const CHASE_HOME = CHASE.overviewUrl;
 const read = (url, options) => readPage({ ...options, expectedPage: url });
+
+test('Discover waits for the current quarter, takes a scoped snapshot and leaves activation buttons alone', async (t) => {
+  useInstantClock(t);
+  const url = discoverRewardsUrl('AbC+dEf/123=');
+  const html = readFileSync(new URL('./fixtures/discover-quarterly.html', import.meta.url), 'utf8');
+  const { document } = useDom(t, { url, html: `${html}<aside>Unrelated account details</aside>` });
+  let clicked = false;
+  document.querySelector('.activate-btn').addEventListener('click', () => { clicked = true; });
+
+  const page = await read(url, discoverReadOptions(url));
+  assert.equal(page.ready, true);
+  assert.deepEqual([page.anchors.card, page.anchors['current-quarter']], [1, 1]);
+  assert.doesNotMatch(page.html, /Unrelated account details|July-September|January-March/);
+  assert.equal(parseDiscoverPage({ ...page, followCard: '4321' }).record.discoverQuarterly.earned, 18.42);
+  assert.equal(clicked, false);
+});
+
+test('Discover snapshots only the Discover tiles of the Capital One summary', async (t) => {
+  useInstantClock(t);
+  const url = DISCOVER.overviewUrl;
+  const html = readFileSync(new URL('./fixtures/discover-overview.html', import.meta.url), 'utf8');
+  useDom(t, { url, html });
+
+  const page = await read(url, discoverReadOptions(url));
+  assert.equal(page.ready, true);
+  assert.deepEqual([page.anchors.account, page.anchors['discover-card']], [2, 1]);
+  assert.doesNotMatch(page.html, /Venture|8765/);
+  assert.deepEqual(parseDiscoverPage(page).cards, [{ id: 'AbC+dEf/123=', suffix: '4321' }]);
+});
 
 // Chase's rewards home (November 2026): the selected card's heading and balance in the page, the
 // quarterly tracker in a tile, and in the header's shadow root the "Choose account" button. The

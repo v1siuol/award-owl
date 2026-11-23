@@ -1,4 +1,4 @@
-import { localDateOf } from './dates.js';
+import { localDateOf, quarterOf } from './dates.js';
 import { compatibleMemberSuffix } from './member-suffix.js';
 
 const CHASE_ORIGIN = 'https://ultimaterewardspoints.chase.com';
@@ -140,11 +140,6 @@ const quarterMeter = {
   text: `${CASH}|${SPEND}|${MAXIMUM}`,
 };
 
-export function chaseQuarter(day) {
-  if (!day) return null;
-  return `${day.slice(0, 4)} Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
-}
-
 function quarterlyProgress(snapshot, capturedAt) {
   if (!snapshot) return null;
   const amounts = new Map();
@@ -160,7 +155,7 @@ function quarterlyProgress(snapshot, capturedAt) {
   const unit = amounts.has('spend') ? 'spend' : amounts.has('cash') ? 'cash' : 'percent';
   const value = amounts.get(unit) ?? snapshot.percent;
   return Number.isFinite(value) && value >= 0 && (unit !== 'percent' || value <= 100)
-    ? { unit, value, quarter: chaseQuarter(localDateOf(capturedAt)), capturedAt } : null;
+    ? { unit, value, quarter: quarterOf(localDateOf(capturedAt)), capturedAt } : null;
 }
 
 const CHOOSE_ACCOUNT = 'card-selector button.card-selector-button[wa_lnk="cc_cardselector_open"]';

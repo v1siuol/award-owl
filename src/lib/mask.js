@@ -51,6 +51,7 @@ export function maskRecords(records) {
       accountKey,
       account: { ...account, ...(account?.memberSuffix && { memberSuffix: '*****' }) },
       ...(record.chaseQuarterlyProgress && { chaseQuarterlyProgress: null }),
+      ...(record.discoverQuarterly?.status === 'active' && { discoverQuarterly: { ...record.discoverQuarterly, earned: null, cap: null } }),
       ...(record.points && { points: { ...record.points, balance: null } }),
       ...(record.tierProgress?.eligibleSpend != null && { tierProgress: { ...record.tierProgress, eligibleSpend: null } }),
       awards: (record.awards || []).map((a) => (a.amount != null ? { ...a, amount: null } : a)),

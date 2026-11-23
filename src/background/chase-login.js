@@ -10,7 +10,7 @@ import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY, isChaseAccountPage, isChaseR
 import { memberText } from '../lib/mask.js';
 import { readWanted, waitTarget } from '../lib/signed-in.js';
 import { canSyncProgram, programById } from '../lib/programs.js';
-import { recordFound } from '../lib/capture-policy.js';
+import { programSummary, recordFound } from '../lib/capture-policy.js';
 import { captureCurrentPage, readAccountPages } from './capture.js';
 import { showTab } from './tabs.js';
 import { logEvent } from './debug.js';
@@ -206,13 +206,14 @@ function readPending(pending) {
           : `读到的是另一个 Chase 账号${which}，已保存到它的卡片。在 Chase 官网退出、换成要更新的账号登录后会自动读取。` };
     }
     if (result.ok) {
+      const program = programById(CHASE.id);
       // A Freedom Flex or Freedom shows its quarterly progress only on its own home: read that in a background
       // tab, and go back to the card that was chosen (programs.js followUp). The sign-in tab stays.
       const more = result.follow
-        ? await readAccountPages(programById(CHASE.id), 'login-resume', undefined, { another: Boolean(pending.another), follow: result.follow })
+        ? await readAccountPages(program, 'login-resume', undefined, { another: Boolean(pending.another), follow: result.follow })
           .catch(() => null)
         : null;
-      if (more?.changes?.length) result.changes = [...(result.changes || []), ...more.changes];
+      const changes = [...result.changes, ...(more?.changes || [])];
       const finishedAt = new Date().toISOString();
       await updateAuto(CHASE.id, {
         lastAttemptAt: finishedAt, lastSuccessAt: finishedAt, lastResult: 'ok', lastBlockedPage: null, lastTimeout: null,
@@ -221,10 +222,13 @@ function readPending(pending) {
         if (!sameAttempt(pending, await loginState())) return;
         const warnings = result.record.warnings || [];
         // Signed in to add another Chase sign-in, and every card read is new: that sign-in was added.
-        const added = pending.another && result.created?.length && result.accounts?.every((key) => result.created.includes(key))
-          ? `已添加 Chase 账号（${chaseCardsText(result.created)}）。` : '';
-        await saveResumedResult({ programId: CHASE.id, programName: CHASE.name, ok: true, result: 'ok', text: `${added}Chase 可用积分已更新。`,
-          changes: result.changes, steps: warnings.length ? [{ page: 'overview', ok: true, warnings }] : [] }, CHASE, 'Chase');
+        if (pending.another && result.created?.length && result.accounts?.every((key) => result.created.includes(key))) {
+          changes.unshift(`已添加 Chase 账号（${chaseCardsText(result.created)}）`);
+        }
+        const steps = [{ page: 'overview', ok: true, warnings }];
+        const summary = programSummary(program, { result: 'ok', steps, changes });
+        await saveResumedResult(summary, program, 'Chase');
+        logEvent('login.resume', { program: CHASE.id, changes: changes.length });
         await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: null });
         await chrome.alarms.clear(CHASE_LOGIN_ALARM);
       });

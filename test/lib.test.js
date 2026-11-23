@@ -358,7 +358,7 @@ test('manifest points at files that exist and asks for narrow permissions', () =
   assert.ok(!manifest.permissions.includes('tabs'));
   assert.ok(!manifest.permissions.includes('activeTab'), 'every read goes through the opt-in site permission');
   assert.equal(manifest.host_permissions, undefined, 'no host access until the user opts in');
-  assert.deepEqual(manifest.optional_host_permissions, ['https://*.hyatt.com/*', 'https://*.marriott.com/*', 'https://*.hilton.com/*', 'https://*.ihg.com/*', 'https://www.united.com/*', 'https://www.delta.com/*', 'https://www.aa.com/*', 'https://www.alaskaair.com/*', 'https://www.bilt.com/*', 'https://ultimaterewardspoints.chase.com/*']);
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*.hyatt.com/*', 'https://*.marriott.com/*', 'https://*.hilton.com/*', 'https://*.ihg.com/*', 'https://www.united.com/*', 'https://www.delta.com/*', 'https://www.aa.com/*', 'https://www.alaskaair.com/*', 'https://www.bilt.com/*', 'https://ultimaterewardspoints.chase.com/*', 'https://myaccounts.capitalone.com/*']);
   assert.equal(manifest.content_scripts, undefined);
 });
 

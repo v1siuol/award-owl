@@ -62,6 +62,20 @@ function progressChanges(before, after) {
 
 export const captureChanges = (saved, today, settings) => captureChangeDetails(saved, today, settings).changes;
 
+function quarterlyCashbackChange(before, after) {
+  if (!after) return null;
+  const sameQuarter = before?.quarter === after.quarter;
+  if (sameQuarter && before.status === after.status && before.earned === after.earned && before.cap === after.cap) return null;
+  const label = `${after.quarter} 季度 5%`;
+  if (after.status === 'inactive') return `${label} 待激活`;
+  if (after.status === 'ineligible') return `${label} 不适用`;
+  const dollars = (amount) => creditAmount({ amount, currency: 'USD' });
+  const earned = dollars(after.earned);
+  return sameQuarter && before.status === 'active' && before.earned !== after.earned
+    ? `${label} 返现 ${dollars(before.earned)} → ${earned}`
+    : `${label} 返现 ${earned} / ${dollars(after.cap)}`;
+}
+
 export function captureChangeDetails(saved, today, settings) {
   const { before, after } = saved;
   const changes = [];
@@ -94,6 +108,8 @@ export function captureChangeDetails(saved, today, settings) {
   }
 
   changes.push(...balanceChanges(before, after));
+  const cashback = quarterlyCashbackChange(before?.discoverQuarterly, after.discoverQuarterly);
+  if (cashback) changes.push(cashback);
   // Tier progress the user does not track (record.progressOff) is not news.
   if (!after.progressOff) changes.push(...progressChanges(before, after));
 

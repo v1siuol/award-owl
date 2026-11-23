@@ -63,10 +63,11 @@ test('reads in front take turns across runs: a card refresh and the read after a
 test('the worker hears of tabs only while a sign-in waits, and of visits only on the sites whose visits it reads', async () => {
   const listening = () => [chrome.tabs.onUpdated.listeners.length, chrome.tabs.onRemoved.listeners.length];
   const matches = () => contentScripts.get('visit')?.matches ?? [];
-  // Every site selected and granted, refresh on visit on (reset): the visit script runs on all of them.
+  // Every site selected and granted, refresh on visit on (reset): the visit script runs on all of
+  // them but Bilt, which a visit never reads.
   assert.deepEqual(listening(), [0, 0], 'no listener for the tabs the user browses');
   assert.deepEqual(contentScripts.get('visit').js, ['src/page/visit.js']);
-  assert.deepEqual(matches(), PROGRAMS.flatMap((program) => program.origins));
+  assert.deepEqual(matches(), PROGRAMS.filter((program) => program.id !== BILT.id).flatMap((program) => program.origins));
 
   // A sign-in wait: its tab's events, until it ends.
   fake.signedIn = async () => false;
@@ -188,38 +189,27 @@ test('a visit refresh waits for the sign-in, and runs as soon as the user has si
   }
 });
 
-test('Bilt read in a background tab waits only for what Bilt shows there', async () => {
+test('a visit to bilt.com reads nothing: Bilt is read in front, when the user asks', async () => {
   await readAll();
-  const onUpdated = tabEvent;
-  const walletReads = () => injections.filter(({ url }) => url === BILT.walletUrl);
-  const foreground = walletReads().at(-1);
-  assert.match(foreground.readyText, /redeem your bilt cash/, 'one-click reads Bilt in front and waits for Bilt Cash');
+  const walletRead = injections.filter(({ url }) => url === BILT.walletUrl).at(-1);
+  assert.match(walletRead.readyText, /redeem your bilt cash/, 'one-click reads Bilt in front and waits for Bilt Cash');
   const long = '2019-06-01T00:00:00.000Z';
-  const { records, autoRefresh } = local.dump();
-  // A fresh Bilt read (the stored one dropped), so the read has something new to say.
-  for (const [key, record] of Object.entries(records)) if (record.program === 'bilt') delete records[key];
-  await local.set({ records, autoRefresh: { ...autoRefresh, bilt: { lastAttemptAt: long, lastResult: 'ok' } } });
+  await local.set({ autoRefresh: { ...local.dump().autoRefresh, bilt: { lastAttemptAt: long, lastResult: 'ok' } } });
   await send({ type: 'saveSettings', settings: { autoCapture: true } });
   const home = { id: fake.nextTab++, url: 'https://www.bilt.com/', status: 'complete', active: true };
   tabs.set(home.id, home);
-  activate(home.id);
-  const before = walletReads().length;
+  const [read, opened] = [injections.length, fake.nextTab];
   try {
-    await onUpdated(home.id, { status: 'complete' }, { ...home });
-    for (let i = 0; i < 200 && walletReads().length === before; i += 1) await new Promise(setImmediate);
-    assert.equal(walletReads().length, before + 1, 'a visit refresh read Wallet in a background tab');
-    assert.equal(walletReads().at(-1).readyText, undefined, 'no waiting for Bilt Cash there');
-    for (let i = 0; i < 100 && !session.dump().lastOneClick?.background; i += 1) await new Promise(setImmediate);
-    const shown = session.dump().lastOneClick;
-    assert.deepEqual([shown.background, shown.latestProgramId, shown.results[0].programId], [true, 'bilt', 'bilt'],
-      "the popup's result box gets the read the user did not start");
-    assert.equal(notifications.filter(({ id }) => id.includes('bilt')).length, 0, 'and no notification');
-    const status = oneClickStatus(shown, local.dump().settings);
-    assert.match(status.text, /^后台/);
+    await tabEvent(home.id, { status: 'complete' }, { ...home });
+    // A page opened before the visit script left bilt.com may still send word.
+    await send({ type: 'pageVisit' }, { id: 'award-owl', tab: { ...home }, frameId: 0 });
+    for (let i = 0; i < 50; i += 1) await new Promise(setImmediate);
+    assert.equal(injections.length, read, 'nothing is read, in the page or in a background tab');
+    assert.equal(fake.nextTab, opened, 'no tab is opened');
+    assert.equal(local.dump().autoRefresh.bilt.lastAttemptAt, long, 'and nothing counts as an attempt');
   } finally {
     tabs.delete(home.id);
     await tabRemoved(home.id);
-    activate(USER_TAB.id);
     await send({ type: 'saveSettings', settings: { autoCapture: false } });
   }
 });

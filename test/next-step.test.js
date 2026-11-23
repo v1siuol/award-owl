@@ -67,6 +67,8 @@ test('then a missing permission for refresh on visit, a site never captured, and
   assert.equal(step({ settings: { autoCapture: false }, granted: [] }, { notifyPromptDone: true }), null,
     'without refresh on visit, one-click asks for the permission itself');
   assert.notEqual(step({ granted: [], revoked: ['hyatt'] }).kind, 'permission', 'not for a permission the user took back');
+  assert.notEqual(step({ settings: { syncPrograms: ['bilt'] }, accounts: [account('bilt')], granted: [] }).kind, 'permission',
+    'nor for Bilt, which a visit never reads');
   assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta'] }, granted: ['hyatt'] }).kind, 'new-program',
     'a site never captured asks for its permission when it is first captured');
 

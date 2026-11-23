@@ -85,6 +85,7 @@ const entry = oneOf('toolbar', 'setup', 'account', 'hint', 'regrant');
 const EVENTS = {
   'run.join': { program, source: code, running: code },
   'login.wait': { program, phase: oneOf('started', 'retargeted', 'other-account'), targetedAccount: bool, targetedAnother: bool },
+  'login.resume': { program, changes: count },
   'capture.click': { entry, scope: oneOf('all', 'selected'), requested: programs, eligible: programs },
   'capture.dispatch': { programs, reason: oneOf('start', 'joined', 'no-selection', 'no-permission') },
   'capture.save': { program, source: code, created: count, updated: count },

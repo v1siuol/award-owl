@@ -79,14 +79,23 @@ export function readWanted(keys, wait) {
   return true;
 }
 
+// `keys` and every card of the stored sign-ins they belong to. A Chase read of one card's own page
+// (the quarterly follow-up, a visit to a card's home) saves that card alone, so the site's status
+// keeps its one key, though the site is signed in to the card's whole group.
+function wholeSignIns(state, programId, keys) {
+  if (!keys.length) return keys;
+  const logins = loginsOf({ id: programId }, Object.values(state.records || {})).filter((login) => isIn(login, keys));
+  return [...new Set([...keys, ...logins.flat().map((acc) => acc.accountKey)])];
+}
+
 // What a sign-in wait waits for, and whether it has already seen the site signed out. expect (an
-// account key): that account; signed out, or already signed in as it, there is no sign-out to wait
-// for. another: the user signs in to another account, to add it (or one stored), so the one signed
-// in now (from) has to sign out first. Neither: {}, anyone. state: the worker's (auto: each site's
-// refresh status).
+// account key): that account; signed out, or already signed in as its sign-in, there is no
+// sign-out to wait for. another: the user signs in to another account, to add it (or one stored),
+// so the sign-in now (from: all its keys) has to sign out first. Neither: {}, anyone. state: the
+// worker's (records; auto: each site's refresh status).
 export function waitTarget(state, programId, expect = null, another = false) {
   const status = state.auto?.[programId];
-  const signedIn = status?.lastResult === 'login-needed' ? [] : status?.signedInAccounts || [];
+  const signedIn = wholeSignIns(state, programId, status?.lastResult === 'login-needed' ? [] : status?.signedInAccounts || []);
   if (expect) return { expect, sawSignedOut: !signedIn.length || readExpected(signedIn, expect) };
   if (another) return { another: true, from: signedIn, sawSignedOut: !signedIn.length };
   return {};
