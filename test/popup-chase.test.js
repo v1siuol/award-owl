@@ -67,8 +67,10 @@ test("each Chase card shows its name and ending, and the total leaves out a card
 
 test('every Freedom card has its quarter: the progress read, 待同步 without one, and "Freedom" when Chase gave no name', () => {
   const { quarters, bars } = render();
-  assert.deepEqual(quarters, ['2026 Q4 季度 5% · Example stores 返现 $12.34 / $75', null, null, '2026 Q4 季度 5% 待同步', 'Freedom · 2026 Q4 季度 5% 待同步'],
+  assert.deepEqual(quarters, ['Q4 5% 返现 $12.34 / $75 Example stores', null, null, 'Q4 5% 待同步', 'Freedom · Q4 5% 待同步'],
     'none for a card gone from the list, nor for a card without quarterly categories');
+  const [categories] = render().view.querySelectorAll('.quarter-categories');
+  assert.deepEqual([categories.textContent, categories.dataset.tip], ['Example stores', 'Example stores'], 'the categories on a line of their own, whole on hover');
   assert.deepEqual([bars[0]?.getAttribute('value'), bars[0]?.getAttribute('max')], ['12.34', '75']);
   assert.equal(bars.filter(Boolean).length, 1, 'a bar only where there is progress');
 });

@@ -183,10 +183,18 @@ function accountActions(acc, label = acc.programName, { group = null, line = fal
   };
 }
 
-function quarterlyMeter(label, capturedAt, value, max, amount) {
+// "2026 Q4" → "Q4": a quarter row shows the current quarter only.
+const shortQuarter = (quarter) => quarter.split(' ').pop();
+
+// The quarter's categories, on a line of their own under the row's title: cut to one line, the whole
+// text on hover (the line itself holds all of it, for a screen reader).
+const categoriesLine = (text) => (text ? h('span', { class: 'quarter-categories', 'data-tip': text }, text) : null);
+
+function quarterlyMeter(label, capturedAt, value, max, amount, categories = null) {
   return h('div', { class: 'flex-quarter' },
     h('span', null, label, staleMark(capturedAt)),
     h('span', null, ui.masked ? '•••' : amount),
+    categoriesLine(categories),
     ui.masked ? null : h('progress', { max, value, 'aria-label': label, 'aria-valuetext': amount }));
 }
 
@@ -195,25 +203,26 @@ function quarterlyCardProgress(account) {
   const quarter = quarterOf(ui.dashboard?.today);
   const progress = account.chaseQuarterlyProgress;
   // The card's line above already names it, when Chase showed its name.
-  const title = account.chaseCardName ? `${quarter} 季度 5%` : `Freedom · ${quarter} 季度 5%`;
-  const categories = account.chaseQuarterlyCategories;
-  const label = categories?.quarter === quarter ? `${title} · ${categories.text}` : title;
+  const label = account.chaseCardName ? `${shortQuarter(quarter)} 5%` : `Freedom · ${shortQuarter(quarter)} 5%`;
+  const categories = account.chaseQuarterlyCategories?.quarter === quarter ? account.chaseQuarterlyCategories.text : null;
   if (!progress || progress.quarter !== quarter) {
     return h('div', { class: 'flex-quarter' }, h('span', null, label),
-      h('span', { class: 'muted info', 'data-tip': '在 Chase Ultimate Rewards 选中这张卡，等积分首页显示季度进度后，点卡片上的刷新图标。' }, '待同步'));
+      h('span', { class: 'muted info', 'data-tip': '在 Chase Ultimate Rewards 选中这张卡，等积分首页显示季度进度后，点卡片上的刷新图标。' }, '待同步'),
+      categoriesLine(categories));
   }
+  // Chase counts cash or spending, so the amount says which.
   const { value, unit } = progress;
   const max = unit === 'percent' ? 100 : unit === 'cash' ? 75 : 1500;
   const amount = unit === 'percent' ? `${value}%` :
     `${unit === 'cash' ? '返现' : '消费'} ${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
-  return quarterlyMeter(label, progress.capturedAt, value, max, amount);
+  return quarterlyMeter(label, progress.capturedAt, value, max, amount, categories);
 }
 
 function boaRewardsView(account) {
   if (account.program !== 'boa') return null;
   const quarter = quarterOf(ui.dashboard?.today);
   const progress = account.boaSpending;
-  const label = `${quarter} 合并消费`;
+  const label = `${shortQuarter(quarter)} 合并消费`;
   const money = (amount) => shownMoney({ amount, currency: 'USD' });
   return h('div', null,
     account.boaChoiceCategory && h('div', { class: 'flex-quarter' }, h('span', null, '3% 自选类别'), h('span', null, account.boaChoiceCategory)),
@@ -227,17 +236,19 @@ function discoverQuarterlyView(account) {
   const eligible = account.discoverQuarterlyCard ?? ['active', 'inactive'].includes(progress?.status);
   if (account.program !== DISCOVER.id || !eligible) return null;
   const quarter = quarterOf(ui.dashboard?.today);
-  const categories = progress?.quarter === quarter && progress.categories;
-  const label = categories ? `${quarter} 季度 5% · ${categories}` : `${quarter} 季度 5%`;
+  const categories = progress?.quarter === quarter ? progress.categories : null;
+  const label = `${shortQuarter(quarter)} 5%`;
   if (progress?.quarter !== quarter || progress.status !== 'active') {
     const status = progress?.quarter === quarter ? progress.status : null;
     return h('div', { class: 'flex-quarter' },
       h('span', null, label, status && staleMark(progress.capturedAt)),
-      h('span', { class: 'muted' }, status === 'inactive' ? '待激活' : '待同步'));
+      h('span', { class: 'muted' }, status === 'inactive' ? '待激活' : '待同步'),
+      categoriesLine(categories));
   }
+  // The bar says it is cash back: the amount needs no word for it.
   const { earned, cap, capturedAt } = progress;
-  const amount = `返现 ${shownMoney({ amount: earned, currency: 'USD' })} / $${cap.toLocaleString('en-US')}`;
-  return quarterlyMeter(label, capturedAt, earned, cap, amount);
+  const amount = `${shownMoney({ amount: earned, currency: 'USD' })} / $${cap.toLocaleString('en-US')}`;
+  return quarterlyMeter(label, capturedAt, earned, cap, amount, categories);
 }
 
 export function chaseGroupView(accounts, handle) {
