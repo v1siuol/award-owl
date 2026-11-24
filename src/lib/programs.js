@@ -1,3 +1,4 @@
+import { amex } from './amex.js';
 import { boa } from './boa.js';
 // The loyalty programs AwardOwl supports, and everything the background and popup need
 // to know about each one. Pure: no chrome.* here.
@@ -373,7 +374,7 @@ const discover = {
   tracksPoints: false,
 };
 
-export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt, chase, discover, boa];
+export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt, chase, discover, boa, amex];
 export const ALL_ORIGINS = PROGRAMS.flatMap((p) => p.origins);
 export function selectedPrograms(settings) {
   const ids = Array.isArray(settings?.syncPrograms) ? settings.syncPrograms : [];

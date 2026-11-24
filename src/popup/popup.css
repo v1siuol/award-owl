@@ -377,7 +377,9 @@ button.expiry-summary-item:hover { background: var(--fill); }
 /* The name, and the member number under it in small type, so a long name keeps its room. */
 .acc-title { flex: 1; display: flex; flex-direction: column; min-width: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
 .acc-member { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
-.acc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A name too long for one line (an Amex card's, "Amex Marriott Bonvoy Brilliant") wraps to a second
+   rather than being cut; only a third line is cut. */
+.acc-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 /* What a card's record lacks (Bilt). Grey: the saved data is still shown and nothing is urgent. */
 .card-note { font-size: 12px; color: var(--muted); }
 /* Top right of a card: when it was read (or what went wrong), its refresh icon, then "…". */
@@ -501,6 +503,10 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 }
 .award.critical .badge { color: var(--critical); background: var(--critical-bg); font-weight: 600; }
 .award.soon .badge { color: var(--soon); background: var(--soon-bg); font-weight: 600; }
+/* An Amex monthly credit's days left, next to its name: coloured like an award's until it is used up. */
+.amex-credit .badge { margin-left: 2px; padding: 1px 7px; background: var(--fill-strong); }
+.amex-credit.critical .badge { color: var(--critical); background: var(--critical-bg); font-weight: 600; }
+.amex-credit.soon .badge { color: var(--soon); background: var(--soon-bg); font-weight: 600; }
 .award.expired { opacity: 0.55; }
 .award.expired .award-label { text-decoration: line-through; }
 

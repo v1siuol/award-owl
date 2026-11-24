@@ -52,6 +52,7 @@ export function maskRecords(records) {
       account: { ...account, ...(account?.memberSuffix && { memberSuffix: '*****' }) },
       ...(record.boaSpending && { boaSpending: { ...record.boaSpending, spent: null, cap: null } }),
       ...(record.chaseQuarterlyProgress && { chaseQuarterlyProgress: null }),
+      ...(record.amexCredits && { amexCredits: record.amexCredits.map((c) => ({ ...c, value: null })) }),
       ...(record.discoverQuarterly?.status === 'active' && { discoverQuarterly: { ...record.discoverQuarterly, earned: null, cap: null } }),
       ...(record.points && { points: { ...record.points, balance: null } }),
       ...(record.tierProgress?.eligibleSpend != null && { tierProgress: { ...record.tierProgress, eligibleSpend: null } }),

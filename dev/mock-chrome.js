@@ -33,6 +33,7 @@ import { BILT } from '../src/lib/bilt.js';
 import { CHASE } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
 import { DISCOVER, discoverRewardsUrl } from '../src/lib/discover.js';
+import { amex } from '../src/lib/amex.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
@@ -69,6 +70,7 @@ const fixtures = {
   [AMERICAN.travelCreditsUrl]: await (await fetch('../test/fixtures/american-travel-credits.html')).text(),
   [ALASKA.overviewUrl]: await (await fetch('../test/fixtures/alaska-overview.html')).text(),
   [ALASKA.walletUrl]: await (await fetch('../test/fixtures/alaska-wallet.html')).text(),
+  [amex.openUrl]: await (await fetch('../test/fixtures/amex-benefits.html')).text(),
 };
 
 let state = { records: {}, history: [], settings: normalizeSettings() };

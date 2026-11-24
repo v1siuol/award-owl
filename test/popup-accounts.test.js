@@ -73,6 +73,25 @@ test('the Discover card shows this quarter only and masks both the number and th
   ui.masked = false;
 });
 
+test("an Amex card shows this month's credit and the days left in the month; an earlier month's bar waits for a read", () => {
+  const credits = [{ name: '$300 Brilliant Dining Credit', value: 10, max: 25, month: '2026-11', capturedAt: AT }];
+  const render = (today) => {
+    const record = account('amex', '12345', { programName: 'Amex Marriott Bonvoy Brilliant', amexCredits: credits });
+    ui.dashboard = { ...buildDashboard({ [record.accountKey]: record }, normalizeSettings({ syncPrograms: ['amex'] }), today), today };
+    return text(show(accountsView()).querySelector('article.account'));
+  };
+  const now = render(TODAY);
+  assert.match(now, /Brilliant Dining Credit 剩 8 天\$10\.00 \/ \$25$/, 'November 22 to 30');
+  assert.doesNotMatch(now, /积分|今年|月/);
+  assert.ok(document.querySelector('.amex-credit').classList.contains('soon'));
+  assert.match(render('2026-11-30'), /Brilliant Dining Credit 今天截止\$10\.00/);
+  assert.ok(document.querySelector('.amex-credit').classList.contains('critical'), 'the last week is red');
+  assert.match(render('2026-12-01'), /Brilliant Dining Credit 剩 30 天待同步/);
+  credits[0].value = 25;
+  assert.match(render(TODAY), /Brilliant Dining Credit 已用完\$25\.00 \/ \$25$/);
+  assert.ok(document.querySelector('.amex-credit').classList.contains('ok'));
+});
+
 test('an award that expired within 30 days stays on the card, greyed with its date, after the current ones; older ones are dropped', () => {
   const award = (id, expiresAt) => ({ id, type: 'free_night', label: `Award ${id}`, expiresAt, details: [] });
   const record = account('marriott', '56789', { awardsCapturedAt: AT,

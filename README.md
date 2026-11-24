@@ -1,6 +1,6 @@
 # AwardOwl
 
-一个只在本地运行的 Chrome 插件。它从已登录的账户页面读取 Hyatt、Marriott、Hilton Honors 和 IHG One Rewards 的会籍、积分和券，United MileagePlus、Delta SkyMiles、American Airlines AAdvantage 和 Alaska Airlines Atmos Rewards 的会籍进度、积分或里程及旅行权益，Bilt Rewards 的积分、等级和 Bilt Cash，Chase Ultimate Rewards 的可用积分，以及 Discover 的季度 5% 返现进度。适用的权益快到期时会发出系统通知。
+一个只在本地运行的 Chrome 插件。它从已登录的账户页面读取 Hyatt、Marriott、Hilton Honors 和 IHG One Rewards 的会籍、积分和券，United MileagePlus、Delta SkyMiles、American Airlines AAdvantage 和 Alaska Airlines Atmos Rewards 的会籍进度、积分或里程及旅行权益，Bilt Rewards 的积分、等级和 Bilt Cash，Chase Ultimate Rewards 的可用积分，Discover 的季度 5% 返现进度，以及 American Express 卡的权益额度进度（比如 Marriott Bonvoy Brilliant 每月 $25 餐饮额度）。适用的权益快到期时会发出系统通知。
 
 ## 工作方式
 
@@ -71,6 +71,8 @@
    - 网站权限限于 `ultimaterewardspoints.chase.com`。读取脚本只返回余额匹配项（含卡尾号、卡名）及季度进度读数。积分在账户正常开放期间不过期。[Chase 积分规则](https://www.chase.com/personal/credit-cards/education/rewards-benefits/best-way-chase-points)
 
    **Bank of America Customized Cash Rewards（BoA 123）**：在「设置 › 网站」启用并登录 secure.bankofamerica.com 后点刷新。插件在自己的后台标签页里先打开账户总览，从中找出每张 Customized Cash Rewards 卡，再经该卡在总览里的链接逐张打开它的 Rewards 页（不保存卡的专属地址），按尾号分别读取 3% 自选类别、可用返现，以及「See spending progress」里的本季合并消费和上限。其他卡种会跳过。未登录时提示先登录。访问某张卡的 Rewards 页时也会同步这张卡已展示的信息。
+
+   **American Express**：在「设置 › 网站」启用并登录 global.americanexpress.com 后点刷新，或直接打开 **Rewards & Benefits › Benefits** 页（访问时就地读取）。插件读页面顶部卡片选择器里当前选中的那张卡（卡名和 5 位尾号）和「Benefits Activity」里的每月额度（如「$300 Brilliant Dining Credit」）：本月已得 / 每月上限和本月还剩几天（「剩 6 天」，月底那天写「今天截止」），按「earned Nov」标的月份算；消费目标（如「Brilliant Earned Choice Award」）不读。卡片标题是「Amex」加上去掉「American Express」「Card」后的卡名（「Amex Marriott Bonvoy Brilliant」），太长时折成两行。进了新的月份而还没重新读到时显示「待同步」。只读当前选中的卡：有多张 Amex 卡时，在 Amex 切换到另一张卡再读。读取权限限于 `global.americanexpress.com`。
 
    **Discover**：Discover 卡已迁到 Capital One 官网管理（2026 年 11 月起，`card.discover.com` 只会把你登出）。在「设置 › 网站」启用 Discover，在 Capital One 登录后点「一键抓取」。插件先读 **Account Summary**（`/accountSummary`），从账户列表里挑出 Discover 卡（卡面名称含「Discover」，Capital One 自己的卡不读），记下尾号；再依次打开每张 Discover 卡的返现页（`/Card/…/rewards`），读「5% cash back calendar」里本季度那一格的已赚返现和上限（「$18.42 earned out of $75」），页头的卡尾号要和列表里的一致才保存。本季度还没激活时显示「待激活」，跨季度而尚未读到新进度时显示「待同步」。Discover it Chrome、Miles、Secured、Business 没有轮换 5% 类别，不打开返现页，直接显示「不适用」。直接打开这两种页面时，Capital One 会先跳到网站根目录，再由页面自己转过去；插件会等它（最多 5 秒）再读。读取权限限于 `myaccounts.capitalone.com`，激活仍在 Capital One 官网完成。
 4. 每个网站的规则写在 `src/lib/programs.js` 里：要打开哪些页面、等什么出现、要点哪个按钮、怎么判断已登录。

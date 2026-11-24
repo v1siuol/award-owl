@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 
 import { ALASKA } from '../src/lib/alaska.js';
+import { amex } from '../src/lib/amex.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
 import { boa, boaRewardsUrl } from '../src/lib/boa.js';
@@ -43,6 +44,7 @@ export const boaRewardsPage = (adx) => `https://secure.bankofamerica.com/custome
 export const boaCardLink = (adx, ending = '4321') => ({ label: `Customized Cash Rewards Visa Signature - ${ending}`,
   href: `https://secure.bankofamerica.com/myaccounts/brain/redirect.go?source=overview&target=acctDetails&request_locale=en-us&adx=${adx}` });
 export const PAGES = {
+  [amex.openUrl]: fixture('amex-benefits'),
   [boa.openUrl]: fixture('boa-overview'),
   [boaRewardsPage(BOA_CARD)]: fixture('boa-rewards'),
   [HYATT.awardsUrl]: fixture('hyatt-awards'),

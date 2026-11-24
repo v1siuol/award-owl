@@ -32,7 +32,9 @@
 ### 银行
 - [x] Chase Ultimate Rewards（按卡记录可用积分）
   - [ ] 用多卡账户首次登录后停留的 `/account-selector` 核对页面结构。
-- [ ] Amex
+- [x] Amex（Benefits 页的每月额度）
+  - [ ] 多张 Amex 卡：一次刷新读完所有卡（现在只读卡片选择器里选中的那张）。
+  - [ ] 每月额度到月底还没用完时提醒。
 - [ ] Capital One
 - [x] Bilt（积分 + Bilt Cash）
   - [ ] Bilt Cash 分批到期日：网页上没有明细（App 的 Wallet 里有），找到后接入到期提醒。

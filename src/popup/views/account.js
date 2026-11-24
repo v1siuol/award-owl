@@ -3,12 +3,12 @@
 
 import { rewardParts } from '../../lib/awards.js';
 import { entriesCoverBalance, extraBalances } from '../../lib/balances.js';
-import { localDateOf, quarterOf, spanText } from '../../lib/dates.js';
+import { daysBetween, localDateOf, quarterOf, spanText } from '../../lib/dates.js';
 import { DISCOVER } from '../../lib/discover.js';
 import { expiryIsFar, firstReminderDays } from '../../lib/expiry.js';
 import { pointsExpiryExempt, programById } from '../../lib/programs.js';
 import { listed } from '../../lib/chase.js';
-import { staleAge } from '../../lib/store.js';
+import { staleAge, urgencyOf } from '../../lib/store.js';
 import { accountIssue, agoText, loginText, siteIssue } from '../../lib/next-step.js';
 import { memberText } from '../../lib/mask.js';
 import { tierTone } from '../../lib/tiers.js';
@@ -235,6 +235,32 @@ function boaRewardsView(account) {
       : h('div', { class: 'flex-quarter' }, h('span', null, label), h('span', { class: 'muted' }, '待同步')));
 }
 
+// Amex's monthly credits: each bar is for one month, and its badge says how many days of it are
+// left, coloured like an award's while some of it is unused (what is not used by then is gone). A bar
+// from an earlier month is no longer this one's: it waits for a read.
+function amexCreditsView(account) {
+  const today = ui.dashboard?.today;
+  if (account.program !== 'amex' || !account.amexCredits?.length || !today) return null;
+  const month = today.slice(0, 7);
+  const monthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const left = daysBetween(today, monthEnd);
+  const days = left ? `剩 ${left} 天` : '今天截止';
+  return h('div', null, account.amexCredits.map((c) => {
+    const name = c.name.replace(/^\$[\d,]+\s+/, '');
+    const current = c.month === month;
+    const usedUp = current && c.value >= c.max;
+    const title = h('span', null, name, ' ', h('span', { class: 'badge', 'data-tip': `${monthEnd} 截止` }, usedUp ? '已用完' : days),
+      current ? staleMark(c.capturedAt) : null);
+    const row = (...rest) => h('div', { class: `flex-quarter amex-credit ${usedUp ? 'ok' : urgencyOf(left)}` }, title, ...rest);
+    if (!current) {
+      return row(h('span', { class: 'muted info', 'data-tip': '在 Amex 选中这张卡，打开 Rewards & Benefits › Benefits，或点卡片上的刷新图标。' }, '待同步'));
+    }
+    const amount = `${shownMoney({ amount: c.value, currency: 'USD' })} / $${c.max.toLocaleString('en-US')}`;
+    return row(h('span', null, ui.masked ? '•••' : amount),
+      ui.masked ? null : h('progress', { max: c.max, value: c.value, 'aria-label': name, 'aria-valuetext': amount }));
+  }));
+}
+
 function discoverQuarterlyView(account) {
   const progress = account.discoverQuarterly;
   const eligible = account.discoverQuarterlyCard ?? ['active', 'inactive'].includes(progress?.status);
@@ -353,8 +379,8 @@ export function accountView(acc, handle = null) {
     h('div', { class: 'acc-head' },
       handle,
       brandIcon(acc.program, 28),
-      // The name has the first line to itself; the member number and the tier share the second, so a
-      // long name ("American Airlines") and a long tier ("Executive Platinum") both fit.
+      // The name has the first line to itself (two, when too long for one); the member number and the
+      // tier share the next, so a long name ("American Airlines") and a long tier ("Executive Platinum") both fit.
       h('div', { class: 'acc-title' },
         h('span', { class: 'acc-name' }, acc.programName),
         acc.account?.memberSuffix || acc.account?.tier ? h('span', { class: 'acc-sub' },
@@ -372,6 +398,7 @@ export function accountView(acc, handle = null) {
     quarterlyCardProgress(acc),
     discoverQuarterlyView(acc),
     boaRewardsView(acc),
+    amexCreditsView(acc),
     // No awards: nothing to list, so nothing is said; the card just ends. Only an award list
     // never read, or one read long ago, gets a line, since an empty card can't tell those apart.
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)

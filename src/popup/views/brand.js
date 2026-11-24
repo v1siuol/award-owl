@@ -18,6 +18,7 @@ const BRANDS = {
   bilt: { color: '#111111', initials: 'B' },
   chase: { color: '#0f4f9c', initials: 'C' },
   boa: { color: '#a91930', initials: 'BA' },
+  amex: { color: '#006fcf', initials: 'AX' },
   discover: { color: '#b5480c', initials: 'D' },
 };
 
