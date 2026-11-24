@@ -17,6 +17,7 @@ const BRANDS = {
   alaska: { color: '#01426a', initials: 'AS' },
   bilt: { color: '#111111', initials: 'B' },
   chase: { color: '#0f4f9c', initials: 'C' },
+  boa: { color: '#a91930', initials: 'BA' },
   discover: { color: '#b5480c', initials: 'D' },
 };
 

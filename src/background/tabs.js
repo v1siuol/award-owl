@@ -111,7 +111,7 @@ export async function waitForTabLoad(tabId, deadline, fromUrl, allowReturn = fal
     if (stopEarly?.(tab)) return tab;
     if (tab.status === 'loading') wasLoading = true;
     const returned = allowReturn && !tab.pendingUrl && (wasLoading || Date.now() - startedAt >= 2000);
-    if (tab.status === 'complete' && (!fromUrl || tab.url !== fromUrl || returned)) return tab;
+    if (tab.status === 'complete' && !tab.pendingUrl && (!fromUrl || tab.url !== fromUrl || returned)) return tab;
     await new Promise((resolve) => setTimeout(resolve, Math.min(250, deadline - Date.now())));
   }
 }
@@ -126,7 +126,7 @@ export async function waitPastWaypoint(tabId, deadline, via) {
   while (true) {
     checkCaptureDeadline(deadline);
     const tab = await chrome.tabs.get(tabId);
-    if ((!via(tab.pendingUrl || tab.url || '') && tab.status === 'complete') || Date.now() >= until) return tab;
+    if ((!tab.pendingUrl && !via(tab.url || '') && tab.status === 'complete') || Date.now() >= until) return tab;
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(250, until - Date.now()))));
   }
 }

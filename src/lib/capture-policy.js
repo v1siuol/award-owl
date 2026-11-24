@@ -53,7 +53,7 @@ export function recordFound(record) {
   return [
     record.account?.memberSuffix && 'member', record.account?.tier && 'tier', record.points?.balance != null && 'balance',
     record.points?.expiresAt && 'expiry', record.points?.lastActivity && 'activity',
-    (record.tierProgress || record.premierProgress || record.discoverQuarterly) && 'progress', record.sourcePage === 'awards' && 'awards',
+    (record.tierProgress || record.premierProgress || record.discoverQuarterly || record.boaSpending) && 'progress', record.sourcePage === 'awards' && 'awards',
     Object.keys(record.credits || {}).length > 0 && 'credits', record.chaseCardName && 'cardName',
   ].filter(Boolean);
 }
@@ -107,6 +107,13 @@ export function offPageStep(page, program, loadedUrl) {
   const error = signIn ? '新开的后台页面要求重新登录。' : '新开的后台页面跳转到了其他页面，请检查登录状态。';
   // For the debug log: what kind of page it went to (a hidden address: a host AwardOwl may not see).
   const landed = signIn ? 'sign-in' : !loadedUrl ? 'hidden' : program.isSiteUrl?.(loadedUrl) ? 'same-site' : 'other-site';
+  if (program.id === 'discover' && page.page === 'quarterly' && landed === 'same-site') {
+    return { step: { page: page.page, ok: false, reason: 'page-redirect', error: '未能读取 Discover 季度返现页，请打开奖励页后重试。', landed }, stop: true };
+  }
+  // BoA sends a card's Rewards address it can't show back to the accounts overview, signed in.
+  if (program.id === 'boa' && page.page === 'rewards' && landed === 'same-site') {
+    return { step: { page: page.page, ok: false, reason: 'page-redirect', error: 'BofA 没有打开这张卡的 Rewards 页，转回了账户总览。', landed }, stop: true };
+  }
   if (program.id === 'bilt' && !signIn) {
     const error = page.page === 'profile'
       ? '未能打开 Bilt 个人信息页核对会员号，本次未同步。'

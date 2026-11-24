@@ -95,6 +95,7 @@ export function captureChangeDetails(saved, today, settings) {
   const fields = [
     [`${balanceLabel}到期日`, expiryText(before?.points), expiryText(after.points)],
     [`最后一次${balanceLabel}活动`, before?.points?.lastActivity, after.points?.lastActivity],
+    ['3% 自选类别', before?.boaChoiceCategory, after.boaChoiceCategory],
     ['会籍', before?.account?.tier, after.account?.tier],
   ];
   // An activity pushing a far-off expiry later is routine for an active account, not news.
@@ -108,6 +109,12 @@ export function captureChangeDetails(saved, today, settings) {
   }
 
   changes.push(...balanceChanges(before, after));
+  const spending = after.boaSpending;
+  const previous = before?.boaSpending;
+  if (spending && (previous?.quarter !== spending.quarter || previous.spent !== spending.spent || previous.cap !== spending.cap)) {
+    const money = (amount) => creditAmount({ amount, currency: 'USD' });
+    changes.push(`${spending.quarter} 合并消费 ${money(spending.spent)} / ${money(spending.cap)}`);
+  }
   const cashback = quarterlyCashbackChange(before?.discoverQuarterly, after.discoverQuarterly);
   if (cashback) changes.push(cashback);
   // Tier progress the user does not track (record.progressOff) is not news.

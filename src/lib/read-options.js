@@ -84,7 +84,7 @@ const OPTIONS = {
   expandField: isField,
   maxClicks: isNumber,
   pointsBalance: shape(POINTS),
-  snapshotMeter: shape({ label: isPattern, context: isPattern, text: isPattern }),
+  snapshotMeter: shape({ categoryTile: isString, label: isPattern, context: isPattern, text: isPattern }),
   snapshotSelector: isString,
   snapshotHeadings: list(shape(HEADING)),
   snapshotList: isListSnapshot,

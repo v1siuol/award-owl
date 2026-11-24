@@ -81,6 +81,7 @@ function balanceStats(acc) {
 // Small boxes share one row (two or three columns, by how many there are); wide ones follow.
 function statsGrid(boxes, ...wide) {
   const small = boxes.filter(Boolean);
+  if (!small.length && !wide.some(Boolean)) return null;
   const columns = Math.min(3, Math.max(1, small.length));
   return h('dl', { class: 'stats', style: `grid-template-columns: repeat(${columns}, minmax(0, 1fr)); --columns: ${columns}` },
     small, wide.filter(Boolean));
@@ -194,7 +195,9 @@ function quarterlyCardProgress(account) {
   const quarter = quarterOf(ui.dashboard?.today);
   const progress = account.chaseQuarterlyProgress;
   // The card's line above already names it, when Chase showed its name.
-  const label = account.chaseCardName ? `${quarter} 季度 5%` : `Freedom · ${quarter} 季度 5%`;
+  const title = account.chaseCardName ? `${quarter} 季度 5%` : `Freedom · ${quarter} 季度 5%`;
+  const categories = account.chaseQuarterlyCategories;
+  const label = categories?.quarter === quarter ? `${title} · ${categories.text}` : title;
   if (!progress || progress.quarter !== quarter) {
     return h('div', { class: 'flex-quarter' }, h('span', null, label),
       h('span', { class: 'muted info', 'data-tip': '在 Chase Ultimate Rewards 选中这张卡，等积分首页显示季度进度后，点卡片上的刷新图标。' }, '待同步'));
@@ -206,16 +209,31 @@ function quarterlyCardProgress(account) {
   return quarterlyMeter(label, progress.capturedAt, value, max, amount);
 }
 
-function discoverQuarterlyView(account) {
-  if (account.program !== DISCOVER.id) return null;
+function boaRewardsView(account) {
+  if (account.program !== 'boa') return null;
   const quarter = quarterOf(ui.dashboard?.today);
-  const label = `${quarter} 季度 5%`;
+  const progress = account.boaSpending;
+  const label = `${quarter} 合并消费`;
+  const money = (amount) => shownMoney({ amount, currency: 'USD' });
+  return h('div', null,
+    account.boaChoiceCategory && h('div', { class: 'flex-quarter' }, h('span', null, '3% 自选类别'), h('span', null, account.boaChoiceCategory)),
+    progress?.quarter === quarter
+      ? quarterlyMeter(label, progress.capturedAt, progress.spent, progress.cap, `${money(progress.spent)} / ${money(progress.cap)}`)
+      : h('div', { class: 'flex-quarter' }, h('span', null, label), h('span', { class: 'muted' }, '待同步')));
+}
+
+function discoverQuarterlyView(account) {
   const progress = account.discoverQuarterly;
+  const eligible = account.discoverQuarterlyCard ?? ['active', 'inactive'].includes(progress?.status);
+  if (account.program !== DISCOVER.id || !eligible) return null;
+  const quarter = quarterOf(ui.dashboard?.today);
+  const categories = progress?.quarter === quarter && progress.categories;
+  const label = categories ? `${quarter} 季度 5% · ${categories}` : `${quarter} 季度 5%`;
   if (progress?.quarter !== quarter || progress.status !== 'active') {
     const status = progress?.quarter === quarter ? progress.status : null;
     return h('div', { class: 'flex-quarter' },
       h('span', null, label, status && staleMark(progress.capturedAt)),
-      h('span', { class: 'muted' }, status === 'inactive' ? '待激活' : status === 'ineligible' ? '不适用' : '待同步'));
+      h('span', { class: 'muted' }, status === 'inactive' ? '待激活' : '待同步'));
   }
   const { earned, cap, capturedAt } = progress;
   const amount = `返现 ${shownMoney({ amount: earned, currency: 'USD' })} / $${cap.toLocaleString('en-US')}`;
@@ -331,11 +349,12 @@ export function accountView(acc, handle = null) {
     ),
     otherAccountView([acc]),
     // A record without points is one whose balance the user does not track (United's miles).
-    program?.tracksPoints !== false ? statsGrid([acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
+    statsGrid([program?.tracksPoints !== false && acc.points ? balanceStat(acc, program) : null, ...balanceStats(acc)],
       premier ? premierProgressMetric(premier, acc.account?.tier, staleMark(premier.capturedAt ?? acc.capturedAt)) : null,
-      acc.progressOff ? null : tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)) : null,
+      acc.progressOff ? null : tierProgressMetric(acc, acc.tierProgress ? staleMark(acc.tierProgress.capturedAt ?? acc.capturedAt) : null)),
     quarterlyCardProgress(acc),
     discoverQuarterlyView(acc),
+    boaRewardsView(acc),
     // No awards: nothing to list, so nothing is said; the card just ends. Only an award list
     // never read, or one read long ago, gets a line, since an empty card can't tell those apart.
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)

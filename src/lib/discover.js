@@ -41,6 +41,7 @@ const DOLLARS = String.raw`\$\s*(\d+(?:\.\d{1,2})?)(?![\d.])`;
 const EARNED = new RegExp(String.raw`^${DOLLARS}\s+earned out of\s+${DOLLARS}$`, 'i');
 const QUARTER_MONTHS = ['january', 'april', 'july', 'october'];
 // Discover cards without rotating 5% categories: they have no calendar to read.
+const CASH_BACK_CARD = /^Discover it(?:®)? (?:Student )?Cash Back$/i;
 const NO_CALENDAR = /\b(?:Chrome|Miles|Secured|Business)\b/i;
 
 export const discoverSignedIn = { selector: `${TILE_ENDING}, ${HEADER_ENDING}`, text: String.raw`\d{4}` };
@@ -65,12 +66,21 @@ const flatText = (html) => htmlToLines(html).join(' ');
 const failure = (reason, error) => ({ ok: false, reason, error });
 const productName = (html) => html.match(/<img\b[^>]*\salt="([^"]*)"/i)?.[1].trim() ?? '';
 
-// The Discover cards the summary lists: { id, suffix, name }.
+function rewardsCash(tile) {
+  const footer = contents(tile, /^<c1-ease-footer-secondary-rewards-content\b/i);
+  const label = flatText(contents(footer, /\sclass="[^"]*\bsecondary-content__label\b/i));
+  if (!/^rewards cash$/i.test(label)) return null;
+  const amount = flatText(contents(footer, /\sclass="[^"]*\bsecondary-content__amount\b/i)).replace(/\s/g, '');
+  if (!/^\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{2})?$/.test(amount)) return null;
+  return { amount: Number(amount.slice(1).replaceAll(',', '')), currency: 'USD' };
+}
+
 function summaryCards(html) {
   return [...htmlElements(html, /^<c1-ease-account-tile\b/i)].map(({ html: tile }) => ({
     id: tile.match(/\sid="account-([^"]+)"/i)?.[1] ?? null,
     suffix: flatText(tile).match(/\bending in\s*\.{3}\s*(\d{4})\b/i)?.[1] ?? null,
     name: productName(tile),
+    balance: rewardsCash(tile),
   })).filter(({ name }) => /\bDiscover\b/i.test(name));
 }
 
@@ -91,12 +101,14 @@ function quarterlyProgress(html, today, capturedAt) {
   const [{ html: tile }] = tiles;
   const quarter = tileQuarter(tile, today);
   if (!quarter) return null;
-  if (/^[^>]*\sdata-testid="cashback-calendar-tile__current"/i.test(tile)) return { quarter, capturedAt, status: 'inactive' };
+  const categories = flatText(contents(tile, /\sclass="[^"]*\bc1-ease-cashback-calendar-tile__content-text\b/i));
+  const current = { quarter, capturedAt, ...(categories && { categories }) };
+  if (/^[^>]*\sdata-testid="cashback-calendar-tile__current"/i.test(tile)) return { ...current, status: 'inactive' };
   const summary = flatText(contents(tile, /\sclass="[^"]*\bc1-ease-cashback-calendar-tile__content-indicator-summary\b/i));
   const [, earnedText, capText] = summary.match(EARNED) || [];
   const earned = Number(earnedText);
   const cap = Number(capText);
-  return earnedText != null && cap > 0 && earned <= cap ? { quarter, capturedAt, status: 'active', earned, cap } : null;
+  return earnedText != null && cap > 0 && earned <= cap ? { ...current, status: 'active', earned, cap } : null;
 }
 
 const recordOf = (memberSuffix, capturedAt, sourcePage, extra = {}) => ({
@@ -118,8 +130,16 @@ function parseSummary({ html, capturedAt, today, anchors }) {
     return failure('ambiguous-card', '有两张 Discover 卡尾号相同，分不清，本次未保存。');
   }
   const quarter = quarterOf(today);
-  const records = cards.map(({ suffix, name }) => recordOf(suffix, capturedAt, 'overview',
-    NO_CALENDAR.test(name) ? { discoverQuarterly: { quarter, capturedAt, status: 'ineligible' } } : {}));
+  const records = cards.map(({ suffix, name, balance }) => {
+    const fields = balance ? { credits: { discoverRewards: { balance, capturedAt } } } : {};
+    if (NO_CALENDAR.test(name)) {
+      fields.discoverQuarterlyCard = false;
+      fields.discoverQuarterly = { quarter, capturedAt, status: 'ineligible' };
+    } else if (CASH_BACK_CARD.test(name)) {
+      fields.discoverQuarterlyCard = true;
+    }
+    return recordOf(suffix, capturedAt, 'overview', fields);
+  });
   return { ok: true, records, cards: cards.filter(({ id, name }) => id && !NO_CALENDAR.test(name)).map(({ id, suffix }) => ({ id, suffix })) };
 }
 
@@ -134,7 +154,7 @@ function parseRewards({ html, capturedAt, today, followCard }) {
   }
   const progress = quarterlyProgress(html, today, capturedAt);
   if (!progress) return failure('progress-unavailable', '还没读到 Discover 本季 5% 返现进度，请确认官网返现日历已加载。');
-  return { ok: true, record: recordOf(suffix, capturedAt, 'quarterly', { discoverQuarterly: progress }) };
+  return { ok: true, record: recordOf(suffix, capturedAt, 'quarterly', { discoverQuarterlyCard: true, discoverQuarterly: progress }) };
 }
 
 export function parseDiscoverPage({ url, html = '', capturedAt = new Date().toISOString(), today, checks, anchors, followCard = null }) {

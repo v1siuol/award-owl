@@ -299,7 +299,13 @@ export async function readPage(options = {}) {
           if (phrases.length || meters.length || scope.localName === 'section' || scope.localName === 'article') break;
         }
       }
-      return { matches: [...matches], percent: percents.size === 1 ? [...percents][0] : null };
+      const tiles = spec.categoryTile ? findDeep(document.body, spec.categoryTile).filter((tile) =>
+        tile.getClientRects().length && !tile.closest('[hidden], [aria-hidden="true"]')) : [];
+      const tile = tiles.length === 1 && tiles[0];
+      const categories = tile && tile.querySelector(':scope > span:first-child')?.innerText?.trim();
+      const period = tile && tile.querySelector(':scope > div > span:first-child')?.innerText?.trim();
+      return { matches: [...matches], percent: percents.size === 1 ? [...percents][0] : null,
+        ...(categories && categories.length <= 300 && period && period.length <= 30 && { categories, period }) };
     };
     const beforePanels = options.snapshotReadyText && options.open?.length ? matchingText() : null;
     const meter = options.snapshotMeter && (beforePanels ?? matchingText()).length ? readMeter(options.snapshotMeter) : null;

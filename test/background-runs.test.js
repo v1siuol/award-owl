@@ -9,6 +9,7 @@ import { beforeEach, test } from 'node:test';
 
 import { BACKGROUND_SLOTS } from '../src/background/capture.js';
 import { OUTLINE_CHARS, OUTLINES_TOTAL_CHARS, keepPageOutline } from '../src/background/debug.js';
+import { boa, boaRewardsUrl } from '../src/lib/boa.js';
 import { CHASE } from '../src/lib/chase.js';
 import { addMonths, todayISO } from '../src/lib/dates.js';
 import { DELTA } from '../src/lib/delta.js';
@@ -20,7 +21,8 @@ import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS } from '../src/lib/programs.js';
 
 import {
-  DISCOVER_CARD, PAGES, REDIRECTS, USER_TAB, activate, blockedOn, cleared, fake, fixture, injections, local, movesOn, notifications, readAll, reset, send,
+  BOA_CARD, DISCOVER_CARD, PAGES, REDIRECTS, USER_TAB, activate, blockedOn, boaCardLink, boaRewardsPage, cleared, fake, fixture, injections, leavesTo, linksOn,
+  local, movesOn, notifications, openedOn, readAll, reset, send,
   session, tabs,
 } from '../test-support/fake-chrome.js';
 
@@ -76,6 +78,37 @@ test('one click reads every selected program and saves one account each', async 
   assert.equal(chase.points.expiresAt, null);
 });
 
+test('BoA reads the overview, then each Customized Cash Rewards card\'s Rewards page by its link, in a tab of its own', async () => {
+  const second = 'test-card-6789';
+  linksOn.get(boa.openUrl).push(boaCardLink(second, '6789'));
+  REDIRECTS[boaRewardsUrl(second)] = boaRewardsPage(second);
+  PAGES[boaRewardsPage(second)] = PAGES[boaRewardsPage(BOA_CARD)].replace('4321', '6789').replace('$123.45', '$0.00');
+  const [run] = (await send({ type: 'oneClick', programIds: ['boa'] })).results;
+  assert.equal(run.result, 'ok');
+  assert.deepEqual(run.steps.map(({ page, ok }) => [page, ok]), [['overview', true], ['rewards', true], ['rewards', true]]);
+  const { records } = local.dump();
+  assert.deepEqual([records['boa:4321'].boaSpending.spent, records['boa:6789'].boaSpending.spent], [123.45, 0]);
+  assert.equal(records['boa:6789'].url, 'https://secure.bankofamerica.com/customer/myrewards/points/landing.go',
+    'the card\'s own address (its adx) is not kept');
+  assert.equal(openedOn.get(boaRewardsPage(BOA_CARD)), 1, 'the spending progress is opened on each card\'s page');
+  assert.deepEqual([...tabs.values()], [USER_TAB], 'its tab is closed');
+});
+
+test('BoA signed out: the overview goes to the sign-in, and the run says to sign in', async () => {
+  REDIRECTS[boa.openUrl] = 'https://www.bankofamerica.com/?SMAUTHReason=0&METHOD=GET&TARGET=-SM-https%3a%2f%2fsecure.bankofamerica.com%2Faccounts-home%2F';
+  const [run] = (await send({ type: 'oneClick', programIds: ['boa'] })).results;
+  assert.equal(run.result, 'login-needed');
+  assert.equal(local.dump().records?.['boa:4321'], undefined);
+});
+
+test('a BoA card whose Rewards page goes back to the overview is reported, and the overview\'s cards are kept', async () => {
+  REDIRECTS[boaRewardsUrl(BOA_CARD)] = `${boa.openUrl}?request_locale=en-us&msgId=default_error&source=aipd&target=consumerao`;
+  const [run] = (await send({ type: 'oneClick', programIds: ['boa'] })).results;
+  assert.equal(run.result, 'partial');
+  assert.equal(run.steps.at(-1).reason, 'page-redirect');
+  assert.ok(local.dump().records['boa:4321'], 'the card the overview lists is saved');
+});
+
 test('Discover reads the summary, then each Discover card\'s rewards page in the same tab, and keeps progress with its card', async () => {
   const refresh = async () => (await send({ type: 'oneClick', programIds: [DISCOVER.id] })).results[0];
   const saved = (ending) => local.dump().records[`discover:${ending}`]?.discoverQuarterly;
@@ -117,7 +150,20 @@ test("Discover waits while Capital One sends a card's rewards page through its r
   assert.equal(local.dump().records['discover:4321'].discoverQuarterly.earned, 18.42);
 
   movesOn.delete(root);
-  assert.equal((await send({ type: 'oneClick', programIds: [DISCOVER.id] })).results[0].result, 'partial', 'left on the root: not read');
+  const [stuck] = (await send({ type: 'oneClick', programIds: [DISCOVER.id] })).results;
+  assert.equal(stuck.result, 'partial');
+  assert.equal(stuck.steps.at(-1).reason, 'page-redirect');
+});
+
+test('Discover resumes an interrupted rewards read on the final rewards URL', async () => {
+  const url = discoverRewardsUrl(DISCOVER_CARD);
+  const finalUrl = url.replace('%2F', '%2f');
+  leavesTo.set(url, finalUrl);
+  PAGES[finalUrl] = PAGES[url];
+  const [run] = (await send({ type: 'oneClick', programIds: [DISCOVER.id] })).results;
+  assert.equal(run.result, 'ok');
+  assert.equal(injections.at(-1).expectedPage, finalUrl);
+  assert.equal(local.dump().records['discover:4321'].discoverQuarterly.earned, 18.42);
 });
 
 test("a card's own button reads only its site", async () => {

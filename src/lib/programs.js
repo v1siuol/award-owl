@@ -1,3 +1,4 @@
+import { boa } from './boa.js';
 // The loyalty programs AwardOwl supports, and everything the background and popup need
 // to know about each one. Pure: no chrome.* here.
 //
@@ -10,12 +11,13 @@
 //              does not track, record.progressOff), via(url) (an address the site may send the
 //              tab to first, and leaves for the page by itself: the run waits a few seconds for
 //              the tab to move on before it reads).
-// followUp:    { page, label, pick({ read, parsed }), via? }: pages a run reads after its first, in its
+// followUp:    { page, label, pick({ read, parsed }), matches?, via?, open? }: pages a run reads after its first, in its
 //              own tab, picked from what the first one showed: pick gives { pages: [{ url, card }],
 //              back } (read each page for its card, passed to parse as followCard, with nothing
-//              opened on it; then load back without reading it) or null; via as for pages. Chase: each Freedom Flex
+//              opened on it unless `open`; then load back without reading it) or null; via as for pages. Chase: each Freedom Flex
 //              or Freedom card's home, for its quarterly progress, then the card that was selected.
 //              Discover: each Discover card's rewards page on Capital One, for its 5% calendar.
+//              BoA: each Customized Cash Rewards card's Rewards page, with its spending progress opened.
 // readOptions: what readPage should wait for and click on a given page (contract: read-options.js).
 // signedIn:    a selector whose text is the member's name when signed in, and says
 //              "Sign In / Join" when not.
@@ -361,15 +363,17 @@ const discover = {
   // pages as account pages).
   pages: [{ page: 'overview', label: 'Account Summary', url: DISCOVER.overviewUrl, matches: isDiscoverAccountPage, via: isDiscoverWaypoint }],
   // Each Discover card's rewards page, for its 5% cash back calendar (discover.js discoverQuarterlyReads).
-  followUp: { page: 'quarterly', label: '5% Cash Back Calendar', pick: discoverQuarterlyReads, via: isDiscoverWaypoint },
+  followUp: { page: 'quarterly', label: '5% Cash Back Calendar', pick: discoverQuarterlyReads, matches: isDiscoverQuarterly,
+    via: (url) => isDiscoverWaypoint(url) || isDiscoverOverview(url) },
   readOptions: discoverReadOptions,
   signedIn: discoverSignedIn,
   parse: parseDiscoverPage,
+  balances: [{ key: 'discoverRewards', label: 'Discover Rewards', exportType: 'discover-rewards-balance', money: true }],
   tracksAwards: false,
   tracksPoints: false,
 };
 
-export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt, chase, discover];
+export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt, chase, discover, boa];
 export const ALL_ORIGINS = PROGRAMS.flatMap((p) => p.origins);
 export function selectedPrograms(settings) {
   const ids = Array.isArray(settings?.syncPrograms) ? settings.syncPrograms : [];

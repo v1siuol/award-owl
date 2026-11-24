@@ -45,23 +45,30 @@ function show(view) {
 }
 
 test('the Discover card shows this quarter only and masks both the number and the progress bar', () => {
-  const active = { status: 'active', quarter: '2026 Q4', earned: 18.42, cap: 75, capturedAt: AT };
-  const render = (progress, { masked = false, today = TODAY } = {}) => {
-    const record = account('discover', '4321', { discoverQuarterly: progress });
+  const active = { categories: 'Restaurants', status: 'active', quarter: '2026 Q4', earned: 18.42, cap: 75, capturedAt: AT };
+  const render = (progress, { masked = false, today = TODAY, eligible } = {}) => {
+    const record = account('discover', '4321', { discoverQuarterly: progress, discoverQuarterlyCard: eligible,
+      credits: { discoverRewards: { balance: { amount: 85.43, currency: 'USD' }, capturedAt: AT } } });
     ui.dashboard = { ...buildDashboard({ [record.accountKey]: record }, normalizeSettings({ syncPrograms: ['discover'] }), today), today };
     ui.masked = masked;
     return show(accountsView()).querySelector('article.account');
   };
+  assert.equal(render(undefined).querySelector('.flex-quarter'), null);
+  assert.equal(render({ ...active, status: 'ineligible' }).querySelector('.flex-quarter'), null);
+  assert.match(text(render(undefined, { eligible: true })), /季度 5%待同步/);
   const card = render(active);
   assert.equal(card.querySelector('progress').value, 18.42);
   assert.equal(card.querySelector('progress').max, 75);
   assert.match(text(card), /返现 \$18\.42 \/ \$75/);
+  assert.match(text(card), /Discover Rewards\$85\.43/);
+  assert.match(text(card), /季度 5% · Restaurants/);
+  assert.doesNotMatch(text(render(active, { today: '2027-01-01' })), /Restaurants/);
   assert.doesNotMatch(text(card), /积分/);
   assert.match(text(render({ ...active, status: 'inactive' })), /待激活/);
   assert.match(text(render(active, { today: '2027-01-01' })), /2027 Q1 季度 5%待同步/);
   const masked = render(active, { masked: true });
   assert.equal(masked.querySelector('progress'), null);
-  assert.doesNotMatch(text(masked), /18\.42|4321/);
+  assert.doesNotMatch(text(masked), /85\.43|18\.42|4321/);
   ui.masked = false;
 });
 

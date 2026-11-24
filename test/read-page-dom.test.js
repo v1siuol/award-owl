@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { boa, boaRewardsReads, boaRewardsUrl } from '../src/lib/boa.js';
 import { CHASE, chaseReadOptions, chaseSignedIn, parseChasePage } from '../src/lib/chase.js';
 import { DISCOVER, discoverReadOptions, discoverRewardsUrl, parseDiscoverPage } from '../src/lib/discover.js';
 import { MARRIOTT, MARRIOTT_POINTS_BALANCE } from '../src/lib/marriott.js';
@@ -18,6 +19,55 @@ import { useInstantClock } from '../test-support/instant-clock.js';
 
 const CHASE_HOME = CHASE.overviewUrl;
 const read = (url, options) => readPage({ ...options, expectedPage: url });
+
+const BOA_REWARDS = 'https://secure.bankofamerica.com/customer/myrewards/points/landing.go';
+
+test('BoA keeps the card, choice category and combined spending together', async (t) => {
+  useInstantClock(t);
+  const html = readFileSync(new URL('./fixtures/boa-rewards.html', import.meta.url), 'utf8');
+  const url = `${BOA_REWARDS}?request_locale=en-us&adx=test-only&source=adc`;
+  const { document } = useDom(t, { url, html });
+  const panel = document.querySelector('[role="dialog"]');
+  panel.remove();
+  const opener = [...document.querySelectorAll('button')].find((node) => node.textContent === 'See spending progress');
+  opener.onclick = () => document.body.append(panel);
+  panel.querySelector('button').onclick = () => panel.remove();
+  const page = await read(BOA_REWARDS, boa.readOptions(url));
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  const { record } = boa.parse(page);
+  assert.equal(record.url, BOA_REWARDS, 'the card\'s own address (its adx) is not kept');
+  assert.equal(record.accountKey, 'boa:4321');
+  assert.equal(record.boaChoiceCategory, 'Online shopping');
+  assert.equal(record.credits.boaRewards.balance.amount, 12.34);
+  assert.deepEqual([record.boaSpending.quarter, record.boaSpending.spent, record.boaSpending.cap], ['2026 Q4', 123.45, 2500]);
+  assert.equal(boa.parse({ ...page, html: page.html.replace('Customized Cash Rewards', 'Unlimited Cash Rewards') }).ok, false);
+  assert.equal(boa.parse({ ...page, followCard: '4321' }).ok, true);
+  assert.equal(boa.parse({ ...page, followCard: '6789' }).reason, 'card-mismatch', 'the page of another card than the link\'s');
+});
+
+test('BoA\'s overview gives each Customized Cash Rewards card, once, and the way to its Rewards page', async (t) => {
+  useInstantClock(t);
+  const html = readFileSync(new URL('./fixtures/boa-overview.html', import.meta.url), 'utf8');
+  const { document } = useDom(t, { url: boa.openUrl, html: html.replace('</main>',
+    '<a class="account-link" href="/myaccounts/brain/redirect.go?source=overview&target=acctDetails&adx=test-card-6789">Customized Cash Rewards Visa Signature - 6789</a></main>') });
+  const page = await read(boa.openUrl, boa.readOptions(boa.openUrl));
+  assert.equal(page.ready, true);
+  assert.equal(page.anchors['signed-in'], 1);
+  assert.doesNotMatch(page.html, /adx=/, 'the snapshot leaves the links\' addresses out');
+  const parsed = boa.parse(page);
+  assert.deepEqual(parsed.records.map(({ accountKey, sourcePage }) => [accountKey, sourcePage]), [['boa:4321', 'overview'], ['boa:6789', 'overview']]);
+  assert.deepEqual(boaRewardsReads({ read: page, parsed }).pages, [
+    { url: boaRewardsUrl('test-card-4321'), card: '4321' }, { url: boaRewardsUrl('test-card-6789'), card: '6789' }]);
+  assert.match(boaRewardsUrl('test-card-4321'), /\/myaccounts\/brain\/redirect\.go\?target=rewards&adx=test-card-4321&source=adc$/);
+  assert.ok(boa.isSiteUrl(boa.openUrl) && boa.followUp.via(boaRewardsUrl('x')));
+  assert.equal(await isSignedIn(boa.signedIn.selector, 0, boa.signedIn.text), true);
+
+  // Two cards with one ending can't be told apart; signed in with no such card, or not shown yet.
+  const twin = { ...page, links: [...page.links, { label: 'Customized Cash Rewards Visa Signature - 4321', href: `${boaRewardsUrl('other')}` }] };
+  assert.equal(boa.parse(twin).reason, 'ambiguous-card');
+  assert.equal(boa.parse({ ...page, links: [] }).reason, 'no-card');
+  assert.equal(boa.parse({ ...page, links: [], anchors: {} }).reason, 'no-data');
+});
 
 test('Discover waits for the current quarter, takes a scoped snapshot and leaves activation buttons alone', async (t) => {
   useInstantClock(t);
@@ -53,7 +103,7 @@ test('Discover snapshots only the Discover tiles of the Capital One summary', as
 // button renders the card list into a panel appended to the body, its rows inside mds-list's
 // shadow root, each a link to that card's home; Close removes the panel. `rows`: the list's rows
 // (none: the panel stays empty, as in a background tab).
-function chaseHome(t, { rows, tracker = '' }) {
+function chaseHome(t, { rows, tracker = '', radioRows = false }) {
   return useDom(t, {
     url: CHASE_HOME,
     html: `
@@ -73,7 +123,10 @@ function chaseHome(t, { rows, tracker = '' }) {
           <button class="mds-slide-in-panel__icon-button--close" aria-label="Close"></button>
           <div class="card-list"><mds-list list-type="quick-select"></mds-list></div></div></mds-slide-in-panel-modal>`);
         document.body.append(panel);
-        panel.querySelector('mds-list').attachShadow({ mode: 'open' }).innerHTML = `<ul>${rows.map(([name, ending, points, ai]) =>
+        panel.querySelector('mds-list').attachShadow({ mode: 'open' }).innerHTML = radioRows
+          ? `<fieldset>${rows.map(([name, ending, points]) => `<div class="list-item--selectable">
+            <label>${name} (...${ending})</label><span>${points} pts</span><input type="radio"></div>`).join('')}</fieldset>`
+          : `<ul>${rows.map(([name, ending, points, ai]) =>
           `<li><a class="list-item__navigational" aria-label="Choose ${name} (...${ending})" href="/home?AI=${ai}">
             <span>${name} (...${ending})</span> <span>${points} pts</span></a></li>`).join('')}</ul>`;
         panel.querySelector('button').addEventListener('click', () => panel.remove());
@@ -87,7 +140,9 @@ const TRACKER = `<div class="tile"><span>5% cash back this quarter</span>
 
 test("Chase home: the chooser's cards are read from the panel it opens, with their links and the tracker, and the panel is closed", async (t) => {
   useInstantClock(t);
-  const window = chaseHome(t, { tracker: TRACKER,
+  const window = chaseHome(t, { tracker: `<div><h2 id="fivePercentCategoriesHeader">5% bonus categories</h2></div>
+    <div><a class="tile-interactive"><div class="tileContent-demo"><span>Example stores and transit</span>
+    <div><span>Oct-Dec</span>${TRACKER}</div></div></a></div>`,
     rows: [['Sapphire Preferred', '2468', '36,842', 100000002], ['Freedom Flex', '0075', '1,250', 100000001]] });
   const page = await read(CHASE_HOME, chaseReadOptions(CHASE_HOME));
   assert.equal(page.ready, true);
@@ -97,13 +152,26 @@ test("Chase home: the chooser's cards are read from the panel it opens, with the
     { label: 'Choose Sapphire Preferred (...2468)', href: `${CHASE_HOME}?AI=100000002` },
     { label: 'Choose Freedom Flex (...0075)', href: `${CHASE_HOME}?AI=100000001` },
   ], 'the links inside the shadow root, as absolute addresses');
-  assert.deepEqual(page.meter, { matches: ['$12.34/$75.00'], percent: 16.45 });
+  assert.deepEqual(page.meter, { matches: ['$12.34/$75.00'], percent: 16.45, categories: 'Example stores and transit', period: 'Oct-Dec' });
   assert.equal(page.anchors['open-1'], 1, 'the button is counted inside the header');
   assert.equal(window.document.querySelector('mds-slide-in-panel-modal'), null, 'the panel it opened is closed again');
 
   const parsed = parseChasePage({ ...page, capturedAt: '2026-11-22T12:00:00Z' });
+  assert.deepEqual(parsed.records.map((r) => r.chaseQuarterlyCategories), [undefined, { quarter: '2026 Q4', text: 'Example stores and transit' }]);
+  assert.ok(parseChasePage({ ...page, capturedAt: '2027-01-02T12:00:00Z' }).records.every((r) => !r.chaseQuarterlyCategories));
   assert.deepEqual(parsed.records.map((r) => [r.account.memberSuffix, r.points.balance, r.chaseCardName, r.chaseQuarterlyProgress?.value ?? null]),
     [['2468', 36_842, 'Sapphire Preferred', null], ['0075', 1_250, 'Freedom Flex', 12.34]]);
+});
+
+test('Chase reads each quick-select radio card and its balance from the chooser', async (t) => {
+  useInstantClock(t);
+  chaseHome(t, { radioRows: true, rows: [
+    ['Freedom Flex', '0075', '1,250'], ['Sapphire Preferred', '2468', '36,842'], ['Freedom Unlimited', '1357', '0'],
+  ] });
+  const page = await read(CHASE_HOME, chaseReadOptions(CHASE_HOME));
+  assert.equal(page.ready, true);
+  assert.deepEqual(parseChasePage(page).records.map((r) => [r.chaseCardName, r.points.balance]),
+    [['Freedom Flex', 1250], ['Sapphire Preferred', 36842], ['Freedom Unlimited', 0]]);
 });
 
 test('Chase home: a chooser that never fills (a background tab) is not ready, saves nothing, and is closed all the same', async (t) => {

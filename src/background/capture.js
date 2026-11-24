@@ -87,8 +87,9 @@ async function captureOnce(tabId, source, deadline,
   if (readOnly) Object.assign(options, { readOnly: true, expand: false, open: [] });
   // The user's own tab: read what is shown, click and scroll nothing.
   if (passive) Object.assign(options, { passive: true, expand: false, open: [] });
-  // A follow-up page (programs.js followUp) is read for one card: nothing is opened on it.
-  if (followCard) Object.assign(options, { open: [] });
+  // A follow-up page (programs.js followUp) is read for one card: nothing is opened on it, unless
+  // the program says its follow-up pages open what they do when read by themselves (followUp.open).
+  if (followCard && !program.followUp?.open) Object.assign(options, { open: [] });
   // The page checked above. The tab can move on before or during the read (it may be the user's
   // own tab), and readPage then stops instead of clicking on whatever page is there.
   const page = new URL(tab.url);
@@ -431,10 +432,18 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
         for (const { url, card } of follow.pages) {
           const { landed, loadMs } = await load(url, { via: program.followUp.via });
           const readStarted = Date.now();
-          const res = program.isAccountPage(landed)
-            ? await capture(tabId, source, deadline, { onPhase: enter, expectedProgram: program.id, matchesPage: program.isAccountPage, another,
-              followCard: card, pageId: page.page })
+          const { matches = program.isAccountPage, via } = program.followUp;
+          const readCard = () => capture(tabId, source, deadline, { onPhase: enter, expectedProgram: program.id,
+            matchesPage: matches, another, followCard: card, pageId: page.page });
+          let res = matches(landed)
+            ? await readCard()
             : { reason: 'left-page', landedUrl: landed };
+          // Capital One can replace the document during the first read. Resume once on the
+          // committed rewards page, retaining the card check and the original run deadline.
+          if (via && matches(landed) && res.reason === 'left-page' && (matches(res.landedUrl) || via(res.landedUrl))) {
+            const tab = await waitPastWaypoint(tabId, deadline, via);
+            res = !tab.pendingUrl && matches(tab.url) ? await readCard() : { reason: 'left-page', landedUrl: tab.url };
+          }
           checkCaptureDeadline(deadline);
           if (res.reason === 'left-page') {
             offPage(page, res.landedUrl);

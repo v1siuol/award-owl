@@ -21,6 +21,11 @@ test('Discover lists the Discover cards of the Capital One summary and reads eac
   assert.equal(rewardsUrl, 'https://myaccounts.capitalone.com/Card/AbC%2BdEf%2F123%3D/rewards');
   assert.equal(discoverQuarterlyReads({ parsed: read() }), null, 'a rewards page leads nowhere');
 
+  assert.deepEqual(page.records[0].credits.discoverRewards.balance, { amount: 85.43, currency: 'USD' });
+  assert.equal(listed(summary.replace('rewards cash', 'current balance')).records[0].credits, undefined);
+  assert.equal(page.records[0].discoverQuarterlyCard, undefined);
+  assert.equal(listed(summary.replace('alt="Discover it"', 'alt="Discover it Cash Back"')).records[0].discoverQuarterlyCard, true);
+  assert.equal(read().record.discoverQuarterlyCard, true);
   const chrome = listed(summary.replace('alt="Venture"', 'alt="Discover it Chrome"'));
   assert.deepEqual(chrome.records.map((record) => [record.accountKey, record.discoverQuarterly?.status]),
     [['discover:4321', undefined], ['discover:8765', 'ineligible']]);
@@ -43,7 +48,7 @@ test('Discover takes only Capital One\'s summary and card rewards pages as its o
 test('Discover reads exact cashback from the current quarter, leaving out other quarters and ordinary cashback', () => {
   const { record } = read();
   assert.equal(record.accountKey, 'discover:4321');
-  assert.deepEqual(record.discoverQuarterly, { quarter: '2026 Q4', status: 'active', earned: 18.42, cap: 75, capturedAt });
+  assert.deepEqual(record.discoverQuarterly, { quarter: '2026 Q4', categories: 'Restaurants, entertainment and utilities', status: 'active', earned: 18.42, cap: 75, capturedAt });
   const identical = read(rewards, { capturedAt: '2026-11-24T19:00:00.000Z' }).record;
   const updated = read(rewards.replace('$18.42', '$19.25')).record;
   assert.deepEqual(captureChanges({ before: record, after: identical }), []);
@@ -56,7 +61,7 @@ test('Discover reads exact cashback from the current quarter, leaving out other 
 test('Discover separates zero earned, waiting for activation, and a calendar not shown', () => {
   assert.equal(read(rewards.replace('$18.42', '$0.00')).record.discoverQuarterly.earned, 0);
   const inactive = rewards.replace('cashback-calendar-tile__current-activated', 'cashback-calendar-tile__current');
-  assert.deepEqual(read(inactive).record.discoverQuarterly, { quarter: '2026 Q4', status: 'inactive', capturedAt });
+  assert.deepEqual(read(inactive).record.discoverQuarterly, { quarter: '2026 Q4', categories: 'Restaurants, entertainment and utilities', status: 'inactive', capturedAt });
   // On New Year's Day the calendar can still show October-December as the current quarter.
   assert.equal(read(rewards, { today: '2027-01-01' }).record.discoverQuarterly.quarter, '2026 Q4');
   assert.equal(read(rewards.replace('$18.42', '-$18.42')).reason, 'progress-unavailable');

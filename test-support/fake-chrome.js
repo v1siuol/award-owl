@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { ALASKA } from '../src/lib/alaska.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
+import { boa, boaRewardsUrl } from '../src/lib/boa.js';
 import { CHASE } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
 import { DISCOVER, discoverRewardsUrl } from '../src/lib/discover.js';
@@ -36,7 +37,14 @@ export const fake = { ...FAKE_DEFAULTS };
 export const fixture = (name) => readFileSync(new URL(`../test/fixtures/${name}.html`, import.meta.url), 'utf8');
 // The Discover card in the summary fixture: its tile's id, the one in its rewards page's address.
 export const DISCOVER_CARD = 'AbC+dEf/123=';
+// The BoA card in the overview fixture: its links' adx, and the Rewards page its link leads to.
+export const BOA_CARD = 'test-card-4321';
+export const boaRewardsPage = (adx) => `https://secure.bankofamerica.com/customer/myrewards/points/landing.go?request_locale=en-us&adx=${adx}&source=adc&returnSiteIndicator=`;
+export const boaCardLink = (adx, ending = '4321') => ({ label: `Customized Cash Rewards Visa Signature - ${ending}`,
+  href: `https://secure.bankofamerica.com/myaccounts/brain/redirect.go?source=overview&target=acctDetails&request_locale=en-us&adx=${adx}` });
 export const PAGES = {
+  [boa.openUrl]: fixture('boa-overview'),
+  [boaRewardsPage(BOA_CARD)]: fixture('boa-rewards'),
   [HYATT.awardsUrl]: fixture('hyatt-awards'),
   [HYATT.activityUrl]: fixture('hyatt-activity'),
   [HYATT.overviewUrl]: fixture('hyatt-overview'),
@@ -62,8 +70,9 @@ export const PAGES = {
   [DISCOVER.overviewUrl]: fixture('discover-overview'),
   [discoverRewardsUrl(DISCOVER_CARD)]: fixture('discover-quarterly'),
 };
-// Chase can land on the active card's home page when a card has already been selected.
-export const REDIRECTS = { [CHASE.selectorUrl]: CHASE.overviewUrl };
+// Chase can land on the active card's home page when a card has already been selected. A BoA card's
+// Rewards link goes through redirect.go to its Rewards page.
+export const REDIRECTS = { [CHASE.selectorUrl]: CHASE.overviewUrl, [boaRewardsUrl(BOA_CARD)]: boaRewardsPage(BOA_CARD) };
 
 const event = () => {
   const listeners = [];
@@ -113,7 +122,8 @@ export const panelsOn = new Map([[CHASE.overviewUrl, ['Sapphire Preferred (...24
 export const partialOn = new Set(); // urls whose award list a passive read sees only in part ("Show more")
 export const leavesTo = new Map(); // url -> where the page sends the tab while it is read (readPage then answers nothing)
 export const movesOn = new Map(); // url -> where the page moves the tab by itself a moment after loading (Bilt's settings)
-export const linksOn = new Map(); // url -> the links readPage's snapshotLinks finds there (Chase's cards)
+// url -> the links readPage's snapshotLinks finds there (Chase's cards, BoA's overview)
+export const linksOn = new Map([[boa.openUrl, [boaCardLink(BOA_CARD), boaCardLink(BOA_CARD)]]]);
 export const metersOn = new Map(); // url -> what readPage's snapshotMeter finds there (Chase's quarterly tracker)
 export const openedOn = new Map(); // url -> how many panels the last read there was asked to open
 // A tab that has just loaded `tab.url`: a page in movesOn changes its address a moment later.
@@ -175,7 +185,11 @@ globalThis.chrome = {
       if (active) activate(id);
       return { ...tab };
     },
-    query: async ({ active } = {}) => [...tabs.values()].filter((tab) => active == null || tab.active === active).map((tab) => ({ ...tab })),
+    query: async ({ active, url } = {}) => {
+      const patterns = url == null ? null : [url].flat().map(matchPattern);
+      return [...tabs.values()].filter((tab) => (active == null || tab.active === active) &&
+        (!patterns || patterns.some((pattern) => pattern.test(tab.url || '')))).map((tab) => ({ ...tab }));
+    },
     remove: async (id) => { tabs.delete(id); },
     onUpdated: event(),
     onRemoved: event(),
@@ -285,10 +299,11 @@ export async function tabRemoved(tabId) {
 }
 
 // The fake browser as a test left it, back to how it starts: the same pages, only the user's tab
-// open, no dialogs, links or trackers on any page, nothing notified.
+// open, no dialogs, links (but BoA's overview card) or trackers on any page, nothing notified.
 const START_PAGES = { ...PAGES };
 const START_REDIRECTS = { ...REDIRECTS };
 const START_PANELS = [...panelsOn].map(([url, rows]) => [url, [...rows]]);
+const START_LINKS = [...linksOn].map(([url, links]) => [url, links.map((link) => ({ ...link }))]);
 const refill = (target, from) => {
   for (const key of Object.keys(target)) delete target[key];
   Object.assign(target, from);
@@ -310,6 +325,7 @@ export async function reset({ programs = PROGRAMS.map(({ id }) => id) } = {}) {
   }
   panelsOn.clear();
   for (const [url, rows] of START_PANELS) panelsOn.set(url, [...rows]);
+  for (const [url, links] of START_LINKS) linksOn.set(url, links.map((link) => ({ ...link })));
   notifications.length = 0;
   injections.length = 0;
   await local.clear();

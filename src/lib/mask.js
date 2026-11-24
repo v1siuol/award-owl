@@ -50,6 +50,7 @@ export function maskRecords(records) {
       ...record,
       accountKey,
       account: { ...account, ...(account?.memberSuffix && { memberSuffix: '*****' }) },
+      ...(record.boaSpending && { boaSpending: { ...record.boaSpending, spent: null, cap: null } }),
       ...(record.chaseQuarterlyProgress && { chaseQuarterlyProgress: null }),
       ...(record.discoverQuarterly?.status === 'active' && { discoverQuarterly: { ...record.discoverQuarterly, earned: null, cap: null } }),
       ...(record.points && { points: { ...record.points, balance: null } }),

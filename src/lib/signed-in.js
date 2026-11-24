@@ -53,7 +53,7 @@ export function namingAccount(login, accounts) {
 }
 
 // Whether a program's cards are told apart by who is signed in: two or more stored sign-ins.
-export const tellsAccountsApart = (program, accounts) => loginsOf(program, accounts).length > 1;
+export const tellsAccountsApart = (program, accounts) => program?.id !== 'boa' && loginsOf(program, accounts).length > 1;
 
 // A sign-in got by a read of `keys`.
 const isIn = (login, keys) => login.some((acc) => keys.some((key) => sameAccount(key, acc.accountKey)));

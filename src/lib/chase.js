@@ -135,10 +135,22 @@ const CASH = String.raw`${DOLLARS}(?:${PAIR}75(?:\.00)?(?![\d.])(?:\s*(?:cash ba
 const SPEND = String.raw`${DOLLARS}${PAIR}1,?500(?:\.00)?(?![\d.])(?:\s*(?:spent|in eligible purchases)\b)?`;
 const MAXIMUM = String.raw`you(?:'ve|’ve)? earned (?:the maximum 5% cash back this quarter|your \$75 max in 5% cash back rewards for this quarter)`;
 const quarterMeter = {
+  categoryTile: ':has(> #fivePercentCategoriesHeader) + div a.tile-interactive [class*="tileContent-"]',
   label: String.raw`\b5\s*%\s*(?:cash\s*back|bonus|quarterly)|quarterly\s+(?:5\s*%|bonus categories)`,
   context: String.raw`\bquarter(?:ly)?\b|\$\s*(?:75|1,?500)\b`,
   text: `${CASH}|${SPEND}|${MAXIMUM}`,
 };
+
+// The category tile labels its own quarter (e.g. "Oct-Dec"). Keep it independently
+// of the meter: either can finish loading first.
+function quarterlyCategories(meter, capturedAt) {
+  if (!meter?.categories || !meter.period) return {};
+  const quarter = quarterOf(localDateOf(capturedAt));
+  const months = [['jan', 'mar'], ['apr', 'jun'], ['jul', 'sep'], ['oct', 'dec']][Number(quarter.slice(-1)) - 1];
+  const range = meter.period.toLowerCase().split(/\s*[-–—]\s*/).map((month) => month.slice(0, 3));
+  if (range.length !== 2 || range.some((month, i) => month !== months[i])) return {};
+  return { chaseQuarterlyCategories: { quarter, text: meter.categories } };
+}
 
 function quarterlyProgress(snapshot, capturedAt) {
   if (!snapshot) return null;
@@ -195,7 +207,7 @@ export function chaseReadOptions(url) {
       close: 'button.mds-slide-in-panel__icon-button--close', closeText: '^Close$',
       snapshot: {
         id: CARD_LIST, host: '.card-list mds-list[list-type="quick-select"]',
-        row: 'li, [role="listitem"]:not(li *), [role="option"]:not(li *)',
+        row: 'li, [role="listitem"]:not(li *), [role="option"]:not(li *), div.list-item--selectable:has(input[type="radio"]):not(li *, [role="listitem"] *, [role="option"] *)',
         text: SELECTOR,
       },
     }],
@@ -243,6 +255,7 @@ function parseQuarterlyHome({ textMatches, meter, capturedAt, followCard }) {
       sourcePage: 'overview',
       capturedAt,
       chaseQuarterlyCard: true,
+      ...quarterlyCategories(meter, capturedAt),
       ...(progress && { chaseQuarterlyProgress: progress }),
     }],
   };
@@ -257,6 +270,7 @@ function parseCardHome({ textMatches, meter, capturedAt }) {
   const [suffix, balance] = home[0] || [];
   if (home.length !== 1 || balance == null) return { ok: false, reason: 'balance-unavailable', error: '这张卡的积分首页还没显示可用积分。' };
   const progress = quarterlyProgress(meter, capturedAt);
+  const categories = quarterlyCategories(meter, capturedAt);
   return {
     ok: true,
     cardOnly: true,
@@ -271,7 +285,9 @@ function parseCardHome({ textMatches, meter, capturedAt }) {
       awards: [],
       sourcePage: 'overview',
       capturedAt,
-      ...(progress && { chaseQuarterlyCard: true, chaseQuarterlyProgress: progress }),
+      ...categories,
+      ...((progress || categories.chaseQuarterlyCategories) && { chaseQuarterlyCard: true }),
+      ...(progress && { chaseQuarterlyProgress: progress }),
     }],
   };
 }
@@ -346,6 +362,7 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, meter, c
     chaseQuarterlyCard: quarterlyCards.has(suffix),
     // Left out when the row shows none: the stored name stays (store.js mergeRecord).
     ...(names.get(suffix) && { chaseCardName: names.get(suffix) }),
+    ...(quarterlyCards.has(suffix) && suffix === progressSuffix && quarterlyCategories(meter, capturedAt)),
     ...(progress && suffix === progressSuffix && { chaseQuarterlyProgress: progress }),
   }));
   // activeCard: the card home shows (the selected one); none on the selector page.

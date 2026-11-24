@@ -23,7 +23,8 @@
     "https://www.alaskaair.com/*",
     "https://www.bilt.com/*",
     "https://ultimaterewardspoints.chase.com/*",
-    "https://myaccounts.capitalone.com/*"
+    "https://myaccounts.capitalone.com/*",
+    "https://secure.bankofamerica.com/*"
   ],
   "background": {
     "service_worker": "src/background.js",

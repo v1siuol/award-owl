@@ -30,6 +30,7 @@ const card = (ending, balance, extra = {}) => ({
 });
 const records = Object.fromEntries([
   card('0075', 1_250, { chaseCardName: 'Freedom Flex', chaseQuarterlyCard: true,
+    chaseQuarterlyCategories: { quarter: '2026 Q4', text: 'Example stores' },
     chaseQuarterlyProgress: { unit: 'cash', value: 12.34, quarter: '2026 Q4', capturedAt: AT } }),
   card('2468', 36_842, { chaseCardName: 'Sapphire Preferred' }),
   card('6004', 300, { chaseCardName: 'Freedom', chaseQuarterlyCard: true }),
@@ -66,7 +67,7 @@ test("each Chase card shows its name and ending, and the total leaves out a card
 
 test('every Freedom card has its quarter: the progress read, 待同步 without one, and "Freedom" when Chase gave no name', () => {
   const { quarters, bars } = render();
-  assert.deepEqual(quarters, ['2026 Q4 季度 5% 返现 $12.34 / $75', null, null, '2026 Q4 季度 5% 待同步', 'Freedom · 2026 Q4 季度 5% 待同步'],
+  assert.deepEqual(quarters, ['2026 Q4 季度 5% · Example stores 返现 $12.34 / $75', null, null, '2026 Q4 季度 5% 待同步', 'Freedom · 2026 Q4 季度 5% 待同步'],
     'none for a card gone from the list, nor for a card without quarterly categories');
   assert.deepEqual([bars[0]?.getAttribute('value'), bars[0]?.getAttribute('max')], ['12.34', '75']);
   assert.equal(bars.filter(Boolean).length, 1, 'a bar only where there is progress');
