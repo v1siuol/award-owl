@@ -204,9 +204,10 @@ const handlers = {
   },
   // The popup's own counts (fields.program says whose); cleanEvent keeps only what its schema allows.
   async popupDiagnostic({ event, fields }) {
-    if (!['awards.view', 'awards.status', 'hint', 'capture.click'].includes(event)) return { ok: false };
-    // What the popup shows is logged when it changed; a click, every time.
+    if (!['awards.view', 'awards.status', 'hint', 'capture.click', 'error'].includes(event)) return { ok: false };
+    // What the popup shows is logged when it changed; a click or an error it showed, every time.
     if (event === 'capture.click') logEvent(event, { ...fields });
+    else if (event === 'error') logEvent(event, { ...fields, where: 'popup' });
     else await logChange(event, { ...fields });
     return { ok: true };
   },

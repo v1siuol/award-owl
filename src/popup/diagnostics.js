@@ -25,20 +25,31 @@ export function reportHint(step, dashboard) {
   report('hint', '', { kind: step?.kind ?? 'none', programs: step?.programs, reason: step?.reason, visible: sites(dashboard.accounts) });
 }
 
+// The awards on screen, every site with awards in one line: a map per measure ("shown=hyatt:3,
+// marriott:2"). Cards, stored and shown are given for each site with an account; the rarer
+// measures (expired, unread, summary rows) only where they are not 0.
 export function reportAwardsRender(root, dashboard, status) {
-  for (const { id } of dashboard ? AWARD_PROGRAMS : []) {
-    const accounts = dashboard.accounts.filter((account) => account.program === id);
-    if (!accounts.length && !dashboard.settings.syncPrograms.includes(id) && !lastReports.has(`awards.view|${id}`)) continue;
-    const awards = accounts.flatMap((account) => account.awards);
-    report('awards.view', id, {
-      cards: root.querySelectorAll(`.account[data-key^="${id}:"]`).length,
-      stored: awards.length,
-      shown: root.querySelectorAll(`.account[data-key^="${id}:"] .awards > .award`).length,
-      expired: awards.filter((award) => award.daysLeft < 0).length,
-      unread: accounts.filter((account) => !account.awardsCapturedAt).length,
-      upcomingRows: root.querySelectorAll(`.expiry-summary-item[data-award-program="${id}"]`).length,
-      next: Boolean(root.querySelector(`.expiry-summary .group-note[data-award-program="${id}"]`)),
-    }, accounts.map(({ capturedAt }) => capturedAt));
+  if (dashboard) {
+    const measures = { cards: {}, stored: {}, shown: {}, expired: {}, unread: {}, upcomingRows: {} };
+    const next = [];
+    for (const { id } of AWARD_PROGRAMS) {
+      const accounts = dashboard.accounts.filter((account) => account.program === id);
+      if (!accounts.length) continue;
+      const awards = accounts.flatMap((account) => account.awards);
+      const counts = {
+        cards: root.querySelectorAll(`.account[data-key^="${id}:"]`).length,
+        stored: awards.length,
+        shown: root.querySelectorAll(`.account[data-key^="${id}:"] .awards > .award`).length,
+        expired: awards.filter((award) => award.daysLeft < 0).length,
+        unread: accounts.filter((account) => !account.awardsCapturedAt).length,
+        upcomingRows: root.querySelectorAll(`.expiry-summary-item[data-award-program="${id}"]`).length,
+      };
+      for (const [measure, n] of Object.entries(counts)) {
+        if (n || ['cards', 'stored', 'shown'].includes(measure)) measures[measure][id] = n;
+      }
+      if (root.querySelector(`.expiry-summary .group-note[data-award-program="${id}"]`)) next.push(id);
+    }
+    if (Object.keys(measures.cards).length) report('awards.view', '', { ...measures, next });
   }
   for (const [id, fields] of Object.entries(status?.awards || {})) report('awards.status', id, fields, status.finishedAt);
 }

@@ -55,10 +55,12 @@ async function whereTabWent(tabId, expectedPage, deadline) {
 async function capture(tabId, source, deadline, options = {}) {
   const reached = {}; // captureOnce: the program and address of the page it read, once it read one
   const result = await captureOnce(tabId, source, deadline, options, reached);
-  // The page's structure, for every page a read reached (debug log), with time to spare.
+  // The page's structure, for every page a read reached (debug log), with time to spare. What was
+  // kept (outline: { visible, chars }) goes on the read's own log line.
   if (reached.program && !OUTLINE_SKIPPED.has(result.reason) && deadline - Date.now() > OUTLINE_MS + 1000) {
     const pageId = options.pageId ?? reached.program.pages.find(({ matches }) => matches(reached.url))?.page ?? reached.program.pages[0].page;
-    await keepOutline(reached.program, pageId, result, source, tabId);
+    const outline = await keepOutline(reached.program, pageId, result, source, tabId);
+    if (outline) return { ...result, outline };
   }
   return result;
 }
@@ -175,9 +177,10 @@ async function captureOnce(tabId, source, deadline,
     };
     const autoRefresh = Object.keys(patch).length && { ...state.auto, [program.id]: { ...status, ...patch } };
     await chrome.storage.local.set({ records, history, ...(autoRefresh && { autoRefresh }) });
-    const created = saves.filter(({ before, replacedKey }) => !before && !replacedKey).length;
-    logEvent('capture.save', { program: program.id, source, created, updated: saves.length - created });
-    if (source !== 'login-resume') await endLoginWait(program.id, accounts);
+    // Signed in elsewhere and read some other way (a visit, one-click): the wait for it is over.
+    if (source !== 'login-resume' && await endLoginWait(program.id, accounts)) {
+      logEvent('login.wait', { program: program.id, phase: 'ended', reason: 'read' });
+    }
     if (listsAwards(program, read.url)) {
       logEvent('awards.apply', awardsApplied({ program, source, outcome, incoming: parsed.record?.awards?.length ?? 0, saved: saves[0] }));
     }
@@ -251,7 +254,7 @@ function logSteps(program, steps, seen) {
     if (step.reason === 'timeout') {
       const { phase, phaseMs, tabStatus, read } = step.diagnostics || {};
       logEvent('timeout', { program: program.id, page: step.page, phase, phaseMs, tab: tabStatus, stage: read?.stage,
-        dataSeen: read ? read.dataAt != null : undefined, signedOut: read?.signedOut, checks: read?.checks ?? undefined });
+        dataSeen: read ? read.dataAt != null : undefined, signedOut: read?.signedOut, checks: read?.checks ?? undefined, ...seen.get(step) });
       continue;
     }
     logEvent('page', { program: program.id, page: step.page, ok: step.ok, reason: step.reason, landed: step.landed, ...step.timing,
@@ -277,14 +280,17 @@ async function keepOutline(program, page, { ok, reason }, source, tabId) {
     Promise.all([inject(pageOutline, [OUTLINE_CHARS]), inject(pageState)]),
     new Promise((resolve) => setTimeout(() => resolve([null, null]), OUTLINE_MS)),
   ]);
-  if (typeof outline !== 'string') return;
+  if (typeof outline !== 'string') return null;
   const visibility = state?.visibility ?? null;
   const worked = Boolean(ok);
   await keepPageOutline({ program: program.id, page, ok: worked, ...(!worked && { reason }), source, visibility,
     readyState: state?.readyState ?? null, outline }).catch(() => {});
-  logEvent('outline.saved', { program: program.id, page, ok: worked, reason: worked ? undefined : reason, source,
-    visible: visibility == null ? undefined : visibility === 'visible', chars: outline.length });
+  return { visible: visibility == null ? undefined : visibility === 'visible', chars: outline.length };
 }
+
+// What a kept structure adds to its read's log line (page, visit, timeout): whether the tab was on
+// screen, and how long the structure is.
+export const outlineFields = (outline) => (outline ? { visible: outline.visible, outlineChars: outline.chars } : {});
 
 // Where a tab that left its page went, for the debug log, which keeps only the path: a sign-in page
 // or another page of the site. Nothing for another site or a host AwardOwl may not see.
@@ -318,7 +324,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
     const step = { ...stepSummary(currentPage, res), timing: stepTiming(timing, res.diagnostics) };
     seen.set(step, {
       ...(res.record && { balance: res.record.points?.balance != null, awards: res.record.awards?.length, found: recordFound(res.record) }),
-      checks: res.diagnostics?.checks, anchors: res.diagnostics?.anchors, follow: res.follow?.pages.length,
+      checks: res.diagnostics?.checks, anchors: res.diagnostics?.anchors, follow: res.follow?.pages.length, ...outlineFields(res.outline),
     });
     steps.push(step);
   };
@@ -476,8 +482,9 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
       // Taken before any await: the run's own code keeps going until it next checks the deadline.
       const stoppedIn = phase;
       const phaseMs = phase ? Date.now() - phaseAt : null;
-      steps.push(timeoutStep(currentPage, await timeoutDiagnostics(tabId, stoppedIn, phaseMs)));
-      if (tabId != null) await keepOutline(program, currentPage, { ok: false, reason: 'timeout' }, source, tabId);
+      const step = timeoutStep(currentPage, await timeoutDiagnostics(tabId, stoppedIn, phaseMs));
+      steps.push(step);
+      if (tabId != null) seen.set(step, outlineFields(await keepOutline(program, currentPage, { ok: false, reason: 'timeout' }, source, tabId)));
     } else {
       steps.push({ page: 'error', ok: false, reason: 'failed', error: err?.message || String(err) });
       logEvent('error', { where: 'run', program: program.id, message: err?.message || String(err) });
@@ -499,8 +506,11 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
   }
 
   logSteps(program, steps, seen);
-  const end = (result, changes) => {
-    logEvent('run.end', { program: program.id, result, ms: Date.now() - startedMs, changes: changes.length });
+  // The run's one closing line: how it ended, the accounts it saved (and how many were new), how
+  // many changes it found, and how many awards came and went.
+  const end = (result, changes, awards = {}) => {
+    logEvent('run.end', { program: program.id, result, ms: Date.now() - startedMs, changes: changes.length,
+      saved: updates.size, created: createdKeys(updates).length, ...awards });
     flushLog().catch(() => {});
   };
   if (steps[0]?.reason === 'not-selected' && !previous) {
@@ -528,10 +538,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
     if (blocker && previous?.lastBlockedPage !== blocker.page) notifyDialogBlock(program, blocker);
   }
   const { changes, added, removed } = runChanges(updates, todayISO(), settings);
-  if (program.tracksAwards !== false && updates.size) {
-    logEvent('awards.diff', { program: program.id, source, added, removed, changes: changes.length });
-  }
-  end(result, changes);
+  end(result, changes, program.tracksAwards !== false && updates.size ? { added, removed } : {});
   // accounts: the keys this run saved, so a caller waiting for one account (or another one) can tell
   // if it got it; created: those new to AwardOwl.
   // handedBack: switching to the read's tab closed the popup, and the user is back on their tab.

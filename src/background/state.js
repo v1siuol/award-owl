@@ -92,23 +92,24 @@ export async function dashboardData() {
 // (the user signed in in another tab, and refresh on visit or one-click read it): the wait for
 // that sign-in is over. A wait for one account (expect) or for another account than the one
 // signed in (another) is over only when the read got that: `accounts` are the keys it got. Call
-// inside `exclusive`.
+// inside `exclusive`. True when it ended a wait.
 export async function endLoginWait(programId, accounts = []) {
   if (programId === CHASE.id) {
     const { [CHASE_LOGIN_KEY]: pending } = await chrome.storage.session.get(CHASE_LOGIN_KEY);
-    if (pending?.status !== 'waiting' || !readWanted(accounts, pending)) return;
+    if (pending?.status !== 'waiting' || !readWanted(accounts, pending)) return false;
     await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: null });
     await chrome.alarms.clear(CHASE_LOGIN_ALARM);
-    return;
+    return true;
   }
   const { [LOGIN_WAIT_KEY]: waits } = await chrome.storage.session.get(LOGIN_WAIT_KEY);
-  if (!waits?.[programId] || !readWanted(accounts, waits[programId])) return;
+  if (!waits?.[programId] || !readWanted(accounts, waits[programId])) return false;
   delete waits[programId];
   if (Object.keys(waits).length) await chrome.storage.session.set({ [LOGIN_WAIT_KEY]: waits });
   else {
     await chrome.storage.session.remove(LOGIN_WAIT_KEY);
     await chrome.alarms.clear(LOGIN_WAIT_ALARM);
   }
+  return true;
 }
 
 // A read that finished after a sign-in joins the last run's results (from the last 10 minutes),

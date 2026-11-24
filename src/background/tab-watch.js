@@ -21,7 +21,7 @@ async function onWaitTabUpdated(tabId, info, tab) {
 }
 
 function onWaitTabRemoved(tabId) {
-  cancelLogins({ tabId }).catch(() => {});
+  cancelLogins({ tabId, reason: 'tab-closed' }).catch(() => {});
   return cancelChaseLogin(tabId).catch(() => {});
 }
 

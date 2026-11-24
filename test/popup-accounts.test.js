@@ -16,11 +16,13 @@ for (const name of ['document', 'window', 'Node', 'NodeFilter', 'CSS', 'localSto
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 globalThis.CSS ??= { escape: (text) => String(text).replace(/["\\]/g, '\\$&') };
-globalThis.chrome = { runtime: { sendMessage: async () => ({ ok: false }) } };
+const sent = []; // what the popup sent the worker
+globalThis.chrome = { runtime: { sendMessage: async (msg) => { sent.push(msg); return { ok: false }; } } };
 const { accountsView } = await import('../src/popup/views/accounts.js');
 const { placeAccountMenu } = await import('../src/popup/views/account.js');
 const { markMasks } = await import('../src/popup/dom.js');
-const { ui } = await import('../src/popup/ui.js');
+const { reportAwardsRender } = await import('../src/popup/diagnostics.js');
+const { showError, ui } = await import('../src/popup/ui.js');
 
 const TODAY = '2026-11-22';
 const AT = '2026-11-22T12:00:00.000Z';
@@ -96,6 +98,27 @@ test('hidden numbers: no member endings, accounts of one site told apart as 账�
   } finally {
     ui.masked = false;
   }
+});
+
+test('the debug log gets one awards line for every site, sent again only when it changes, and the errors the popup shows', () => {
+  const award = (id, expiresAt) => ({ id, type: 'free-night', label: `Award ${id}`, expiresAt, details: [] });
+  const hyatt = account('hyatt', '1111A', { awards: [award('a', '2026-12-01'), award('b', '2026-11-19')], awardsCapturedAt: AT });
+  const marriott = account('marriott', '2222B');
+  const dashboard = { ...buildDashboard({ [hyatt.accountKey]: hyatt, [marriott.accountKey]: marriott }, settings, TODAY), today: TODAY };
+  ui.dashboard = dashboard;
+  const root = show(accountsView());
+  sent.length = 0;
+  reportAwardsRender(root, dashboard, null);
+  reportAwardsRender(root, dashboard, null);
+  const views = sent.filter((msg) => msg.event === 'awards.view');
+  assert.equal(views.length, 1, 'a render that shows the same says nothing');
+  assert.deepEqual(views[0].fields, {
+    cards: { hyatt: 1, marriott: 1 }, stored: { hyatt: 2, marriott: 0 }, shown: { hyatt: 2, marriott: 0 },
+    expired: { hyatt: 1 }, unread: { marriott: 1 }, upcomingRows: {}, next: [],
+  }, 'the rarer measures only where they are not 0');
+  showError(new Error('导出失败'), 'data');
+  assert.deepEqual(sent.at(-1), { type: 'popupDiagnostic', event: 'error', fields: { where: 'popup', request: 'data', message: '导出失败' } });
+  ui.notice = null;
 });
 
 test("an Amex card shows this month's credit and the days left in the month; an earlier month's bar waits for a read", () => {

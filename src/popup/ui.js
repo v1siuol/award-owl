@@ -137,4 +137,10 @@ export function report(kind, text, scope = null) {
   if (scope) ui.notice = { scope, kind, text };
   else ui.status = { kind, text };
 }
-export const showError = (err, scope = null) => report('error', err?.message || String(err), scope);
+// An error shown to the user also goes in the debug log (where=popup), with the settings group it
+// came from, or main for the main page.
+export function showError(err, scope = null) {
+  const message = err?.message || String(err);
+  report('error', message, scope);
+  send({ type: 'popupDiagnostic', event: 'error', fields: { where: 'popup', request: scope || 'main', message } }).catch(() => {});
+}

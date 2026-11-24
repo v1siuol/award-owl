@@ -8,7 +8,7 @@ import { PROGRAMS } from '../lib/programs.js';
 import { dueReminders } from '../lib/reminders.js';
 import { notificationFields } from '../lib/debug-log.js';
 import { buildDashboard } from '../lib/store.js';
-import { logEvent } from './debug.js';
+import { logChange, logEvent } from './debug.js';
 import { exclusive, loadSettings, loadState } from './state.js';
 
 const ICON_URL = () => chrome.runtime.getURL('icons/icon-128.png');
@@ -37,13 +37,16 @@ const notify = (id, title, message, priority = 0) =>
 export async function runChecksUnlocked() {
   const state = await loadState();
   const today = todayISO();
-  const { notifications, notified } = dueReminders({ ...state, today });
+  const { notifications, notified, due } = dueReminders({ ...state, today });
   for (const n of notifications) {
     if (state.settings.notifications) show(n.id, n.title, n.message, 1).catch(() => {});
     else logNotify(n.id, false, 'setting-off');
   }
   await chrome.storage.local.set({ notified });
   const { expiringSoon } = buildDashboard(state.records, state.settings, today);
+  // What is due and the toolbar count, when that changes: says why a reminder did not come (none
+  // due, or due and sent before) where `notify` lines only say what was sent.
+  logChange('reminders', { due, badge: expiringSoon }).catch(() => {});
   await chrome.action.setBadgeBackgroundColor({ color: '#b91c1c' });
   await chrome.action.setBadgeText({ text: expiringSoon ? String(expiringSoon) : '' });
 }

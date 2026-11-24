@@ -106,11 +106,15 @@ export async function startLogin(programId, currentPage = false, expect = null, 
 }
 
 // Ends the waits for a tab that was closed, for one program, or (no arguments) all of them.
-export function cancelLogins({ tabId = null, programId = null } = {}) {
+// reason: why, for the debug log (login.wait ended).
+export function cancelLogins({ tabId = null, programId = null, reason = 'cancelled' } = {}) {
   return exclusive(async () => {
     const waits = await loadWaits();
     for (const [id, wait] of Object.entries(waits)) {
-      if ((tabId == null || wait.tabId === tabId) && (programId == null || id === programId)) delete waits[id];
+      if ((tabId == null || wait.tabId === tabId) && (programId == null || id === programId)) {
+        delete waits[id];
+        logEvent('login.wait', { program: id, phase: 'ended', reason });
+      }
     }
     await saveWaits(waits);
   });
@@ -121,7 +125,7 @@ export async function pruneLogins() {
   const waits = await loadWaits();
   for (const id of Object.keys(waits)) {
     const program = programById(id);
-    if (!program || await blocker(program)) await cancelLogins({ programId: id });
+    if (!program || await blocker(program)) await cancelLogins({ programId: id, reason: 'blocked' });
   }
 }
 
@@ -146,6 +150,7 @@ const patchWait = (programId, wait, patch) => exclusive(async () => {
   waits[programId] = { ...waits[programId], ...patch };
   await saveWaits(waits);
   if (patch.readAs) logEvent('login.wait', { program: programId, phase: 'other-account' });
+  if (patch.sawSignedOut) logEvent('login.wait', { program: programId, phase: 'signed-out' });
 });
 
 // Checks the waiting tabs (only `tabId`'s, when given): one that now shows the user signed in on
@@ -157,12 +162,12 @@ export async function resumeLogins(tabId = null) {
     const program = programById(id);
     if (reading.has(id)) continue;
     if (!program || !liveWait(wait) || await blocker(program)) {
-      await cancelLogins({ programId: id });
+      await cancelLogins({ programId: id, reason: program && !liveWait(wait) ? 'expired' : 'blocked' });
       continue;
     }
     const tab = await chrome.tabs.get(wait.tabId).catch(() => null);
     if (!tab) {
-      await cancelLogins({ programId: id });
+      await cancelLogins({ programId: id, reason: 'tab-closed' });
       continue;
     }
     if (tab.status !== 'complete' || programFor(tab.url)?.id !== id) continue;
@@ -239,5 +244,6 @@ async function readAfterLogin(program, wait) {
     delete waits[program.id];
     await saveWaits(waits);
     await saveResumedResult(summary, program);
+    logEvent('login.wait', { program: program.id, phase: 'ended', reason: 'read', changes: changes.length });
   });
 }

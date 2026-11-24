@@ -92,9 +92,11 @@ async function runOneClick(programIds) {
     logEvent('capture.dispatch', { programs: ids, reason: 'no-permission' });
     return { ok: false, result: 'no-permission', results: [], message: '请授予所选项目的网站读取权限。' };
   }
-  logEvent('capture.dispatch', { programs: ids, reason: 'start' });
   // Started from the popup (not after a permission prompt closed it), and on which tab.
   const [fromPopup, startTab] = await Promise.all([popupIsOpen(), userTab()]);
+  // A click in the popup has its own line (capture.click) and each site its run.start: a start is
+  // worth a line only when no click led to it (the permission prompt it waited on closed the popup).
+  if (!fromPopup) logEvent('capture.dispatch', { programs: ids, reason: 'start' });
   let handedBack = false; // a read in front closed the popup and brought the user back
   await recovered;
   const total = programs.length;

@@ -21,13 +21,17 @@ function thresholdFor(daysLeft, thresholds) {
 const leftText = (n, today, iso) => (n === 0 ? '今天到期' : `还剩 ${(today && iso && spanText(today, iso)) || `${n} 天`}`);
 
 // auto: each site's refresh status, whose signedInAccounts say whether a stale account's site is
-// signed in as another account.
+// signed in as another account. due: how many reminders of each kind (award, points, amex-credits,
+// stale) are due today, sent before or not, for the debug log.
 export function dueReminders({ records, settings, notified, today, auto = {} }) {
   const log = { ...(notified || {}) };
   const notifications = [];
+  const due = {};
   const thresholds = [...settings.reminderDays].sort((a, b) => a - b);
 
   const fire = (key, title, message) => {
+    const kind = key.split('|')[0];
+    due[kind] = (due[kind] || 0) + 1;
     if (log[key]) return;
     log[key] = today;
     notifications.push({ id: key, title, message });
@@ -95,5 +99,5 @@ export function dueReminders({ records, settings, notified, today, auto = {} }) 
   for (const [key, day] of Object.entries(log)) {
     if (daysBetween(day, today) > LOG_RETENTION_DAYS) delete log[key];
   }
-  return { notifications, notified: log };
+  return { notifications, notified: log, due };
 }

@@ -549,7 +549,9 @@ test('another account: its sign-in waits for the switch, a read without the memb
     const { text } = await send({ type: 'debugLog' });
     assert.match(text, /login\.wait program=hyatt phase=started .*targetedAnother=true/);
     assert.match(text, /login\.wait program=hyatt phase=other-account/);
-    assert.match(text, /capture\.save program=hyatt source=login-resume created=1/);
+    assert.match(text, /login\.wait program=hyatt phase=signed-out/);
+    assert.match(text, /run\.end program=hyatt result=ok .*saved=1 created=1/);
+    assert.match(text, /login\.wait program=hyatt phase=ended reason=read changes=\d+/);
     assert.match(text, /account\.delete program=hyatt count=1/);
     assert.doesNotMatch(text, /4321Z/);
   } finally {

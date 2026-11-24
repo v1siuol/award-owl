@@ -11,7 +11,7 @@ import { memberText } from '../lib/mask.js';
 import { readWanted, waitTarget } from '../lib/signed-in.js';
 import { canSyncProgram, programById } from '../lib/programs.js';
 import { programSummary, recordFound } from '../lib/capture-policy.js';
-import { captureCurrentPage, readAccountPages } from './capture.js';
+import { captureCurrentPage, outlineFields, readAccountPages } from './capture.js';
 import { showTab } from './tabs.js';
 import { logEvent } from './debug.js';
 import { exclusive, hasHostPermission, loadSettings, loadState, saveResumedResult, updateAuto } from './state.js';
@@ -102,14 +102,16 @@ export async function startChaseLogin(currentPage = false, expect = null, anothe
   return { ok: false, error: read ? `${why} 如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。` : why };
 }
 
-// tabId: only the wait in that tab.
+// tabId: only the wait in that tab (it was closed); without one the user called the wait off.
 export async function cancelChaseLogin(tabId) {
   const mine = (pending) => tabId == null || pending?.tabId === tabId;
   if (!mine(await loginState())) return;
   await exclusive(async () => {
-    if (!mine(await loginState())) return;
+    const pending = await loginState();
+    if (!mine(pending)) return;
     await chrome.storage.session.remove(CHASE_LOGIN_KEY);
     await chrome.alarms.clear(CHASE_LOGIN_ALARM);
+    if (pending?.status === 'waiting') logEvent('login.wait', { program: CHASE.id, phase: 'ended', reason: tabId == null ? 'cancelled' : 'tab-closed' });
   });
 }
 
@@ -124,6 +126,7 @@ export async function noteChaseLeft(tabId, url) {
     const pending = await loginState();
     if (!valid(pending) || pending.tabId !== tabId || !targeted(pending) || pending.sawSignedOut) return;
     await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: { ...pending, sawSignedOut: true, misses: 0 } });
+    logEvent('login.wait', { program: CHASE.id, phase: 'signed-out' });
   });
 }
 
@@ -148,6 +151,7 @@ export async function resumeChaseLogin(tabId) {
       if (pending?.status === 'waiting' && sameAttempt(pending, current)) {
         const status = valid(pending) ? null : { status: 'expired' };
         await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: status });
+        logEvent('login.wait', { program: CHASE.id, phase: 'ended', reason: status ? 'expired' : 'blocked' });
       }
       if (!valid(await loginState())) await chrome.alarms.clear(CHASE_LOGIN_ALARM);
     });
@@ -182,7 +186,7 @@ function readPending(pending) {
     // The other reads log their pages as part of a run; this one stands alone.
     logEvent('page', { program: CHASE.id, page: 'overview', source: 'login-resume', ok: Boolean(result.ok), reason: result.reason,
       found: recordFound(result.record), checks: result.diagnostics?.checks, anchors: result.diagnostics?.anchors,
-      follow: result.follow?.pages.length });
+      follow: result.follow?.pages.length, created: result.created?.length || undefined, ...outlineFields(result.outline) });
     if (!result.ok && result.reason !== 'cancelled') {
       await exclusive(async () => {
         const current = await loginState();
@@ -228,7 +232,7 @@ function readPending(pending) {
         const steps = [{ page: 'overview', ok: true, warnings }];
         const summary = programSummary(program, { result: 'ok', steps, changes });
         await saveResumedResult(summary, program, 'Chase');
-        logEvent('login.resume', { program: CHASE.id, changes: changes.length });
+        logEvent('login.wait', { program: CHASE.id, phase: 'ended', reason: 'read', changes: changes.length });
         await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: null });
         await chrome.alarms.clear(CHASE_LOGIN_ALARM);
       });

@@ -269,8 +269,9 @@ test('every page a read reaches keeps its structure for the debug log, read or n
     const res = await send({ type: 'oneClick', programIds: ['chase'] });
     assert.equal(res.results[0].ok, false);
     const { text: log, outlines } = await send({ type: 'debugLog' });
-    assert.match(log, / outline\.saved program=chase page=overview ok=false reason=balance-unavailable source=one-click visible=true chars=\d+\n/,
-      'read in front: the tab was on screen');
+    assert.match(log, / page program=chase page=overview ok=false reason=balance-unavailable .*visible=true outlineChars=\d+\n/,
+      'read in front: the tab was on screen, noted on the read\'s own line');
+    assert.doesNotMatch(log, /outline\.saved/);
     assert.equal(outlines, 1);
     // The log ends with the page's structure, under a heading of checked fields.
     assert.match(log, /\n\n读过的页面结构（不含文字内容，每页只留最近一次）：1 页\n\n== chase · overview · \/account-selector · balance-unavailable · one-click · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d · 标签页在前台 · readyState complete\n/);
@@ -279,7 +280,7 @@ test('every page a read reaches keeps its structure for the debug log, read or n
     PAGES[CHASE.selectorUrl] = listPage;
     await send({ type: 'oneClick', programIds: ['chase'] });
     const after = await send({ type: 'debugLog' });
-    assert.match(after.text, / outline\.saved program=chase page=overview ok=true source=one-click visible=true chars=\d+\n/);
+    assert.match(after.text, / page program=chase page=overview ok=true .*visible=true outlineChars=\d+\n/);
     assert.match(after.text, /\n== chase · overview · \/account-selector · 读到了 · one-click · /);
     assert.doesNotMatch(after.text, /== chase · overview · \S+ · balance-unavailable/);
     // Clearing the log clears these too.
@@ -421,20 +422,22 @@ test('award diagnostics distinguish keeping old awards from clearing them (Hilto
     assert.equal(status.awards.hilton.layout, 'list');
     assert.equal(status.details.find((detail) => detail.name === HILTON.name).items.filter((line) => line.startsWith('移除')).length, 3);
 
-    await send({ type: 'popupDiagnostic', event: 'awards.view', fields: { program: 'hilton', cards: 1, stored: 0, shown: 0 } });
+    const view = { cards: { hilton: 1 }, stored: { hilton: 0 }, shown: { hilton: 0 } };
+    await send({ type: 'popupDiagnostic', event: 'awards.view', fields: view });
     await send({ type: 'popupDiagnostic', event: 'awards.status', fields: { ...status.awards.hilton, program: 'hilton', accountKey: 'hilton:54321', expiresAt: future } });
     assert.equal((await send({ type: 'popupDiagnostic', event: 'run.end', fields: {} })).ok, false);
     await send({ type: 'popupDiagnostic', event: 'hint', fields: { kind: 'stale', programs: ['hyatt'], reason: 'no-awards', text: 'World of Hyatt 还没读到券' } });
     // The popup opened again, showing the same: nothing new to log.
-    await send({ type: 'popupDiagnostic', event: 'awards.view', fields: { program: 'hilton', cards: 1, stored: 0, shown: 0 } });
+    await send({ type: 'popupDiagnostic', event: 'awards.view', fields: view });
     await send({ type: 'popupDiagnostic', event: 'hint', fields: { kind: 'stale', programs: ['hyatt'], reason: 'no-awards' } });
     const { text } = await send({ type: 'debugLog' });
-    assert.equal(text.match(/ awards\.view program=hilton /g).length, 1);
+    assert.equal(text.match(/ awards\.view /g).length, 1);
     assert.equal(text.match(/ hint kind=stale /g).length, 1);
     assert.match(text, / awards\.apply program=hilton source=one-click action=keep reason=incomplete incoming=0 before=3 after=3\n/);
     assert.match(text, / awards\.apply program=hilton source=one-click action=replace reason=confirmed-empty incoming=0 before=3 after=0\n/);
-    assert.match(text, / awards\.diff program=hilton source=one-click added=0 removed=3 changes=\d+\n/);
-    assert.match(text, / awards\.view program=hilton cards=1 stored=0 shown=0\n/);
+    assert.match(text, / run\.end program=hilton result=ok ms=\d+ changes=\d+ saved=1 created=0 added=0 removed=3\n/);
+    assert.doesNotMatch(text, /awards\.diff|capture\.save/);
+    assert.match(text, / awards\.view cards=hilton:1 stored=hilton:0 shown=hilton:0\n/);
     assert.match(text, / awards\.status program=hilton result=ok layout=list changes=\d+ extra=0\n/);
     assert.match(text, / hint kind=stale programs=hyatt reason=no-awards(?:\n|$)/, 'the hint\'s text stays out');
     assert.doesNotMatch(text, new RegExp(`hilton:54321|${future}|Hilton Free Night Reward|还没读到券`));

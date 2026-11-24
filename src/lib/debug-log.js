@@ -85,11 +85,18 @@ export function sitePath(value) {
 const entry = oneOf('toolbar', 'setup', 'account', 'hint', 'regrant');
 const EVENTS = {
   'run.join': { program, source: code, running: code },
-  'login.wait': { program, phase: oneOf('started', 'retargeted', 'other-account'), targetedAccount: bool, targetedAnother: bool },
-  'login.resume': { program, changes: count },
+  // A wait for the user to sign in (login-wait.js, chase-login.js): started, aimed at another account,
+  // the sign-out it waits for first seen (signed-out), another of the user's accounts read instead
+  // (other-account), and how it ended: read (with the changes it found), expired, tab-closed,
+  // blocked (the site switched off or its permission taken back) or cancelled.
+  'login.wait': {
+    program, phase: oneOf('started', 'retargeted', 'signed-out', 'other-account', 'ended'), targetedAccount: bool, targetedAnother: bool,
+    reason: oneOf('read', 'expired', 'tab-closed', 'blocked', 'cancelled'), changes: count,
+  },
   'capture.click': { entry, scope: oneOf('all', 'selected'), requested: programs, eligible: programs },
+  // A one-click request that did not start from a click (start: after a permission prompt), or did
+  // not start at all.
   'capture.dispatch': { programs, reason: oneOf('start', 'joined', 'no-selection', 'no-permission') },
-  'capture.save': { program, source: code, created: count, updated: count },
   'account.delete': { program, count },
   // Whether a visit to a site reads it (lib/schedule.js shouldRefreshOnVisit, background/auto.js).
   'auto.check': { program, trigger: oneOf('visit', 'follow-up'), due: bool,
@@ -102,31 +109,42 @@ const EVENTS = {
   // anchors: how many elements each selector it relies on found; found: what the parse got;
   // landed: where a tab that left the page went instead (a sign-in page, elsewhere on the site…);
   // landedPath: that page's path, for a sign-in page or one on the same site; follow: how many
-  // pages the read picked to read next (programs.js followUp: Chase's Freedom Flex / Freedom homes).
+  // pages the read picked to read next (programs.js followUp: Chase's Freedom Flex / Freedom homes);
+  // visible, outlineChars: the page's structure was kept (outlinesText), the tab on screen or not,
+  // and how long the structure is; created: accounts new to AwardOwl (a read outside a run).
   page: {
     program, page, ok: bool, reason: code, loadMs: ms, readMs: ms, dataAfterMs: ms, waitedMs: ms, ready: bool,
     blocked: fields, balance: bool, awards: count, warnings: count, found, checks: flags, anchors: counts, source: code,
     landed: oneOf('sign-in', 'same-site', 'other-site', 'hidden'), landedPath: sitePath, follow: count,
+    visible: bool, outlineChars: count, created: count,
   },
-  // A page a read reached: its structure was kept (outlinesText), with whether the read worked (and
-  // why not), whether the tab was on screen and how long the structure is.
-  'outline.saved': { program, page, ok: bool, reason: code, source: code, visible: bool, chars: count },
-  // Where a run stood when its time ran out (see capture-policy.js timeoutDetail).
-  timeout: { program, page, phase: code, phaseMs: ms, tab: code, stage: code, dataSeen: bool, signedOut: bool, checks: flags },
-  'run.end': { program, result: code, ms, changes: count },
+  // Where a run stood when its time ran out (see capture-policy.js timeoutDetail), and the page's
+  // structure kept then (as on `page`).
+  timeout: {
+    program, page, phase: code, phaseMs: ms, tab: code, stage: code, dataSeen: bool, signedOut: bool, checks: flags,
+    visible: bool, outlineChars: count,
+  },
+  // A run's end: its result, the accounts it saved (created: new to AwardOwl), the changes it found
+  // and, for a site with awards, how many came and went.
+  'run.end': { program, result: code, ms, changes: count, saved: count, created: count, added: count, removed: count },
   'awards.apply': {
     program, source: code, action: oneOf('replace', 'keep'),
     reason: oneOf('current-list', 'confirmed-empty', 'incomplete', 'blocked-by-dialog', 'partial'),
     incoming: count, before: count, after: count,
   },
-  'awards.diff': { program, source: code, added: count, removed: count, changes: count },
-  'awards.view': { program, cards: count, stored: count, shown: count, expired: count, unread: count, upcomingRows: count, next: bool },
+  // The popup's awards, per site, when they change: account cards, awards stored, award rows shown,
+  // expired ones stored, cards never read from an award page, rows in the expiry summary, and sites
+  // named by its "下一项" note.
+  'awards.view': { cards: counts, stored: counts, shown: counts, expired: counts, unread: counts, upcomingRows: counts, next: programs },
+  // Reminders as the last check left them, when that changes: how many are due today by kind
+  // (award, points, amex-credits, stale) whether shown or sent before, and the toolbar count.
+  reminders: { due: counts, badge: count },
   'awards.status': {
     program, result: oneOf('ok', 'partial', 'failed', 'timeout', 'blocked-by-dialog', 'login-needed', 'not-selected'),
     layout: oneOf('inline', 'list'), changes: count, extra: count,
   },
-  // An account page read in place when the user opened it.
-  visit: { program, ok: bool, reason: code, found, checks: flags, anchors: counts },
+  // An account page read in place when the user opened it (fields as on `page`).
+  visit: { program, ok: bool, reason: code, found, checks: flags, anchors: counts, created: count, visible: bool, outlineChars: count },
   // A setting the user changed: only what changed, with its new value (sites switched on or off,
   // switches, day counts).
   settings: {
@@ -143,6 +161,8 @@ const EVENTS = {
   'popup.reopen': { ok: bool, reason: oneOf('moved-on', 'unfocused', 'unsupported', 'failed') },
   // Site permissions granted or taken back, in the popup or in Chrome's own extension menu.
   permission: { granted: programs, revoked: programs, denied: programs },
+  // where: run, message (a request to the worker), notify, visit-script, or popup (an error the popup
+  // showed; request: what the user was doing).
   error: { where: code, program, request: code, message: sanitizeMessage },
 };
 

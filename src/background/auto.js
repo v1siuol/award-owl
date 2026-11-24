@@ -8,7 +8,7 @@ import { LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { canSyncProgram, programFor, syncablePrograms } from '../lib/programs.js';
 import { shouldRefreshOnVisit } from '../lib/schedule.js';
 import { isSignedIn } from '../page/read-page.js';
-import { captureCurrentPage, isRunning, readAccountPages } from './capture.js';
+import { captureCurrentPage, isRunning, outlineFields, readAccountPages } from './capture.js';
 import { logEvent } from './debug.js';
 import { notifyCaptureTimeout } from './notify.js';
 import { exclusive, hasHostPermission, loadSettings, loadState, saveRecentResult } from './state.js';
@@ -68,7 +68,7 @@ async function onAccountPageVisit(tabId, program, url, options = {}) {
   lastVisitDecision.delete(tabId);
   const res = await captureCurrentPage(tabId, 'auto-visit', { ...options, passive: true });
   logEvent('visit', { program: program.id, ok: Boolean(res.ok), reason: res.reason, found: recordFound(res.record),
-    checks: res.diagnostics?.checks, anchors: res.diagnostics?.anchors });
+    checks: res.diagnostics?.checks, anchors: res.diagnostics?.anchors, created: res.created?.length || undefined, ...outlineFields(res.outline) });
   if (res.reason === 'timeout' && canSyncProgram(await loadSettings(), program.id)) notifyCaptureTimeout(program);
   if (!res.ok) return;
   recentVisits.set(tabId, Date.now());

@@ -121,12 +121,12 @@ test('Chase login resume displays no changes or a single balance change in the p
   await send({ type: 'clearDebugLog' });
   assert.equal((await read()).ok, true);
   assert.deepEqual(details(), [{ name: CHASE.name, text: '本次无变化' }]);
-  assert.match((await send({ type: 'debugLog' })).text, / login\.resume program=chase changes=0$/m);
+  assert.match((await send({ type: 'debugLog' })).text, / login\.wait program=chase phase=ended reason=read changes=0$/m);
 
   PAGES[url] = list.replace('36,842 pts', '37,342 pts');
   assert.equal((await read()).ok, true);
   assert.deepEqual(details(), [{ name: CHASE.name, text: '尾号 2468 积分 +500（36,842 → 37,342）' }]);
-  assert.match((await send({ type: 'debugLog' })).text, / login\.resume program=chase changes=1$/m);
+  assert.match((await send({ type: 'debugLog' })).text, / login\.wait program=chase phase=ended reason=read changes=1$/m);
 });
 
 test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its own; the sign-in tab stays", async () => {
@@ -151,7 +151,7 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
     assert.deepEqual([...tabs.keys()], [USER_TAB.id, tab.id], 'its tab is closed, and the sign-in tab is in front again');
     assert.equal(local.dump().autoRefresh.chase.lastResult, 'ok');
     const log = (await send({ type: 'debugLog' })).text;
-    assert.match(log, / page program=chase page=overview ok=true .*source=login-resume follow=2\n/);
+    assert.match(log, / page program=chase page=overview ok=true .*source=login-resume follow=2\b/);
     assert.match(log, / page program=chase page=benefits ok=true /, 'and the Sapphire Preferred\'s hotel credit');
     assert.match(log, / run\.start program=chase source=login-resume foreground=true\n/, 'in front: Chase renders its card list slowly or never in the background');
     assert.match(log, / page program=chase page=quarterly ok=true /);
@@ -159,7 +159,7 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
     assert.equal(details[0].items.length, 5);
     assert.equal(details[0].items[3], '尾号 0075 积分 +100（1,250 → 1,350）');
     assert.equal(details[0].items[4], '尾号 2468 新增 Chase Travel 酒店额度 $60.00（2027-07-28 重置）');
-    assert.match(log, / login\.resume program=chase changes=5$/m, 'the resume count includes the card list, quarterly page and hotel credit');
+    assert.match(log, / login\.wait program=chase phase=ended reason=read changes=5$/m, 'the resume count includes the card list, quarterly page and hotel credit');
   } finally {
     await send({ type: 'cancelChaseLogin' });
     await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
@@ -260,7 +260,7 @@ test("Chase reads a Freedom Flex's quarterly progress on its own home, then choo
     assert.equal(openedOn.get(flexHome), 0, 'nothing opened on the Flex home');
     assert.match(fresh.log, / page program=chase page=quarterly ok=true /);
     assert.match(fresh.log, / page program=chase page=benefits ok=true /);
-    assert.match(fresh.log, / page program=chase page=overview ok=true .*follow=2\n/, 'the log says the list read picked two pages to read next');
+    assert.match(fresh.log, / page program=chase page=overview ok=true .*follow=2\b/, 'the log says the list read picked two pages to read next');
     assert.doesNotMatch(fresh.log, /AI=|10000000[12]/, 'the card links and account indexes stay out of the log');
 
     // Sapphire chosen: home shows Sapphire; Flex's home is read, then Sapphire's chosen again.

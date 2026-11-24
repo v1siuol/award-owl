@@ -108,11 +108,11 @@ test('diagnostic exports keep the requested sites without account details, or wh
   const sensitive = { profile: 'Alice', accountKey: 'bilt:31415', url: 'https://example.com/private' };
   const text = formatLog([
     { at: AT, type: 'capture.click', entry: 'hint', scope: 'selected', requested: ['bilt', 'Alice'], eligible: ['bilt'], ...sensitive },
-    { at: AT, type: 'capture.save', program: 'bilt', owner: 'Alice', current: 9000, created: 1, ...sensitive },
+    { at: AT, type: 'run.end', program: 'bilt', result: 'ok', owner: 'Alice', current: 9000, saved: 1, created: 1, ...sensitive },
     { at: AT, type: 'hint', kind: 'new-program', current: 2, programs: ['bilt'], visible: ['hyatt'], captured: ['hyatt', 'chase'] },
   ], {});
   assert.match(text, /capture\.click entry=hint scope=selected requested=bilt eligible=bilt/);
-  assert.match(text, /capture\.save program=bilt created=1/);
+  assert.match(text, /run\.end program=bilt result=ok saved=1 created=1/);
   assert.match(text, /hint kind=new-program programs=bilt visible=hyatt\n?$/);
   assert.doesNotMatch(text, /Alice|31415|9000|example\.com|current=|owner=|captured=/);
 });
@@ -160,17 +160,21 @@ test("the pages' structure is shown newest first, under a heading of checked fie
   const log = formatLog([{ at: AT, type: 'worker.start', orphanTabs: 0 }], { version: '0.2.0', programs: ['chase'] }, pages);
   assert.ok(log.endsWith(text) && log.includes('orphanTabs=0\n\n读过的页面结构'));
   assert.match(formatLog([{ at: AT, type: 'worker.start', orphanTabs: 0 }], { version: '0.2.0', programs: ['chase'] }), /orphanTabs=0$/);
-  assert.deepEqual(cleanEvent('outline.saved', { program: 'chase', page: 'quarterly', ok: false, reason: 'wrong-card', source: 'one-click', visible: false, chars: 5120, outline: 'x' }, AT),
-    { at: AT, type: 'outline.saved', program: 'chase', page: 'quarterly', ok: false, reason: 'wrong-card', source: 'one-click', visible: false, chars: 5120 });
+  // A kept structure is noted on its read's own line, not a line of its own.
+  assert.equal(cleanEvent('outline.saved', { program: 'chase' }, AT), null);
+  assert.deepEqual(cleanEvent('page', { program: 'chase', page: 'quarterly', ok: false, reason: 'wrong-card', visible: false, outlineChars: 5120, outline: 'x' }, AT),
+    { at: AT, type: 'page', program: 'chase', page: 'quarterly', ok: false, reason: 'wrong-card', visible: false, outlineChars: 5120 });
 });
 
-test('a popup report that says what the last one of its program said is a repeat', () => {
-  const view = (program, shown, at = AT) => cleanEvent('awards.view', { program, cards: 1, stored: 2, shown }, at);
-  const log = [view('marriott', 1, AT - 5), cleanEvent('page', { program: 'marriott', page: 'awards', ok: true }, AT - 4), view('hilton', 0, AT - 3)];
-  assert.equal(repeatsLast(log, view('marriott', 1)), true, 'other events in between do not matter');
-  assert.equal(repeatsLast(log, view('marriott', 2)), false, 'a count changed');
-  assert.equal(repeatsLast(log, view('hyatt', 0)), false, 'never reported');
+test('a popup report that says what the last one said is a repeat; the awards view is one line for every site', () => {
+  const view = (shown, at = AT) => cleanEvent('awards.view', { cards: { marriott: 1, hilton: 1 }, stored: { marriott: 2, hilton: 0 }, shown }, at);
+  const log = [view({ marriott: 1, hilton: 0 }, AT - 5), cleanEvent('page', { program: 'marriott', page: 'awards', ok: true }, AT - 4)];
+  assert.equal(repeatsLast(log, view({ marriott: 1, hilton: 0 })), true, 'other events in between do not matter');
+  assert.equal(repeatsLast(log, view({ marriott: 2, hilton: 0 })), false, 'a count changed');
   assert.equal(repeatsLast([cleanEvent('hint', { kind: 'none' }, AT - 1)], cleanEvent('hint', { kind: 'none' }, AT)), true);
+  assert.match(formatLog([view({ marriott: 1, hilton: 0 })], {}), / awards\.view cards=marriott:1,hilton:1 stored=marriott:2,hilton:0 shown=marriott:1,hilton:0$/m);
+  const reminders = cleanEvent('reminders', { due: { award: 2, 'amex-credits': 1, 'award|hyatt:1234': 1 }, badge: 3 }, AT);
+  assert.deepEqual(reminders.due, { award: 2, 'amex-credits': 1 }, 'kinds only, never a reminder id');
 });
 
 test('the saved log is named by the local time to the minute', () => {
