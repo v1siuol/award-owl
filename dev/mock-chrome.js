@@ -406,4 +406,12 @@ globalThis.chrome = {
     update: async (id, props) => console.log('[mock] tabs.update', id, props),
     create: async (props) => { window.__opened = props.url; console.log('[mock] tabs.create', props); },
   },
+  // What a save would write: the file's name and its text, read back from the blob.
+  downloads: {
+    download: async (options) => {
+      window.__downloaded = { ...options, text: await (await fetch(options.url)).text() };
+      console.log('[mock] downloads.download', options.filename);
+      return 1;
+    },
+  },
 };

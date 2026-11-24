@@ -425,7 +425,12 @@ test('award diagnostics distinguish keeping old awards from clearing them (Hilto
     await send({ type: 'popupDiagnostic', event: 'awards.status', fields: { ...status.awards.hilton, program: 'hilton', accountKey: 'hilton:54321', expiresAt: future } });
     assert.equal((await send({ type: 'popupDiagnostic', event: 'run.end', fields: {} })).ok, false);
     await send({ type: 'popupDiagnostic', event: 'hint', fields: { kind: 'stale', programs: ['hyatt'], reason: 'no-awards', text: 'World of Hyatt 还没读到券' } });
+    // The popup opened again, showing the same: nothing new to log.
+    await send({ type: 'popupDiagnostic', event: 'awards.view', fields: { program: 'hilton', cards: 1, stored: 0, shown: 0 } });
+    await send({ type: 'popupDiagnostic', event: 'hint', fields: { kind: 'stale', programs: ['hyatt'], reason: 'no-awards' } });
     const { text } = await send({ type: 'debugLog' });
+    assert.equal(text.match(/ awards\.view program=hilton /g).length, 1);
+    assert.equal(text.match(/ hint kind=stale /g).length, 1);
     assert.match(text, / awards\.apply program=hilton source=one-click action=keep reason=incomplete incoming=0 before=3 after=3\n/);
     assert.match(text, / awards\.apply program=hilton source=one-click action=replace reason=confirmed-empty incoming=0 before=3 after=0\n/);
     assert.match(text, / awards\.diff program=hilton source=one-click added=0 removed=3 changes=\d+\n/);

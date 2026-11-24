@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { amex, amexShortName } from '../src/lib/amex.js';
+import { amex, amexMonthEnd, amexShortName } from '../src/lib/amex.js';
 import { maskRecords } from '../src/lib/mask.js';
 import { readOptionsProblems } from '../src/lib/read-options.js';
+import { dueReminders } from '../src/lib/reminders.js';
+import { buildDashboard, normalizeSettings } from '../src/lib/store.js';
 
 const page = readFileSync(new URL('./fixtures/amex-benefits.html', import.meta.url), 'utf8');
 const capturedAt = '2026-11-23T19:00:00.000Z';
@@ -40,4 +42,46 @@ test('Amex pages: only the Benefits page is read, in place on a visit; masking b
   assert.equal(amexShortName('Hilton Honors American Express Aspire Card'), 'Hilton Honors Aspire');
   const [masked] = Object.values(maskRecords({ 'amex:12345': read().record }));
   assert.deepEqual(masked.amexCredits.map(({ value, max }) => [value, max]), [[null, 25]]);
+});
+
+// The fixture's card: $10 of $25 used, read in November 2026.
+const amexRecords = (credits) => {
+  const { record } = read();
+  return { [record.accountKey]: { ...record, amexCredits: credits ?? record.amexCredits } };
+};
+const amexSettings = normalizeSettings({ syncPrograms: ['amex'] });
+
+test('a monthly credit not used up: in the summary and the toolbar count only once 7 days are left in the month', () => {
+  const records = amexRecords();
+  assert.equal(amexMonthEnd(records['amex:12345'], '2026-11-22'), null, '8 days left');
+  assert.deepEqual(amexMonthEnd(records['amex:12345'], '2026-11-23'), {
+    month: '2026-11', deadline: '2026-11-30', left: 7, unused: [{ name: 'Brilliant Dining Credit', amount: 15 }], unsynced: [],
+  });
+  assert.equal(buildDashboard(records, amexSettings, '2026-11-22').expiringSoon, 0);
+  const view = buildDashboard(records, amexSettings, '2026-11-23');
+  assert.equal(view.expiringSoon, 1);
+  assert.deepEqual(view.accounts[0].monthEndCredits.map(({ label, amount, expiresAt, urgency }) => [label, amount, expiresAt, urgency]),
+    [['Brilliant Dining Credit', 15, '2026-11-30', 'critical']]);
+  const usedUp = amexRecords([{ ...records['amex:12345'].amexCredits[0], value: 25 }]);
+  assert.equal(amexMonthEnd(usedUp['amex:12345'], '2026-11-30'), null);
+  assert.equal(buildDashboard(usedUp, amexSettings, '2026-11-30').expiringSoon, 0);
+});
+
+test('a card\'s monthly credits get one reminder a month once 7 days are left; one not read this month is said to be unknown', () => {
+  const records = amexRecords();
+  assert.equal(dueReminders({ records, settings: amexSettings, today: '2026-11-22' }).notifications.length, 0);
+  const first = dueReminders({ records, settings: amexSettings, today: '2026-11-23' });
+  assert.deepEqual(first.notifications, [{
+    id: 'amex-credits|amex:12345|2026-11', title: 'Amex Marriott Bonvoy Brilliant 尾号 12345：本月额度快截止',
+    message: 'Brilliant Dining Credit 还剩 $15.00。2026-11-30 截止（还剩 7 天）。',
+  }]);
+  assert.equal(dueReminders({ records, settings: amexSettings, notified: first.notified, today: '2026-11-30' }).notifications.length, 0,
+    'once a month');
+
+  // In December, the November reading says nothing about December: it is a reminder to look, not a count.
+  const december = dueReminders({ records, settings: amexSettings, notified: first.notified, today: '2026-12-26' });
+  // (Its stale-data reminder is due too, and comes as well.)
+  assert.deepEqual(december.notifications.filter(({ id }) => id.startsWith('amex-credits|')).map(({ id, message }) => [id, message]), [['amex-credits|amex:12345|2026-12',
+    'Brilliant Dining Credit 本月还没同步，不知道用了没有。2026-12-31 截止（还剩 5 天）。点这里打开 Benefits 页看一眼。']]);
+  assert.equal(buildDashboard(records, amexSettings, '2026-12-26').expiringSoon, 0);
 });

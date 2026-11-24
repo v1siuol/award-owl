@@ -17,6 +17,18 @@ export function h(tag, attrs, ...children) {
   return el;
 }
 
+// With numbers hidden, each run of "•" on the page is drawn as a grey bar (.mask), so a hidden value
+// never reads as the "…" menu beside it. The dots stay as its text, for copying and screen readers.
+export function markMasks(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) if (walker.currentNode.data.includes('•')) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    node.replaceWith(...node.data.split(/(•+)/).filter(Boolean)
+      .map((part) => (part[0] === '•' ? h('span', { class: 'mask' }, part) : part)));
+  }
+}
+
 // A grouped list in the system style: an optional title above an inset card of rows, and an
 // optional note under it. `head` can replace the title with a whole header row.
 export function group({ title = null, head = null, note = null, cls = '', label = null } = {}, ...rows) {

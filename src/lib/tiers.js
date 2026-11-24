@@ -93,7 +93,7 @@ const AMOUNTS = {
   basePoints: (v) => `${n(v)} 基础积分`,
   qualifyingPoints: (v) => `${n(v)} 合格积分`,
   eligibleSpend: (v) => `$${n(Math.round(v * 100) / 100)} 合格消费`,
-  mqd: (v) => `${n(v)} MQD`,
+  mqd: (v) => `$${n(v)} MQD`,
   loyaltyPoints: (v) => `${n(v)} Loyalty Points`,
   statusPoints: (v) => `${n(v)} Status Points`,
 };

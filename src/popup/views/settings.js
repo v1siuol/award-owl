@@ -1,6 +1,7 @@
 // The settings page: which sites to sync, automatic refresh, reminders, appearance, the debug log
 // and the data. Every change is saved as it is made; there is no save button.
 
+import { logFilename } from '../../lib/debug-log.js';
 import { ALL_ORIGINS, PROGRAMS, programById } from '../../lib/programs.js';
 import { clearAll, exportAs, revokePermissions, saveSettings } from '../actions.js';
 import { group, h } from '../dom.js';
@@ -35,6 +36,17 @@ async function copyText(text) {
   }
 }
 
+// Saves the text as a file where Chrome saves downloads, straight away: a save dialog would close
+// the popup, and with it the file's data before Chrome has read it. Chrome shows where it went.
+async function saveTextFile(text, filename) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  try {
+    await chrome.downloads.download({ url, filename, saveAs: false, conflictAction: 'uniquify' });
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
+
 function debugLogView() {
   const toggle = async () => {
     try {
@@ -66,6 +78,18 @@ function debugLogView() {
       box?.focus();
       box?.select();
     }
+  };
+  // The same text as copy, the log and then the pages' structure, as a file.
+  const save = async () => {
+    try {
+      const { text } = await loadDebugLog();
+      if (ui.debugLog != null) ui.debugLog = text;
+      // No message of our own: Chrome shows the download.
+      await saveTextFile(text, logFilename(Date.now()));
+    } catch (err) {
+      showError(err, 'debug');
+    }
+    render();
   };
   const clear = async () => {
     try {
@@ -123,6 +147,7 @@ function debugLogView() {
         ui.debugLog == null ? '查看调试日志' : '收起'),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'link', onclick: copy }, '复制'),
+        h('button', { type: 'button', class: 'link', onclick: save }, '存为文件'),
         // Red is kept for clearing the user's data; the log is only for tracking problems down.
         h('button', { type: 'button', class: 'link', onclick: clear }, '清空'),
       ),

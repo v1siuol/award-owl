@@ -131,7 +131,7 @@ button.nav-back svg { width: 20px; height: 20px; stroke-width: 2.5; margin-right
 .brand img { border-radius: 5px; }
 /* The header's controls share one height and one capsule shape. One-click is the only blue one:
    it is what the popup is for. The eye and the gear are tools, grey until hovered; the eye turns
-   blue, with "已隐藏" beside it, while numbers are hidden. */
+   blue while numbers are hidden. */
 .top-actions { gap: 2px; }
 .top-actions button {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -147,11 +147,14 @@ button.nav-back svg { width: 20px; height: 20px; stroke-width: 2.5; margin-right
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .spinning svg { animation: pulse 1.4s ease-in-out infinite; } }
-.top-actions button.icon-button.on { padding: 0 10px 0 7px; background: var(--accent-tint); color: var(--accent); }
+.top-actions button.icon-button.on { background: var(--accent-tint); color: var(--accent); }
 .top-actions button.icon-button.on:not(:disabled):hover { background: var(--accent-tint); color: var(--accent); opacity: 0.75; }
 button.icon-button { display: inline-flex; align-items: center; justify-content: center; padding: 4px 6px; }
 button.icon-button svg { display: block; }
 button.ghost.on { background: var(--accent-tint); }
+/* A hidden number (dom.js markMasks): a grey bar the width of its dots, not dots that could read as
+   a "…" menu. The dots stay as its text. */
+.mask { color: transparent; background: var(--fill-strong); border-radius: 0.3em; user-select: all; }
 
 /* --- Grouped lists ------------------------------------------------------------------------ */
 .group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -339,14 +342,6 @@ button.expiry-summary-item:hover { background: var(--fill); }
   background: var(--segment-on); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04);
 }
 .list-row > .row { gap: 16px; }
-/* --- 添加账户 (views/add-account.js) ------------------------------------------------------- */
-/* Under the cards: a quiet line that opens the list of sites to sign in to another account. */
-.add-account-open { display: flex; justify-content: center; padding: 2px 0 4px; }
-.add-account-open button.link { font-size: 13px; }
-.add-account .group-head button.link { font-size: 13px; }
-.add-account .site-label { display: flex; flex-direction: column; min-width: 0; }
-.add-account .site-label .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.add-account .list-row > button.link, .add-account .list-row > .muted { flex: none; }
 .settings-actions { display: flex; gap: 8px; }
 .settings-actions button.primary { flex: 1; }
 .settings-actions button.danger { border-radius: 10px; padding-inline: 14px; }
@@ -503,9 +498,12 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 }
 .award.critical .badge { color: var(--critical); background: var(--critical-bg); font-weight: 600; }
 .award.soon .badge { color: var(--soon); background: var(--soon-bg); font-weight: 600; }
-/* A statement credit's time left, next to its name (Amex's monthly credits, Chase's hotel credit):
-   coloured like an award's until it is used up. */
-.credit-meter .badge { margin-left: 2px; padding: 1px 7px; background: var(--fill-strong); }
+/* A statement credit (Amex's monthly credits, Chase's hotel credit): its time left on the right,
+   coloured like an award's until it is used up; under them its bar, the amount used on the right. */
+.credit-meter { align-items: center; row-gap: 6px; }
+.credit-meter-bar { flex-basis: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.credit-meter-bar progress { flex: 1; width: auto; }
+.credit-meter-bar > span { color: var(--muted); }
 .credit-meter.critical .badge { color: var(--critical); background: var(--critical-bg); font-weight: 600; }
 .credit-meter.soon .badge { color: var(--soon); background: var(--soon-bg); font-weight: 600; }
 .award.expired { opacity: 0.55; }

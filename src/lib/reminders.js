@@ -4,7 +4,8 @@
 // day an award hit 7 days left, the reminder still fires the next time the check runs.
 // Each (item, threshold) pair fires at most once.
 
-import { rewardEntries, rewardLabel } from './awards.js';
+import { amexMonthEnd } from './amex.js';
+import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
 import { daysBetween, localDateOf, spanText } from './dates.js';
 import { memberText } from './mask.js';
 import { canSyncProgram, lastRefreshAt, programById } from './programs.js';
@@ -61,6 +62,17 @@ export function dueReminders({ records, settings, notified, today, auto = {} }) 
         const label = program?.balanceLabel || '积分';
         fire(`points|${r.accountKey}|${r.points.expiresAt}|${t}`, `${title}：${label}快过期`, `${label}在 ${r.points.expiresAt} 过期，${leftText(left, today, r.points.expiresAt)}${how}`);
       }
+    }
+
+    // A card's monthly credits, once a month, in its last days: one notification for all of them.
+    const monthEnd = amexMonthEnd(r, today);
+    if (monthEnd) {
+      const { month, deadline, left, unused, unsynced } = monthEnd;
+      const parts = unused.map((c) => `${c.name} 还剩 ${creditAmount({ amount: c.amount, currency: 'USD' })}`);
+      if (unsynced.length) parts.push(`${unsynced.join('、')} 本月还没同步，不知道用了没有`);
+      const how = unsynced.length ? '点这里打开 Benefits 页看一眼。' : '';
+      fire(`amex-credits|${r.accountKey}|${month}`, `${title}：本月额度快截止`,
+        `${parts.join('；')}。${deadline} 截止（${leftText(left, today, deadline)}）。${how}`);
     }
 
     const base = lastRefreshAt(r) || r.capturedAt;

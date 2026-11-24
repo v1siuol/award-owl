@@ -3,22 +3,19 @@
 // thing to expire, unless some account's data is too old to be sure: then the status line above
 // says which, and this stays out of the way.
 
-import { rewardParts } from '../../lib/awards.js';
 import {
   UPCOMING_EXPIRY_DAYS, nextExpirationFor, staleAccountsFor, upcomingCount, upcomingExpirationsFor,
 } from '../../lib/store.js';
 import { group, h } from '../dom.js';
 import { brandIcon } from './brand.js';
 import { spanText } from '../../lib/dates.js';
-import { memberText } from '../../lib/mask.js';
-import { badgeText, shownMember, shownMoney, shownNumber, ui } from '../ui.js';
+import { badgeText, shownAccount, shownNumber, shownReward, ui } from '../ui.js';
 import { revealAccount } from './accounts.js';
 
 // "TravelBank $22.45", with the value masked in hide-numbers mode.
 function itemName(item) {
-  const { name, value } = rewardParts(item);
-  const shown = item.balance != null ? shownNumber(item.balance) : item.amount != null ? shownMoney(item) : value;
-  return { name, value: shown };
+  const { name, value } = shownReward(item);
+  return { name, value: item.balance != null ? shownNumber(item.balance) : value };
 }
 
 // One line: whose it is (the program's icon), the name, and how long is left. The date is in the
@@ -26,6 +23,7 @@ function itemName(item) {
 // number only shows when the program has more than one account.
 function itemRow({ item, count, accountKey, programName, memberSuffix, program }, showMember) {
   const { name, value } = itemName(item);
+  const who = showMember && memberSuffix ? shownAccount(accountKey, memberSuffix) : null;
   const date = `${item.deadlineLabel || '到期'} ${item.expiresAt}${item.expiresInferred ? '（推算）' : ''}`;
   return h('li', null,
     h('button', {
@@ -40,7 +38,7 @@ function itemRow({ item, count, accountKey, programName, memberSuffix, program }
       h('span', { class: 'award-label' }, name,
         value ? h('b', { class: 'award-value' }, ` ${value}`) : null,
         count > 1 ? h('span', { class: 'count' }, ` ×${count}`) : null,
-        showMember && memberSuffix ? h('span', { class: 'muted' }, ` ${memberText(shownMember(memberSuffix))}`) : null),
+        who ? h('span', { class: 'muted' }, ` ${who}`) : null),
       item.deadlineLabel ? h('span', { class: 'expiry-summary-meta' }, item.deadlineLabel) : null,
     ),
     h('span', { class: 'badge' }, badgeText(item))));

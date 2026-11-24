@@ -90,12 +90,14 @@ export function tierProgressMetric(acc, mark = null) {
   const units = { nights: '晚', basePoints: '基础积分', qualifyingPoints: '合格积分', stays: '次入住', eligibleSpend: '合格消费',
     mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points' };
   const dollars = (value) => `$${fmtNumber(value)}`;
+  // Measures in dollars (eligible spend, Delta's MQD) are money: hidden with the other amounts.
+  const money = (key) => key === 'eligibleSpend' || key === 'mqd';
   const bar = (key) => {
-    if (key === 'eligibleSpend' && ui.masked && progress[key] != null) {
-      return h('p', { class: 'metric-note' }, '合格消费已隐藏');
+    if (money(key) && ui.masked && progress[key] != null) {
+      return h('p', { class: 'metric-note' }, key === 'mqd' ? 'MQD 已隐藏' : '合格消费已隐藏');
     }
-    const short = key === 'eligibleSpend' ? (value) => `$${thousands(value)}` : thousands;
-    const display = key === 'eligibleSpend' ? dollars : fmtNumber;
+    const short = money(key) ? (value) => `$${thousands(value)}` : thousands;
+    const display = money(key) ? dollars : fmtNumber;
     return meter(progress[key], units[key], tierTicks(program, key), tiers, short, display);
   };
   const paths = tierPaths(program, account?.tier).filter((path) => path.some((key) => progress[key] != null))

@@ -1,5 +1,6 @@
 // Pure functions for merging captures and building the popup view. No chrome.* here.
 
+import { amexMonthEnd } from './amex.js';
 import { rewardEntries } from './awards.js';
 import { chaseAccountGroup, listed } from './chase.js';
 import { daysBetween, localDateOf } from './dates.js';
@@ -191,7 +192,7 @@ const rank = (a) => (a.urgency === 'expired' ? 2 : a.urgency === 'unknown' ? 1 :
 function datedItems(accounts) {
   const all = [];
   for (const acc of accounts) {
-    const items = acc.awards.filter(({ daysLeft }) => daysLeft != null && daysLeft >= 0);
+    const items = [...acc.awards.filter(({ daysLeft }) => daysLeft != null && daysLeft >= 0), ...acc.monthEndCredits];
     const { points, pointsDaysLeft } = acc;
     const program = programById(acc.program);
     if (pointsDaysLeft != null && pointsDaysLeft >= 0 && (points.balance == null || points.balance > 0) &&
@@ -264,11 +265,19 @@ export function buildDashboard(records, settings, today) {
           return { ...a, daysLeft, urgency: urgencyOf(daysLeft) };
         })
         .sort((a, b) => rank(a) - rank(b) || String(a.expiresAt).localeCompare(String(b.expiresAt)));
+      // Monthly credits not used up, in their month's last days (amexMonthEnd): in the summary and
+      // the toolbar count then, and only then. One not read this month is only in the reminder.
+      const monthEnd = amexMonthEnd(r, today);
+      const monthEndCredits = (monthEnd?.unused || []).map(({ name, amount }) => ({
+        id: null, type: 'amex-credit', label: name, amount, currency: 'USD',
+        expiresAt: monthEnd.deadline, daysLeft: monthEnd.left, urgency: urgencyOf(monthEnd.left),
+      }));
       const refreshDay = localDateOf(lastRefreshAt(r));
       const refreshAge = refreshDay ? daysBetween(refreshDay, today) : null;
       return {
         ...r,
         awards,
+        monthEndCredits,
         refreshAge,
         // A Chase card gone from its list (chase.js markMissingChaseCards) can't be read again.
         stale: listed(r) && (refreshAge == null || refreshAge >= settings.staleDays),

@@ -63,12 +63,17 @@ export const creditAmount = ({ amount, currency }) => {
   return amount == null ? format(0).replace(/\d[\d,]*(?:\.\d+)?/, '•••') : format(amount);
 };
 
-// An award's name and, for credits and counted items, its value ("$22.45", "40 点").
+// A counted entry that is a batch of points ("PlusPoints 40 点"), not a number of passes: a balance,
+// so hiding numbers hides it.
+export const pointsCount = (award) => award.quantity !== undefined && award.type !== 'club-pass';
+
+// An award's name and, for credits and counted items, its value ("$22.45", "40 点"). A masked export
+// blanks a batch of points (quantity: null): "••• 点".
 export function rewardParts(award) {
   if (award.amount != null) return { name: award.label, value: creditAmount(award) };
-  if (award.quantity != null) {
+  if (award.quantity != null || pointsCount(award)) {
     const unit = award.type === 'club-pass' ? '张' : '点';
-    return { name: award.label, value: `${award.quantity.toLocaleString('en-US')} ${unit}` };
+    return { name: award.label, value: `${award.quantity == null ? '•••' : award.quantity.toLocaleString('en-US')} ${unit}` };
   }
   return { name: award.label, value: null };
 }

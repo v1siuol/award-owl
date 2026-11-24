@@ -1,9 +1,9 @@
 // Popup state shared by every view, the popup-only preferences (theme, hidden numbers) and
 // value formatting. Views change `ui` and call render(); popup.js supplies the renderer.
 
-import { creditAmount } from '../lib/awards.js';
+import { creditAmount, pointsCount, rewardParts } from '../lib/awards.js';
 import { spanText } from '../lib/dates.js';
-import { MEMBER_MASK, maskMoney, maskText } from '../lib/mask.js';
+import { MASK, MEMBER_MASK, maskMoney, maskText, memberText } from '../lib/mask.js';
 import { oneClickStatus } from '../lib/one-click-status.js';
 import { programById } from '../lib/programs.js';
 
@@ -23,7 +23,6 @@ export const ui = {
   pageOutline: null, // the current page's structure while it is shown in settings (views/settings.js)
   outlineHelp: null, // { note?, pages?, grant? }: where to look for it, from the same request
   openMenu: null, // account key whose "…" menu is open
-  addingAccount: false, // the 「添加账户」 list under the cards is open (views/add-account.js)
   statusOpen: {}, // program name -> whether the user unfolded its changes in the result box
   notice: null, // { scope, kind, text }: feedback shown under the settings group it belongs to
   notifyCheck: null, // { scope, stage, os?, error? }: the notification check in progress (views/notifications.js)
@@ -95,6 +94,26 @@ export const shownNumber = (n) => (ui.masked && n != null ? '•••••' : 
 export const shownMoney = (money) => (ui.masked ? maskMoney(creditAmount(money)) : creditAmount(money));
 export const shownMember = (suffix) => (ui.masked ? MEMBER_MASK : suffix);
 export const shownText = (text) => (ui.masked ? maskText(text) : text);
+
+// An award's name and value as shown: an amount, or a batch of points ("PlusPoints 40 点"), masked
+// in hide-numbers mode; a count of passes is not.
+export function shownReward(award) {
+  const { name, value } = rewardParts(award);
+  if (award.amount != null) return { name, value: shownMoney(award) };
+  if (ui.masked && pointsCount(award)) return { name, value: `${MASK} 点` };
+  return { name, value };
+}
+
+// How an account is named after its program: "尾号 6789A". With numbers hidden an ending says
+// nothing, so it is left out, and where a site has several accounts they are told apart as
+// "账户 1", "账户 2" (in member-number order, as stored). A Chase sign-in's cards go by their names.
+export function shownAccount(accountKey, suffix) {
+  if (!ui.masked) return suffix ? memberText(suffix) : null;
+  const [program] = accountKey.split(':');
+  if (program === 'chase') return null;
+  const keys = (ui.dashboard?.accounts || []).filter((acc) => acc.program === program).map((acc) => acc.accountKey);
+  return keys.length > 1 && keys.includes(accountKey) ? `账户 ${keys.indexOf(accountKey) + 1}` : null;
+}
 
 export function badgeText(a) {
   if (a.daysLeft == null) return '无日期';

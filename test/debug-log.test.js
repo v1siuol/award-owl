@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LOG_LIMIT, cleanEnv, cleanEvent, formatLog, outlinesText, notificationFields, sanitizeMessage, settingsChanges, sitePath, trimLog } from '../src/lib/debug-log.js';
+import { LOG_LIMIT, cleanEnv, logFilename, repeatsLast, cleanEvent, formatLog, outlinesText, notificationFields, sanitizeMessage, settingsChanges, sitePath, trimLog } from '../src/lib/debug-log.js';
 import { normalizeSettings } from '../src/lib/store.js';
 
 const AT = Date.UTC(2026, 10, 21, 2, 30, 0);
@@ -40,7 +40,7 @@ test('error messages lose URLs, e-mail addresses and numbers', () => {
   assert.equal(sanitizeMessage({ toString: () => 'secret' }), undefined);
 });
 
-test('the log keeps the last 500 events of the last 7 days', () => {
+test('the log keeps the last 2000 events of the last 7 days', () => {
   const day = 24 * 60 * 60 * 1000;
   const events = Array.from({ length: LOG_LIMIT + 10 }, (_, i) => ({ at: AT - 2 * day + i, type: 'page' }));
   const kept = trimLog([{ at: AT - 8 * day, type: 'page' }, ...events], AT);
@@ -162,4 +162,17 @@ test("the pages' structure is shown newest first, under a heading of checked fie
   assert.match(formatLog([{ at: AT, type: 'worker.start', orphanTabs: 0 }], { version: '0.2.0', programs: ['chase'] }), /orphanTabs=0$/);
   assert.deepEqual(cleanEvent('outline.saved', { program: 'chase', page: 'quarterly', ok: false, reason: 'wrong-card', source: 'one-click', visible: false, chars: 5120, outline: 'x' }, AT),
     { at: AT, type: 'outline.saved', program: 'chase', page: 'quarterly', ok: false, reason: 'wrong-card', source: 'one-click', visible: false, chars: 5120 });
+});
+
+test('a popup report that says what the last one of its program said is a repeat', () => {
+  const view = (program, shown, at = AT) => cleanEvent('awards.view', { program, cards: 1, stored: 2, shown }, at);
+  const log = [view('marriott', 1, AT - 5), cleanEvent('page', { program: 'marriott', page: 'awards', ok: true }, AT - 4), view('hilton', 0, AT - 3)];
+  assert.equal(repeatsLast(log, view('marriott', 1)), true, 'other events in between do not matter');
+  assert.equal(repeatsLast(log, view('marriott', 2)), false, 'a count changed');
+  assert.equal(repeatsLast(log, view('hyatt', 0)), false, 'never reported');
+  assert.equal(repeatsLast([cleanEvent('hint', { kind: 'none' }, AT - 1)], cleanEvent('hint', { kind: 'none' }, AT)), true);
+});
+
+test('the saved log is named by the local time to the minute', () => {
+  assert.equal(logFilename(new Date(2026, 10, 24, 9, 5, 59).getTime()), 'award-owl-debug-2026-11-24-0905.txt');
 });

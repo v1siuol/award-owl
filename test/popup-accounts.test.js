@@ -1,6 +1,6 @@
-// The popup's 「添加账户」 list and the cards' menus, rendered in a DOM (jsdom) from a dashboard built
-// the way the worker builds it: each site with what is stored for it and a sign-in to another
-// account, and a Chase sign-in's own menu beside its cards' menus. The popup modules touch
+// The popup's account cards and their menus, rendered in a DOM (jsdom) from a dashboard built the
+// way the worker builds it: a sign-in to another account in a card's menu, and a Chase sign-in's
+// own menu beside its cards' menus. The popup modules touch
 // `document` when they load, so the page is set up for the whole file before they are imported.
 
 import assert from 'node:assert/strict';
@@ -11,15 +11,15 @@ import { JSDOM } from 'jsdom';
 import { buildDashboard, normalizeSettings } from '../src/lib/store.js';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://award-owl.test/src/popup/popup.html' });
-for (const name of ['document', 'window', 'Node', 'CSS', 'localStorage', 'getComputedStyle']) {
+for (const name of ['document', 'window', 'Node', 'NodeFilter', 'CSS', 'localStorage', 'getComputedStyle']) {
   const value = name === 'window' ? window : name === 'getComputedStyle' ? window.getComputedStyle.bind(window) : window[name];
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 globalThis.CSS ??= { escape: (text) => String(text).replace(/["\\]/g, '\\$&') };
 globalThis.chrome = { runtime: { sendMessage: async () => ({ ok: false }) } };
 const { accountsView } = await import('../src/popup/views/accounts.js');
-const { addAccountView } = await import('../src/popup/views/add-account.js');
 const { placeAccountMenu } = await import('../src/popup/views/account.js');
+const { markMasks } = await import('../src/popup/dom.js');
 const { ui } = await import('../src/popup/ui.js');
 
 const TODAY = '2026-11-22';
@@ -69,8 +69,33 @@ test('the Discover card shows this quarter only and masks both the number and th
   assert.match(text(render(active, { today: '2027-01-01' })), /Q1 5%待同步/);
   const masked = render(active, { masked: true });
   assert.equal(masked.querySelector('progress'), null);
-  assert.doesNotMatch(text(masked), /85\.43|18\.42|4321/);
+  assert.doesNotMatch(text(masked), /85\.43|18\.42|4321|尾号/);
+  assert.match(text(masked), /Q4 5%\$••• \/ \$75/, 'the cap is the card\'s, not the member\'s');
   ui.masked = false;
+});
+
+test('hidden numbers: no member endings, accounts of one site told apart as 账户 1 / 2, and a batch of PlusPoints is a balance', () => {
+  const united = account('united', '23456', { programName: 'United MileagePlus', credits: { plusPoints: { balance: 80, capturedAt: AT,
+    entries: [{ id: 'p', type: 'plus-points', label: 'PlusPoints', quantity: 40, expiresAt: '2027-01-31' }] },
+  clubPasses: { capturedAt: AT, entries: [{ id: 'c', type: 'club-pass', label: 'United Club 单次通行证', quantity: 1, expiresAt: '2027-01-31' }] } } });
+  const all = { ...records, [united.accountKey]: united };
+  ui.dashboard = { ...buildDashboard(all, normalizeSettings({ syncPrograms: ['hyatt', 'united'] }), TODAY), today: TODAY };
+  ui.masked = true;
+  try {
+    const cards = Object.fromEntries([...show(accountsView()).querySelectorAll('article.account')].map((card) => [card.dataset.key, card]));
+    assert.deepEqual(['hyatt:1111A', 'hyatt:2222B', 'united:23456'].map((key) => cards[key].querySelector('.acc-member')?.textContent ?? null),
+      ['账户 1', '账户 2', null], 'one account of a site needs no name');
+    assert.match(text(cards['united:23456']), /PlusPoints ••• 点.*United Club 单次通行证 1 张/);
+    assert.doesNotMatch(text(document.body), /尾号|40 点|1111A|23456/);
+    // Drawn as grey bars: each run of dots in a span of its own, the text unchanged.
+    const before = text(document.body);
+    markMasks(document.body);
+    assert.equal(text(document.body), before);
+    assert.ok([...document.querySelectorAll('.mask')].every((el) => /^•+$/.test(el.textContent)));
+    assert.equal(cards['united:23456'].querySelector('.award-value .mask')?.textContent, '•••');
+  } finally {
+    ui.masked = false;
+  }
 });
 
 test("an Amex card shows this month's credit and the days left in the month; an earlier month's bar waits for a read", () => {
@@ -81,15 +106,20 @@ test("an Amex card shows this month's credit and the days left in the month; an 
     return text(show(accountsView()).querySelector('article.account'));
   };
   const now = render(TODAY);
-  assert.match(now, /Brilliant Dining Credit 剩 8 天\$10\.00 \/ \$25$/, 'November 22 to 30');
+  assert.match(now, /Brilliant Dining Credit剩 8 天\$10\.00 \/ \$25$/, 'November 22 to 30');
   assert.doesNotMatch(now, /积分|今年|月/);
   assert.ok(document.querySelector('.credit-meter').classList.contains('soon'));
-  assert.match(render('2026-11-30'), /Brilliant Dining Credit 今天截止\$10\.00/);
+  assert.match(render('2026-11-30'), /Brilliant Dining Credit今天截止\$10\.00/);
   assert.ok(document.querySelector('.credit-meter').classList.contains('critical'), 'the last week is red');
-  assert.match(render('2026-12-01'), /Brilliant Dining Credit 剩 30 天待同步/);
+  assert.match(render('2026-12-01'), /Brilliant Dining Credit剩 30 天待同步/);
   credits[0].value = 25;
-  assert.match(render(TODAY), /Brilliant Dining Credit 已用完\$25\.00 \/ \$25$/);
+  assert.match(render(TODAY), /Brilliant Dining Credit已用完\$25\.00 \/ \$25$/);
   assert.ok(document.querySelector('.credit-meter').classList.contains('ok'));
+  credits[0].value = 10;
+  ui.masked = true;
+  assert.match(render(TODAY), /Brilliant Dining Credit剩 8 天\$••• \/ \$25$/, 'masked like any amount, with the card\'s cap');
+  assert.equal(document.querySelector('.credit-meter progress'), null);
+  ui.masked = false;
 });
 
 test('an award that expired within 30 days stays on the card, greyed with its date, after the current ones; older ones are dropped', () => {
@@ -102,29 +132,6 @@ test('an award that expired within 30 days stays on the card, greyed with its da
     [['current', false], ['lately', true]]);
   assert.match(text(rows[1]), /到期 2026-10-23.*已过期/);
   assert.doesNotMatch(text(document.body), /另有/);
-});
-
-test('「添加账户」 opens a list of the sites: what each has, and a sign-in to another account', () => {
-  ui.page = 'main';
-  ui.dashboard = { ...buildDashboard(records, settings, TODAY), today: TODAY };
-  ui.addingAccount = false;
-  assert.equal(text(show(addAccountView())), '＋ 添加账户');
-
-  ui.addingAccount = true;
-  ui.loginWaits = { marriott: { status: 'waiting', another: true, from: [], tabId: 9, expiresAt: Date.now() + 60_000 } };
-  const rows = [...show(addAccountView()).querySelectorAll('.list-row')]
-    .map((row) => [...row.querySelector('.site-label').childNodes].map(text).concat(text(row.lastElementChild)));
-  assert.deepEqual(rows, [
-    ['World of Hyatt', '2 个账户', '登录另一个'],
-    ['Marriott Bonvoy', '还没有账户', '等待登录…'],
-    ['Chase Ultimate Rewards', '尾号 0075 等 2 张卡', '登录另一个'],
-  ]);
-  ui.loginWaits = null;
-  ui.addingAccount = false;
-
-  // Before the first capture the start card says what to do instead.
-  ui.dashboard = { ...buildDashboard({}, settings, TODAY), today: TODAY };
-  assert.equal(addAccountView(), null);
 });
 
 test("a Chase sign-in has its own menu: another sign-in, or deleting its cards; a card's line deletes only that card", () => {

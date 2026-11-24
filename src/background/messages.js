@@ -11,7 +11,7 @@ import { maskRecords } from '../lib/mask.js';
 import { onPageVisit, syncVisitScript } from './auto.js';
 import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
 import { armLogin, cancelLogins, disarmLogin, pruneLogins, readLoginNow, startLogin } from './login-wait.js';
-import { clearLog, logEvent, readLog, readPageOutlines } from './debug.js';
+import { clearLog, logChange, logEvent, readLog, readPageOutlines } from './debug.js';
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
 import { clearStorage, dashboardData, exclusive, hasHostPermission, loadSettings, loadState, updateSettings } from './state.js';
@@ -205,7 +205,9 @@ const handlers = {
   // The popup's own counts (fields.program says whose); cleanEvent keeps only what its schema allows.
   async popupDiagnostic({ event, fields }) {
     if (!['awards.view', 'awards.status', 'hint', 'capture.click'].includes(event)) return { ok: false };
-    logEvent(event, { ...fields });
+    // What the popup shows is logged when it changed; a click, every time.
+    if (event === 'capture.click') logEvent(event, { ...fields });
+    else await logChange(event, { ...fields });
     return { ok: true };
   },
   pageOutline: () => outlineOfCurrentPage(),

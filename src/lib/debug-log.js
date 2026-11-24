@@ -10,7 +10,7 @@
 import { PROGRAMS } from './programs.js';
 import { FIELDS } from './read-options.js';
 
-export const LOG_LIMIT = 500;
+export const LOG_LIMIT = 2000;
 export const LOG_DAYS = 7;
 
 const PROGRAM_IDS = new Set(PROGRAMS.map((program) => program.id));
@@ -181,6 +181,15 @@ export function cleanEvent(type, values, at) {
   return event;
 }
 
+// Whether `event` (cleaned) says just what the last logged event of its type and program said:
+// the popup reports what it shows each time it opens, which the log needs only when it changed.
+export function repeatsLast(events, event) {
+  const last = events.findLast((e) => e.type === event.type && e.program === event.program);
+  if (!last) return false;
+  const fieldsOf = ({ at: _, ...rest }) => JSON.stringify(Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)));
+  return fieldsOf(last) === fieldsOf(event);
+}
+
 // The most recent LOG_LIMIT events of the last LOG_DAYS days.
 export function trimLog(events, now) {
   const since = now - LOG_DAYS * 24 * 60 * 60 * 1000;
@@ -207,6 +216,13 @@ const timeText = (at) => {
 };
 const valueText = (value) => (Array.isArray(value) ? value.join(',')
   : isMap(value) ? Object.entries(value).map(([k, v]) => `${k}:${v}`).join(',') : String(value));
+
+// The file the log is saved as: award-owl-debug-2026-11-24-1018.txt, local time to the minute, so
+// saves of the same day sort and do not overwrite each other.
+export function logFilename(at) {
+  const d = new Date(at);
+  return `award-owl-debug-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.txt`;
+}
 
 // The pages' structure, as the debug log ends with it (formatLog), newest first: a heading per page
 // (site, page, its path, read or why not, which read, when, whether the tab was on screen), then

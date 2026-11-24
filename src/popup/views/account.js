@@ -1,7 +1,8 @@
 // One account card: the points box, the program's other balances, tier progress and awards.
 // Nothing here asks which program it is: labels, balances and rules come from the adapter.
 
-import { rewardParts } from '../../lib/awards.js';
+import { amexCreditName, monthEnd } from '../../lib/amex.js';
+import { creditAmount } from '../../lib/awards.js';
 import { entriesCoverBalance, extraBalances } from '../../lib/balances.js';
 import { daysBetween, localDateOf, quarterOf, spanText } from '../../lib/dates.js';
 import { DISCOVER } from '../../lib/discover.js';
@@ -15,7 +16,7 @@ import { memberText } from '../../lib/mask.js';
 import { tierTone } from '../../lib/tiers.js';
 import { deleteAccounts, oneClick, setProgressTracking, startLogin } from '../actions.js';
 import { h, icon } from '../dom.js';
-import { badgeText, render, shownMember, shownMoney, shownNumber, timeLeft, ui } from '../ui.js';
+import { badgeText, render, shownAccount, shownMember, shownMoney, shownNumber, shownReward, timeLeft, ui } from '../ui.js';
 import { brandIcon } from './brand.js';
 import { act } from './next-step.js';
 import { premierProgressMetric, tierProgressMetric } from './progress.js';
@@ -96,12 +97,12 @@ const EXPIRED_SHOWN_DAYS = 30;
 
 function awardView(a) {
   const when = a.expiresAt ? `${a.deadlineLabel || '到期'} ${a.expiresAt}` : a.expiresText || '页面没写过期日';
-  const { name, value } = rewardParts(a);
+  const { name, value } = shownReward(a);
   const expired = a.urgency === 'expired';
   return h('li', { class: `award ${a.urgency}`, 'data-id': a.id },
     h('div', { class: 'award-main' },
       h('span', { class: `award-label${a.details?.length ? ' info' : ''}`, 'data-tip': a.details?.join('\n') || null },
-        name, value ? h('b', { class: 'award-value' }, ` ${a.amount != null ? shownMoney(a) : value}`) : null),
+        name, value ? h('b', { class: 'award-value' }, ` ${value}`) : null),
       a.deadlineLabel || !a.expiresAt || expired ? h('span', { class: 'award-date' }, when) : null,
     ),
     h('span', { class: 'badge', 'data-tip': a.expiresAt ? when : null }, badgeText(a)),
@@ -195,10 +196,12 @@ const shortQuarter = (quarter) => quarter.split(' ').pop();
 // text on hover (the line itself holds all of it, for a screen reader).
 const categoriesLine = (text) => (text ? h('span', { class: 'quarter-categories', 'data-tip': text }, text) : null);
 
+// amount: already masked in hide-numbers mode ("$••• / $75": the cap is the card's, not the
+// member's). The bar is not shown then: against a known cap it would tell the amount.
 function quarterlyMeter(label, capturedAt, value, max, amount, categories = null) {
   return h('div', { class: 'flex-quarter' },
     h('span', null, label, staleMark(capturedAt)),
-    h('span', null, ui.masked ? '•••' : amount),
+    h('span', null, amount),
     categoriesLine(categories),
     ui.masked ? null : h('progress', { max, value, 'aria-label': label, 'aria-valuetext': amount }));
 }
@@ -218,7 +221,7 @@ function quarterlyCardProgress(account) {
   // Chase counts cash or spending, so the amount says which.
   const { value, unit } = progress;
   const max = unit === 'percent' ? 100 : unit === 'cash' ? 75 : 1500;
-  const amount = unit === 'percent' ? `${value}%` :
+  const amount = unit === 'percent' ? `${ui.masked ? '•••' : value}%` :
     `${unit === 'cash' ? '返现' : '消费'} ${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
   return quarterlyMeter(label, progress.capturedAt, value, max, amount, categories);
 }
@@ -228,27 +231,30 @@ function boaRewardsView(account) {
   const quarter = quarterOf(ui.dashboard?.today);
   const progress = account.boaSpending;
   const label = `${shortQuarter(quarter)} 合并消费`;
-  const money = (amount) => shownMoney({ amount, currency: 'USD' });
+  // The cap is the card's (shown even with numbers hidden); what was spent is the member's.
+  const amount = progress && `${shownMoney({ amount: progress.spent, currency: 'USD' })} / ${creditAmount({ amount: progress.cap, currency: 'USD' })}`;
   return h('div', null,
     account.boaChoiceCategory && h('div', { class: 'flex-quarter' }, h('span', null, '3% 自选类别'), h('span', null, account.boaChoiceCategory)),
     progress?.quarter === quarter
-      ? quarterlyMeter(label, progress.capturedAt, progress.spent, progress.cap, `${money(progress.spent)} / ${money(progress.cap)}`)
+      ? quarterlyMeter(label, progress.capturedAt, progress.spent, progress.cap, amount)
       : h('div', { class: 'flex-quarter' }, h('span', null, label), h('span', { class: 'muted' }, '待同步')));
 }
 
-// A statement credit used within a period: its name, a badge with the time left (coloured like an
-// award's while some is unused: what is not used by then is gone; "已用完" once it all is), and the
-// amount used with its bar. Without a read for this period (current false), "待同步" with how to get one.
+// A statement credit used within a period: its name, with a badge on the right like an award's
+// (the time left, coloured while some is unused: what is not used by then is gone; "已用完" once it
+// all is), and under them its bar with the amount used on the bar's right. Without a read for this
+// period (current false), "待同步" there instead, with how to get one.
 function creditMeter({ name, deadline, left, current, value, max, capturedAt, pendingTip }) {
   const usedUp = current && value >= max;
   const days = left ? `剩 ${spanText(ui.dashboard.today, deadline) || `${left} 天`}` : '今天截止';
-  const title = h('span', null, name, ' ', h('span', { class: 'badge', 'data-tip': `${deadline} 截止` }, usedUp ? '已用完' : days),
-    current ? staleMark(capturedAt) : null);
-  const row = (...rest) => h('div', { class: `flex-quarter credit-meter ${usedUp ? 'ok' : urgencyOf(left)}` }, title, ...rest);
+  const row = (...rest) => h('div', { class: `flex-quarter credit-meter ${usedUp ? 'ok' : urgencyOf(left)}` },
+    h('span', null, name, current ? staleMark(capturedAt) : null),
+    h('span', { class: 'badge', 'data-tip': `${deadline} 截止` }, usedUp ? '已用完' : days),
+    h('div', { class: 'credit-meter-bar' }, ...rest));
   if (!current) return row(h('span', { class: 'muted info', 'data-tip': pendingTip }, '待同步'));
+  // With numbers hidden: "$••• / $25" (the cap is the card's) and no bar, as for a quarter's.
   const amount = `${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
-  return row(h('span', null, ui.masked ? '•••' : amount),
-    ui.masked ? null : h('progress', { max, value, 'aria-label': name, 'aria-valuetext': amount }));
+  return row(ui.masked ? null : h('progress', { max, value, 'aria-label': name, 'aria-valuetext': amount }), h('span', null, amount));
 }
 
 // Amex's monthly credits: each bar is for one month. A bar from an earlier month is no longer this
@@ -256,9 +262,9 @@ function creditMeter({ name, deadline, left, current, value, max, capturedAt, pe
 function amexCreditsView(account) {
   const today = ui.dashboard?.today;
   if (account.program !== 'amex' || !account.amexCredits?.length || !today) return null;
-  const deadline = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const deadline = monthEnd(today);
   return h('div', null, account.amexCredits.map((c) => creditMeter({
-    name: c.name.replace(/^\$[\d,]+\s+/, ''), deadline, left: daysBetween(today, deadline), current: c.month === today.slice(0, 7),
+    name: amexCreditName(c), deadline, left: daysBetween(today, deadline), current: c.month === today.slice(0, 7),
     value: c.value, max: c.max, capturedAt: c.capturedAt,
     pendingTip: '在 Amex 选中这张卡，打开 Rewards & Benefits › Benefits，或点卡片上的刷新图标。',
   })));
@@ -313,19 +319,21 @@ export function chaseGroupView(accounts, handle) {
     statsGrid([balanceStat({ points: { balance }, capturedAt }, programById(first.program), '积分合计')]),
     h('ul', { class: 'chase-cards', 'aria-label': 'Chase 卡片明细' }, accounts.map((account) => {
       const suffix = memberText(shownMember(account.account.memberSuffix));
-      // The card's name as Chase lists it ("Sapphire Preferred"), before its ending.
+      // The card's name as Chase lists it ("Sapphire Preferred"), before its ending. With numbers
+      // hidden the name alone (an ending says nothing then), unless Chase showed none.
       const name = account.chaseCardName ? h('span', { class: 'chase-card-name' }, account.chaseCardName) : null;
+      const number = ui.masked && name ? null : suffix;
       const actions = accountActions(account, `Chase ${account.chaseCardName ? `${account.chaseCardName} ` : ''}${suffix}`, { line: true });
       if (!listed(account)) {
         const since = localDateOf(account.chaseMissingSince);
         const tip = `${since} 起 Chase 的卡片列表里没有这张卡（销卡或换了卡号）。上次读到 ${shownNumber(account.points?.balance)} 分，` +
           '不计入合计，也不用再刷新。不需要了，点右边的「…」删除这条记录。';
         return h('li', { class: 'missing' },
-          h('div', { class: 'chase-card-line' }, name, h('span', { class: 'chase-card-number' }, suffix),
+          h('div', { class: 'chase-card-line' }, name, number && h('span', { class: 'chase-card-number' }, number),
             h('span', { class: 'chase-card-points info', 'data-tip': tip }, '已不在列表'), actions.button));
       }
       return h('li', null,
-        h('div', { class: 'chase-card-line' }, name, h('span', { class: 'chase-card-number' }, suffix,
+        h('div', { class: 'chase-card-line' }, name, h('span', { class: 'chase-card-number' }, number,
           staleMark(account.pointsCapturedAt ?? account.capturedAt)),
           h('span', { class: 'chase-card-points' }, shownNumber(account.points?.balance)), actions.button),
         quarterlyCardProgress(account),
@@ -392,16 +400,18 @@ export function accountView(acc, handle = null) {
   // where it went; after EXPIRED_SHOWN_DAYS it is dropped.
   const shown = acc.awards.filter((a) => a.daysLeft == null || a.daysLeft >= -EXPIRED_SHOWN_DAYS);
   const current = shown.filter((a) => a.urgency !== 'expired');
+  const member = acc.account?.memberSuffix ? shownAccount(acc.accountKey, acc.account.memberSuffix) : null;
   return h('article', { class: 'card account', 'data-key': acc.accountKey },
     h('div', { class: 'acc-head' },
       handle,
       brandIcon(acc.program, 28),
       // The name has the first line to itself (two, when too long for one); the member number and the
       // tier share the next, so a long name ("American Airlines") and a long tier ("Executive Platinum") both fit.
+      // With numbers hidden the member number is left out (shownAccount).
       h('div', { class: 'acc-title' },
         h('span', { class: 'acc-name' }, acc.programName),
-        acc.account?.memberSuffix || acc.account?.tier ? h('span', { class: 'acc-sub' },
-          acc.account?.memberSuffix ? h('span', { class: 'acc-member' }, memberText(shownMember(acc.account.memberSuffix))) : null,
+        member || acc.account?.tier ? h('span', { class: 'acc-sub' },
+          member ? h('span', { class: 'acc-member' }, member) : null,
           acc.account?.tier ? h('span', { class: `chip${tierTone(acc.account.tier) ? ` tier-${tierTone(acc.account.tier)}` : ''}` }, acc.account.tier) : null)
           : null),
       refreshView(acc.program, acc.capturedAt, [acc]),

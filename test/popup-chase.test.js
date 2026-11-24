@@ -82,11 +82,11 @@ test("a Sapphire Preferred's hotel credit: what is used of the year's, the time 
   const text = (node) => node.textContent.replace(/\s+/g, ' ').trim();
   try {
     sapphire.credits = credit(40);
-    assert.equal(text(row()), 'Chase Travel 酒店额度 剩 8 个月 6 天$40.00 / $100');
+    assert.equal(text(row()), 'Chase Travel 酒店额度剩 8 个月 6 天$40.00 / $100');
     assert.equal(row().querySelector('.badge').dataset.tip, '2027-07-28 截止');
     assert.equal(row().querySelector('progress').getAttribute('value'), '40');
     sapphire.credits = credit(100);
-    assert.equal(text(row()), 'Chase Travel 酒店额度 已用完$100.00 / $100');
+    assert.equal(text(row()), 'Chase Travel 酒店额度已用完$100.00 / $100');
     assert.ok(row().classList.contains('ok'));
     sapphire.credits = credit(100, '2026-11-01');
     assert.equal(text(row()), 'Chase Travel 酒店额度待同步', 'a new year: read again');

@@ -1,4 +1,4 @@
-import { localDateOf } from './dates.js';
+import { daysBetween, localDateOf } from './dates.js';
 import { decodeEntities, htmlElements, htmlToLines } from './text.js';
 
 // American Express card benefits (checked live, November 2026, on a Marriott Bonvoy Brilliant).
@@ -88,6 +88,31 @@ function parse({ url, html = '', capturedAt = new Date().toISOString(), today, c
     account: { memberSuffix }, capturedAt, sourcePage: 'benefits', url: benefitsUrl, awards: [],
     ...(cardName && { amexCardName: cardName }), amexCredits: credits,
   } };
+}
+
+// A credit's name without its yearly total: "$300 Brilliant Dining Credit" → "Brilliant Dining Credit".
+export const amexCreditName = (credit) => credit.name.replace(/^\$[\d,]+\s+/, '');
+
+// The last day of today's month, when this month's credits end.
+export const monthEnd = (today) =>
+  new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
+// In the last MONTH_END_DAYS days of a month, the card's credits that may go to waste:
+// { month, deadline, left, unused: [{ name, amount }], unsynced: [name] }. unused: read this month
+// with some left; unsynced: last read in an earlier month, so whether it was used is not known.
+// Null outside those days, or when every credit was read this month and is used up.
+export const MONTH_END_DAYS = 7;
+export function amexMonthEnd(record, today) {
+  if (record?.program !== 'amex' || !record.amexCredits?.length || !today) return null;
+  const deadline = monthEnd(today);
+  const left = daysBetween(today, deadline);
+  if (left > MONTH_END_DAYS) return null;
+  const month = today.slice(0, 7);
+  const unused = record.amexCredits
+    .filter((c) => c.month === month && Number.isFinite(c.value) && c.value < c.max)
+    .map((c) => ({ name: amexCreditName(c), amount: Math.round((c.max - c.value) * 100) / 100 }));
+  const unsynced = record.amexCredits.filter((c) => c.month !== month).map(amexCreditName);
+  return unused.length || unsynced.length ? { month, deadline, left, unused, unsynced } : null;
 }
 
 function readOptions() {

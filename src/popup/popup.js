@@ -10,11 +10,10 @@ import { progressStatus } from '../lib/one-click-status.js';
 import { syncablePrograms } from '../lib/programs.js';
 import { oneClick } from './actions.js';
 import { reportAwardsRender } from './diagnostics.js';
-import { h, hideTip, icon } from './dom.js';
+import { h, hideTip, icon, markMasks } from './dom.js';
 import { applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showError, statusForDisplay, ui } from './ui.js';
 import { placeAccountMenu } from './views/account.js';
 import { accountsView } from './views/accounts.js';
-import { addAccountView } from './views/add-account.js';
 import { expirySummaryView } from './views/expiry-summary.js';
 import { nextStepViews } from './views/next-step.js';
 import { settingsView } from './views/settings.js';
@@ -25,7 +24,6 @@ applyTheme(savedTheme());
 
 function go(page) {
   ui.page = page;
-  ui.addingAccount = false;
   ui.debugLog = null;
   ui.pageOutline = null;
   ui.outlineHelp = null;
@@ -57,12 +55,11 @@ function headerView() {
         type: 'button', class: `ghost icon-button refresh-button${allRun ? ' spinning' : ''}`, disabled: ui.busy || ui.savingPrograms,
         onclick: () => oneClick(), 'aria-label': ui.busy ? '正在抓取' : '一键抓取全部网站', 'data-tip': ui.busy ? '正在抓取…' : '一键抓取全部网站',
       }, icon('refresh')) : null,
-      // While numbers are hidden the eye says so in words, so the state is clear in a screenshot.
+      // Hides member numbers, balances and amounts (and masks exports); the crossed-out eye says they are.
       h('button', {
         type: 'button', class: `ghost icon-button${ui.masked ? ' on' : ''}`, 'aria-pressed': String(ui.masked), onclick: () => setMasked(!ui.masked),
         'aria-label': ui.masked ? '显示数字' : '隐藏数字',
-        'data-tip': ui.masked ? '数字已隐藏（导出也打码）。点一下显示' : '点一下隐藏会员号、余额和金额，方便截图分享',
-      }, icon(ui.masked ? 'eye-off' : 'eye'), ui.masked ? '已隐藏' : null),
+      }, icon(ui.masked ? 'eye-off' : 'eye')),
       h('button', { type: 'button', class: 'ghost icon-button nav-settings', 'aria-label': '设置', 'data-tip': '设置', onclick: () => go('settings') }, icon('gear')),
     ),
   );
@@ -79,8 +76,9 @@ setRenderer(() => {
   // Settings report under the group that was used (ui.notice); the status box is the main page's.
   const page = ui.page === 'settings'
     ? [headerView(), settingsView()]
-    : [headerView(), ...lead, expirySummaryView(), accountsView(), addAccountView()];
+    : [headerView(), ...lead, expirySummaryView(), accountsView()];
   app.replaceChildren(...page.filter(Boolean));
+  if (ui.masked) markMasks(app);
   // The "开始抓取" button sits below the site list, so its click may have left the popup scrolled down.
   if (onboardingLogin && !showingOnboardingLogin) window.scrollTo(0, 0);
   showingOnboardingLogin = onboardingLogin;

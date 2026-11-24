@@ -19,7 +19,9 @@ test('capture text: money, member numbers and balance lines are masked, dates ar
   assert.equal(maskText('新增 Category 1-4 Free Night Award（2026-12-10 到期）'), '新增 Category 1-4 Free Night Award（2026-12-10 到期）');
   assert.equal(maskText('PlusPoints 40 → 80'), 'PlusPoints ••• → •••');
   assert.equal(maskText('PQP 5,309'), 'PQP 5,309', 'tier progress stays, as on the card');
-  assert.equal(maskText('新增 PlusPoints 40 点（2027-01-31 到期）'), '新增 PlusPoints 40 点（2027-01-31 到期）', 'counted awards stay');
+  assert.equal(maskText('新增 PlusPoints 40 点（2027-01-31 到期）'), '新增 PlusPoints ••• 点（2027-01-31 到期）', 'a batch of points is a balance');
+  assert.equal(maskText('新增 United Club 单次通行证 1 张（2026-11-30 到期）'), '新增 United Club 单次通行证 1 张（2026-11-30 到期）', 'a count of passes stays');
+  assert.equal(maskText('MQD $4,000 → $4,299.5'), 'MQD $••• → $•••', 'MQD are dollars');
   assert.equal(maskMoney('CA$125.50'), 'CA$•••');
 });
 
@@ -58,6 +60,8 @@ test('a masked export has no member numbers, balances or amounts', () => {
   const text = JSON.stringify(masked) + toCSV(masked, '2026-11-21') + toJSON(masked);
   assert.doesNotMatch(text, /6789A|23456|9999|1381|1,381|42750|42,750|1,022|22\.45/);
   assert.match(toCSV(masked, '2026-11-21'), /TravelBank 总余额 \$•••/);
+  assert.equal(masked['united:*****'].credits.plusPoints.entries[0].quantity, null, 'a batch of PlusPoints is a balance');
+  assert.match(toCSV(masked, '2026-11-21'), /PlusPoints ••• 点/);
   assert.equal(masked['united:*****'].premierProgress.pqp, 5309, 'tier progress is kept');
   assert.equal(masked['hyatt:*****'].points.expiresAt, '2028-10-14', 'dates are kept');
   assert.equal(records['hyatt:6789A'].account.memberSuffix, '6789A', 'the stored records are untouched');

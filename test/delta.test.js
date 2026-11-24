@@ -62,7 +62,7 @@ test('only posted MQDs count towards the Medallion bar and its year-end deadline
   const { saved } = applyCapture(initial.records, initial.history, record);
   assert.deepEqual(record.tierProgress, { year: 2026, mqd: 4299.5 });
   assert.equal(saved.after.awards.length, 2);
-  assert.match(tierGapText('delta', record.tierProgress, record.account.tier), /Silver Medallion.*700\.5 MQD/);
+  assert.match(tierGapText('delta', record.tierProgress, record.account.tier), /Silver Medallion.*\$700\.5 MQD/);
   assert.equal(tierDeadline(record.tierProgress), '2026-12-31');
   assert.deepEqual(tierTicks('delta', 'mqd').map(({ at }) => at), [5000, 10000, 15000, 28000]);
   const zero = parse(html.replace(/>\$1,842<|>\$2,500<|>-\$42.50</g, '>--<'), DELTA.overviewUrl).record;
@@ -98,7 +98,7 @@ test('Delta travel rewards participate in reminders and exports', () => {
   assert.ok(notifications.some(({ message }) => /Companion Certificate 完成旅行截止 2026-12-08/.test(message)));
   const csv = toCSV(records, today);
   assert.match(csv, /Delta Air Lines,尾号 45678,SkyMiles Member,28640/);
-  assert.match(csv, /4299\.5 MQD/);
+  assert.match(csv, /\$4299\.5 MQD/);
   assert.match(csv, /Delta eCredit CA\$175\.50/);
   assert.doesNotMatch(toCSV(maskRecords(records), today), /175\.50|45678|28640/);
 });

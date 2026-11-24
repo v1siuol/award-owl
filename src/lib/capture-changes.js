@@ -39,7 +39,9 @@ function progressChanges(before, after) {
       const value = tierProgress[key];
       const old = previous?.[key];
       if (value == null || value === old) return [];
-      const format = key === 'eligibleSpend' ? (amount) => creditAmount({ amount, currency: 'USD' }) : formatPoints;
+      // Dollars (eligible spend, MQD) are written as money, so hiding numbers masks them like any amount.
+      const format = key === 'eligibleSpend' ? (amount) => creditAmount({ amount, currency: 'USD' })
+        : key === 'mqd' ? (amount) => `$${formatPoints(amount)}` : formatPoints;
       return `${label} ${old != null ? `${format(old)} → ` : ''}${format(value)}`;
     });
     if (changesToProgress.length) {

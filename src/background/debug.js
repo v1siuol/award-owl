@@ -1,16 +1,29 @@
 // The debug log in chrome.storage.local (key `debugLog`). Events are cleaned as they come in
 // (lib/debug-log.js), kept in memory and written in batches, so logging never slows a capture.
 
-import { LOG_DAYS, cleanEvent, trimLog } from '../lib/debug-log.js';
+import { LOG_DAYS, cleanEvent, repeatsLast, trimLog } from '../lib/debug-log.js';
 import { exclusive } from './state.js';
 
 const FLUSH_AFTER_MS = 2000;
 let pending = [];
+let writing = []; // taken from pending, not yet in storage
 let timer = null;
 
 export function logEvent(type, fields = {}) {
   const event = cleanEvent(type, fields, Date.now());
+  if (event) queue(event);
+}
+
+// Like logEvent, but not when the last event of its type and program said the same (repeatsLast),
+// in the log or still to be written.
+export async function logChange(type, fields = {}) {
+  const event = cleanEvent(type, fields, Date.now());
   if (!event) return;
+  const { debugLog = [] } = await chrome.storage.local.get('debugLog');
+  if (!repeatsLast([...debugLog, ...writing, ...pending], event)) queue(event);
+}
+
+function queue(event) {
   pending.push(event);
   clearTimeout(timer);
   timer = setTimeout(() => { flushLog().catch(() => {}); }, FLUSH_AFTER_MS);
@@ -21,10 +34,11 @@ export function flushLog() {
   if (!pending.length) return Promise.resolve();
   const batch = pending;
   pending = [];
+  writing = [...writing, ...batch];
   return exclusive(async () => {
     const { debugLog = [] } = await chrome.storage.local.get('debugLog');
     await chrome.storage.local.set({ debugLog: trimLog([...debugLog, ...batch], Date.now()) });
-  });
+  }).finally(() => { writing = writing.filter((event) => !batch.includes(event)); });
 }
 
 export async function readLog() {
@@ -37,6 +51,7 @@ export async function readLog() {
 // with it.
 export function clearLog() {
   pending = [];
+  writing = [];
   clearTimeout(timer);
   return Promise.all([
     exclusive(() => chrome.storage.local.remove('debugLog')),
