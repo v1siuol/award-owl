@@ -503,7 +503,6 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 .award.soon .badge { color: var(--soon); background: var(--soon-bg); font-weight: 600; }
 .award.expired { opacity: 0.55; }
 .award.expired .award-label { text-decoration: line-through; }
-.awards + .muted { margin-top: -4px; }
 
 /* The "…" menu: floats under its button, over the page. */
 .account-menu {

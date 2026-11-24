@@ -73,6 +73,18 @@ test('the Discover card shows this quarter only and masks both the number and th
   ui.masked = false;
 });
 
+test('an award that expired within 30 days stays on the card, greyed with its date, after the current ones; older ones are dropped', () => {
+  const award = (id, expiresAt) => ({ id, type: 'free_night', label: `Award ${id}`, expiresAt, details: [] });
+  const record = account('marriott', '56789', { awardsCapturedAt: AT,
+    awards: [award('gone', '2026-10-22'), award('lately', '2026-10-23'), award('current', '2027-07-12')] });
+  ui.dashboard = { ...buildDashboard({ [record.accountKey]: record }, settings, TODAY), today: TODAY };
+  const rows = [...show(accountsView()).querySelectorAll('article.account .award')];
+  assert.deepEqual(rows.map((row) => [row.dataset.id, row.classList.contains('expired')]),
+    [['current', false], ['lately', true]]);
+  assert.match(text(rows[1]), /到期 2026-10-23.*已过期/);
+  assert.doesNotMatch(text(document.body), /另有/);
+});
+
 test('「添加账户」 opens a list of the sites: what each has, and a sign-in to another account', () => {
   ui.page = 'main';
   ui.dashboard = { ...buildDashboard(records, settings, TODAY), today: TODAY };

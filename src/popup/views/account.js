@@ -90,14 +90,18 @@ function statsGrid(boxes, ...wide) {
 // One line: the name and how long is left; the date is in the badge's hover hint. A second line
 // only when it says something the badge can't: a deadline that isn't the expiry ("预订截止 …"),
 // or the page's own words when it gives no date.
+// How long an expired award stays on its card (greyed) before it is dropped.
+const EXPIRED_SHOWN_DAYS = 30;
+
 function awardView(a) {
   const when = a.expiresAt ? `${a.deadlineLabel || '到期'} ${a.expiresAt}` : a.expiresText || '页面没写过期日';
   const { name, value } = rewardParts(a);
+  const expired = a.urgency === 'expired';
   return h('li', { class: `award ${a.urgency}`, 'data-id': a.id },
     h('div', { class: 'award-main' },
       h('span', { class: `award-label${a.details?.length ? ' info' : ''}`, 'data-tip': a.details?.join('\n') || null },
         name, value ? h('b', { class: 'award-value' }, ` ${a.amount != null ? shownMoney(a) : value}`) : null),
-      a.deadlineLabel || !a.expiresAt ? h('span', { class: 'award-date' }, when) : null,
+      a.deadlineLabel || !a.expiresAt || expired ? h('span', { class: 'award-date' }, when) : null,
     ),
     h('span', { class: 'badge', 'data-tip': a.expiresAt ? when : null }, badgeText(a)),
   );
@@ -340,9 +344,11 @@ export function accountView(acc, handle = null) {
   const actions = accountActions(acc);
   // Tier progress the user does not track (its menu): not shown.
   const premier = !acc.progressOff && acc.premierProgress;
-  // Marriott's Awards panel keeps listing certificates after they expire; they can't be used, so hide them.
-  const current = acc.awards.filter((a) => a.daysLeft == null || a.daysLeft >= 0);
-  const expired = acc.awards.length - current.length;
+  // Marriott's Awards panel keeps listing certificates after they expire. One that expired lately
+  // stays on the card, greyed and struck through with its date (sorted last), so the user sees
+  // where it went; after EXPIRED_SHOWN_DAYS it is dropped.
+  const shown = acc.awards.filter((a) => a.daysLeft == null || a.daysLeft >= -EXPIRED_SHOWN_DAYS);
+  const current = shown.filter((a) => a.urgency !== 'expired');
   return h('article', { class: 'card account', 'data-key': acc.accountKey },
     h('div', { class: 'acc-head' },
       handle,
@@ -371,9 +377,8 @@ export function accountView(acc, handle = null) {
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)
       ? h('p', { class: 'awards-head' }, current.length ? '券列表' : '没有券', staleMark(acc.awardsCapturedAt))
       : null,
-    current.length
-      ? h('ul', { class: 'awards' }, current.map(awardView))
+    shown.length
+      ? h('ul', { class: 'awards' }, shown.map(awardView))
       : tracksAwards && !acc.awardsCapturedAt ? h('p', { class: 'muted small' }, '还没读到券。') : null,
-    expired ? h('p', { class: 'muted small' }, `另有 ${expired} 项已过期。`) : null,
   );
 }
