@@ -1,3 +1,5 @@
+import { CHASE_BENEFITS_ORIGIN, chaseBenefitsReadOptions, chaseBenefitsUrl, hasHotelCredit, hotelCreditDue, isChaseBenefitsPage,
+  parseHotelCredit } from './chase-benefits.js';
 import { localDateOf, quarterOf } from './dates.js';
 import { compatibleMemberSuffix } from './member-suffix.js';
 
@@ -6,7 +8,10 @@ const CHASE_ORIGIN = 'https://ultimaterewardspoints.chase.com';
 export const CHASE = {
   id: 'chase',
   name: 'Chase Ultimate Rewards',
-  origins: [`${CHASE_ORIGIN}/*`],
+  // The Ultimate Rewards site, and chase.com for a Sapphire Preferred's hotel credit (chase-benefits.js).
+  origins: [`${CHASE_ORIGIN}/*`, CHASE_BENEFITS_ORIGIN],
+  // Visits are watched on the Ultimate Rewards site only, never on chase.com's banking pages.
+  visitOrigins: [`${CHASE_ORIGIN}/*`],
   selectorUrl: `${CHASE_ORIGIN}/account-selector`,
   overviewUrl: `${CHASE_ORIGIN}/home`,
 };
@@ -26,6 +31,8 @@ function chasePath(url) {
 }
 
 export const isChaseAccountPage = (url) => ['/account-selector', '/home'].includes(chasePath(url));
+// Every page a Chase run reads: the Ultimate Rewards pages, and a card's benefits on chase.com.
+export const isChaseReadPage = (url) => isChaseAccountPage(url) || isChaseBenefitsPage(url);
 // Any page of the rewards site. A tab elsewhere (Chase's sign-in is on another host) is not.
 export const isChaseRewardsUrl = (url) => chasePath(url) != null;
 // Older captures already share a timestamp across the cards saved from one list.
@@ -190,6 +197,7 @@ const cardLinks = {
 };
 
 export function chaseReadOptions(url) {
+  if (isChaseBenefitsPage(url)) return chaseBenefitsReadOptions();
   const path = chasePath(url);
   // Chase draws its card list inside web components (open shadow roots), which body.innerText
   // leaves out: deepText adds their text.
@@ -308,7 +316,33 @@ export function chaseHomeCardKey(records, ending, signedIn = []) {
 // visit: Chase's card list renders late or never there (see `foregroundRead` in programs.js).
 export const chaseVisitInPlace = (url) => (chasePath(url) === '/home' ? { cardHome: true } : isChaseAccountPage(url) ? {} : null);
 
-export function parseChasePage({ url, textMatches = [], sectionMatches, meter, capturedAt = new Date().toISOString(), followCard = null, cardHome = false }) {
+// followCard: the Sapphire Preferred whose benefits a run opened (chaseQuarterlyReads), by the account
+// index of its own list link; the page shows no ending to check it by. Only this card's hotel credit
+// is saved; its balance and the other cards keep what the list read gave (cardOnly).
+function parseBenefits({ html, capturedAt, followCard, checks }) {
+  if (!followCard) return { ok: false, reason: 'not-account-page', error: 'Chase 的权益页只在刷新 Chase 时随卡片列表一起读。' };
+  if (checks?.signedOut) return { ok: false, reason: 'login-needed', error: 'chase.com 要求重新登录，这次没读到 Chase Travel 酒店额度。' };
+  const credit = parseHotelCredit(html, capturedAt);
+  if (!credit) return { ok: false, reason: 'no-data', error: '没读到 Chase Travel 酒店额度的进度，chase.com 的权益页可能还没加载完。' };
+  return {
+    ok: true,
+    cardOnly: true,
+    records: [{
+      program: CHASE.id,
+      programName: CHASE.name,
+      accountKey: `${CHASE.id}:${followCard}`,
+      account: { memberSuffix: followCard, tier: null, status: null },
+      awards: [],
+      sourcePage: 'benefits',
+      capturedAt,
+      credits: { chaseHotelCredit: credit },
+    }],
+  };
+}
+
+export function parseChasePage({ url, html = '', textMatches = [], sectionMatches, meter, capturedAt = new Date().toISOString(), followCard = null,
+  cardHome = false, checks }) {
+  if (isChaseBenefitsPage(url)) return parseBenefits({ html, capturedAt, followCard, checks });
   const unavailable = { ok: false, reason: 'balance-unavailable', error: 'Chase 积分页面还没显示可用积分。' };
   const incomplete = { ok: false, reason: 'card-list-incomplete', error: '没能读全 Chase 卡片。请打开 Chase 账户列表，等所有卡片的可用积分显示后再试。' };
   const path = chasePath(url);
@@ -375,15 +409,26 @@ export function parseChasePage({ url, textMatches = [], sectionMatches, meter, c
 // card's home again, so Chase keeps the card the user had chosen. On the selector page no card was
 // chosen yet: the last one read stays selected. Null when there is nothing to read, and after such
 // a home's own read.
-// read: readPage's result (its card links); parsed: parseChasePage's.
-export function chaseQuarterlyReads({ read, parsed }) {
+// After those, each Sapphire Preferred's benefits on chase.com, for its hotel credit, when a read is
+// due (chase-benefits.js hotelCreditDue): opened by the account index of the card's own list link,
+// used for this run only, and the credit's tile clicked open (`open`). Reading chase.com leaves the
+// card chosen on Ultimate Rewards as it was, so it needs no way back.
+// read: readPage's result (its card links); parsed: parseChasePage's; saved: the cards as saved by
+// this read, with what earlier reads stored (their names and hotel credits); today: the local date.
+export function chaseQuarterlyReads({ read, parsed, saved = [], today = null }) {
   if (parsed?.cardOnly) return null;
   const links = read?.links || [];
   const endingOf = (label) => String(label).match(new RegExp(MASKED_CARD, 'i'))?.[1];
   const linkOf = (suffix) => links.find(({ label }) => endingOf(label) && compatibleMemberSuffix(endingOf(label), suffix))?.href ?? null;
-  const pages = (parsed?.records || []).filter((record) => record.chaseQuarterlyCard && !record.chaseQuarterlyProgress)
+  const quarterly = (parsed?.records || []).filter((record) => record.chaseQuarterlyCard && !record.chaseQuarterlyProgress)
     .map((record) => ({ url: linkOf(record.account.memberSuffix), card: record.account.memberSuffix })).filter(({ url }) => url);
-  if (!pages.length) return null;
-  const back = parsed.activeCard ? linkOf(parsed.activeCard) : null;
-  return { pages, back: back && back !== pages.at(-1).url ? back : null };
+  const benefits = saved.filter((record) => record.program === CHASE.id && listed(record) && hasHotelCredit(record.chaseCardName) &&
+    hotelCreditDue(record.credits?.chaseHotelCredit, today))
+    .map((record) => {
+      const index = linkOf(record.account.memberSuffix)?.match(/[?&]AI=(\d+)$/)?.[1];
+      return index && { url: chaseBenefitsUrl(index), card: record.account.memberSuffix, page: 'benefits', open: true };
+    }).filter(Boolean);
+  if (!quarterly.length && !benefits.length) return null;
+  const back = quarterly.length && parsed.activeCard ? linkOf(parsed.activeCard) : null;
+  return { pages: [...quarterly, ...benefits], back: back && back !== quarterly.at(-1).url ? back : null };
 }

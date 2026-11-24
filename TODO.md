@@ -31,6 +31,8 @@
 
 ### 银行
 - [x] Chase Ultimate Rewards（按卡记录可用积分）
+  - [x] Sapphire Preferred 的 Chase Travel 酒店额度（chase.com 权益页）。
+    - [ ] 对照还没用完的额度核对详情页的写法（目前只见过 Redeemed 的）。
   - [ ] 用多卡账户首次登录后停留的 `/account-selector` 核对页面结构。
 - [x] Amex（Benefits 页的每月额度）
   - [ ] 多张 Amex 卡：一次刷新读完所有卡（现在只读卡片选择器里选中的那张）。

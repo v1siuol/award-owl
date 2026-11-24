@@ -34,6 +34,7 @@ import { CHASE } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
 import { DISCOVER, discoverRewardsUrl } from '../src/lib/discover.js';
 import { amex } from '../src/lib/amex.js';
+import { parseHotelCredit } from '../src/lib/chase-benefits.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
@@ -150,6 +151,12 @@ if (params.get('twochase') === '1') {
 if (params.get('chasegone') === '1' && state.records['chase:6004']) {
   const old = new Date(Date.now() - 50 * 86400000).toISOString();
   state.records['chase:6004'] = { ...state.records['chase:6004'], capturedAt: old, chaseMissingSince: new Date(Date.now() - 86400000).toISOString() };
+}
+
+// The Sapphire Preferred's hotel credit, as a Chase run reads it on chase.com (chase-benefits.js).
+if (params.get('hotel') === '1' && state.records['chase:2468']) {
+  const credit = parseHotelCredit(await (await fetch('../test/fixtures/chase-benefits.html')).text(), new Date().toISOString());
+  state.records['chase:2468'] = { ...state.records['chase:2468'], credits: { ...state.records['chase:2468'].credits, chaseHotelCredit: credit } };
 }
 
 const dashboard = () => ({

@@ -7,6 +7,7 @@ import { daysBetween, localDateOf, quarterOf, spanText } from '../../lib/dates.j
 import { DISCOVER } from '../../lib/discover.js';
 import { expiryIsFar, firstReminderDays } from '../../lib/expiry.js';
 import { pointsExpiryExempt, programById } from '../../lib/programs.js';
+import { hasHotelCredit } from '../../lib/chase-benefits.js';
 import { listed } from '../../lib/chase.js';
 import { staleAge, urgencyOf } from '../../lib/store.js';
 import { accountIssue, agoText, loginText, siteIssue } from '../../lib/next-step.js';
@@ -235,30 +236,45 @@ function boaRewardsView(account) {
       : h('div', { class: 'flex-quarter' }, h('span', null, label), h('span', { class: 'muted' }, '待同步')));
 }
 
-// Amex's monthly credits: each bar is for one month, and its badge says how many days of it are
-// left, coloured like an award's while some of it is unused (what is not used by then is gone). A bar
-// from an earlier month is no longer this one's: it waits for a read.
+// A statement credit used within a period: its name, a badge with the time left (coloured like an
+// award's while some is unused: what is not used by then is gone; "已用完" once it all is), and the
+// amount used with its bar. Without a read for this period (current false), "待同步" with how to get one.
+function creditMeter({ name, deadline, left, current, value, max, capturedAt, pendingTip }) {
+  const usedUp = current && value >= max;
+  const days = left ? `剩 ${spanText(ui.dashboard.today, deadline) || `${left} 天`}` : '今天截止';
+  const title = h('span', null, name, ' ', h('span', { class: 'badge', 'data-tip': `${deadline} 截止` }, usedUp ? '已用完' : days),
+    current ? staleMark(capturedAt) : null);
+  const row = (...rest) => h('div', { class: `flex-quarter credit-meter ${usedUp ? 'ok' : urgencyOf(left)}` }, title, ...rest);
+  if (!current) return row(h('span', { class: 'muted info', 'data-tip': pendingTip }, '待同步'));
+  const amount = `${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
+  return row(h('span', null, ui.masked ? '•••' : amount),
+    ui.masked ? null : h('progress', { max, value, 'aria-label': name, 'aria-valuetext': amount }));
+}
+
+// Amex's monthly credits: each bar is for one month. A bar from an earlier month is no longer this
+// one's: it waits for a read.
 function amexCreditsView(account) {
   const today = ui.dashboard?.today;
   if (account.program !== 'amex' || !account.amexCredits?.length || !today) return null;
-  const month = today.slice(0, 7);
-  const monthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
-  const left = daysBetween(today, monthEnd);
-  const days = left ? `剩 ${left} 天` : '今天截止';
-  return h('div', null, account.amexCredits.map((c) => {
-    const name = c.name.replace(/^\$[\d,]+\s+/, '');
-    const current = c.month === month;
-    const usedUp = current && c.value >= c.max;
-    const title = h('span', null, name, ' ', h('span', { class: 'badge', 'data-tip': `${monthEnd} 截止` }, usedUp ? '已用完' : days),
-      current ? staleMark(c.capturedAt) : null);
-    const row = (...rest) => h('div', { class: `flex-quarter amex-credit ${usedUp ? 'ok' : urgencyOf(left)}` }, title, ...rest);
-    if (!current) {
-      return row(h('span', { class: 'muted info', 'data-tip': '在 Amex 选中这张卡，打开 Rewards & Benefits › Benefits，或点卡片上的刷新图标。' }, '待同步'));
-    }
-    const amount = `${shownMoney({ amount: c.value, currency: 'USD' })} / $${c.max.toLocaleString('en-US')}`;
-    return row(h('span', null, ui.masked ? '•••' : amount),
-      ui.masked ? null : h('progress', { max: c.max, value: c.value, 'aria-label': name, 'aria-valuetext': amount }));
-  }));
+  const deadline = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  return h('div', null, account.amexCredits.map((c) => creditMeter({
+    name: c.name.replace(/^\$[\d,]+\s+/, ''), deadline, left: daysBetween(today, deadline), current: c.month === today.slice(0, 7),
+    value: c.value, max: c.max, capturedAt: c.capturedAt,
+    pendingTip: '在 Amex 选中这张卡，打开 Rewards & Benefits › Benefits，或点卡片上的刷新图标。',
+  })));
+}
+
+// A Sapphire Preferred's Chase Travel hotel credit, per account anniversary year (chase-benefits.js).
+// Past the year's end, or never read, it waits for the next Chase refresh, which reads it.
+function chaseHotelCreditView(account) {
+  const today = ui.dashboard?.today;
+  if (!hasHotelCredit(account.chaseCardName) || !today) return null;
+  const credit = account.credits?.chaseHotelCredit;
+  const current = Boolean(credit?.renewsAt) && today <= credit.renewsAt;
+  const pendingTip = '点 Chase 卡片的刷新图标：读完卡片列表后，会在 chase.com 打开这张卡的权益页读酒店额度。';
+  if (!current) return h('div', { class: 'flex-quarter' }, h('span', null, 'Chase Travel 酒店额度'), h('span', { class: 'muted info', 'data-tip': pendingTip }, '待同步'));
+  return creditMeter({ name: 'Chase Travel 酒店额度', deadline: credit.renewsAt, left: daysBetween(today, credit.renewsAt), current,
+    value: credit.earned, max: credit.max, capturedAt: credit.capturedAt, pendingTip });
 }
 
 function discoverQuarterlyView(account) {
@@ -312,7 +328,8 @@ export function chaseGroupView(accounts, handle) {
         h('div', { class: 'chase-card-line' }, name, h('span', { class: 'chase-card-number' }, suffix,
           staleMark(account.pointsCapturedAt ?? account.capturedAt)),
           h('span', { class: 'chase-card-points' }, shownNumber(account.points?.balance)), actions.button),
-        quarterlyCardProgress(account));
+        quarterlyCardProgress(account),
+        chaseHotelCreditView(account));
     })));
 }
 

@@ -19,6 +19,9 @@ import { boa } from './boa.js';
 //              or Freedom card's home, for its quarterly progress, then the card that was selected.
 //              Discover: each Discover card's rewards page on Capital One, for its 5% calendar.
 //              BoA: each Customized Cash Rewards card's Rewards page, with its spending progress opened.
+//              A picked page may carry { page, open }: one of followUp.more's kinds of page, and
+//              whether to open what its read options say (Chase: a Sapphire Preferred's benefits).
+//              pick also gets saved (the records as the read left them) and today.
 // readOptions: what readPage should wait for and click on a given page (contract: read-options.js).
 // signedIn:    a selector whose text is the member's name when signed in, and says
 //              "Sign In / Join" when not.
@@ -32,6 +35,8 @@ import { boa } from './boa.js';
 // preferOpenTab: for a single-page program, try an already open account page first.
 // anchors:        [{ id, selector }]: the page markers the parser reads, counted on every page for the
 //                 debug log (read-options.js), so a renamed marker shows up as a count of 0.
+// visitOrigins:   the host patterns whose visits are watched, when not all of `origins` (Chase:
+//                 its Ultimate Rewards site, not chase.com's banking pages).
 // visitInPlace(url): what a visit to `url` reads in the user's own tab: options for the capture
 //                 ({} for none), or null when it reads nothing there. A program with it never has a
 //                 visit read in a background tab (background/auto.js). Without it, a visit reads an
@@ -46,7 +51,8 @@ import {
   BILT, BILT_MEMBER_ID, isBiltActivityPage, isBiltProfilePage, isBiltProfileWaypoint, isBiltStatusPage, isBiltUrl, isBiltWalletPage,
   parseBiltPage,
 } from './bilt.js';
-import { CHASE, chaseQuarterlyReads, chaseReadOptions, chaseSignedIn, chaseVisitInPlace, isChaseAccountPage, parseChasePage } from './chase.js';
+import { CHASE, chaseQuarterlyReads, chaseReadOptions, chaseSignedIn, chaseVisitInPlace, isChaseAccountPage, isChaseReadPage,
+  parseChasePage } from './chase.js';
 import { DELTA, deltaReadOptions, deltaSignedIn, isDeltaCertificates, isDeltaOverview, isDeltaUrl, parseDeltaPage } from './delta.js';
 import { DISCOVER, discoverQuarterlyReads, discoverReadOptions, discoverSignedIn, isDiscoverOverview, isDiscoverQuarterly, isDiscoverUrl,
   isDiscoverWaypoint, parseDiscoverPage } from './discover.js';
@@ -329,11 +335,16 @@ const chase = {
   name: CHASE.name,
   site: 'ultimaterewardspoints.chase.com',
   origins: CHASE.origins,
+  visitOrigins: CHASE.visitOrigins,
   openUrl: CHASE.selectorUrl,
-  isSiteUrl: isChaseAccountPage,
-  isAccountPage: isChaseAccountPage,
-  pages: [{ page: 'overview', label: 'Ultimate Rewards', url: CHASE.selectorUrl, matches: isChaseAccountPage }],
-  followUp: { page: 'quarterly', label: 'Freedom 季度进度', pick: chaseQuarterlyReads },
+  isSiteUrl: isChaseReadPage,
+  isAccountPage: isChaseReadPage,
+  // matches: a card's benefits on chase.com too, which the follow-up reads (a read counts only a
+  // program's pages as account pages).
+  pages: [{ page: 'overview', label: 'Ultimate Rewards', url: CHASE.selectorUrl, matches: isChaseReadPage }],
+  // more: the other kind of page it picks, each Sapphire Preferred's benefits (its hotel credit).
+  followUp: { page: 'quarterly', label: 'Freedom 季度进度', pick: chaseQuarterlyReads,
+    more: [{ page: 'benefits', label: 'Sapphire 酒店额度' }] },
   // In a background tab Chase's own components (mds-*, the card list among them) render late or
   // not at all (November 2026): the selector page's list took 11 seconds or never showed, and on
   // home the Choose account panel stayed empty, while the page's balance and quarterly tracker did

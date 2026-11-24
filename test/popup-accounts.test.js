@@ -83,13 +83,13 @@ test("an Amex card shows this month's credit and the days left in the month; an 
   const now = render(TODAY);
   assert.match(now, /Brilliant Dining Credit 剩 8 天\$10\.00 \/ \$25$/, 'November 22 to 30');
   assert.doesNotMatch(now, /积分|今年|月/);
-  assert.ok(document.querySelector('.amex-credit').classList.contains('soon'));
+  assert.ok(document.querySelector('.credit-meter').classList.contains('soon'));
   assert.match(render('2026-11-30'), /Brilliant Dining Credit 今天截止\$10\.00/);
-  assert.ok(document.querySelector('.amex-credit').classList.contains('critical'), 'the last week is red');
+  assert.ok(document.querySelector('.credit-meter').classList.contains('critical'), 'the last week is red');
   assert.match(render('2026-12-01'), /Brilliant Dining Credit 剩 30 天待同步/);
   credits[0].value = 25;
   assert.match(render(TODAY), /Brilliant Dining Credit 已用完\$25\.00 \/ \$25$/);
-  assert.ok(document.querySelector('.amex-credit').classList.contains('ok'));
+  assert.ok(document.querySelector('.credit-meter').classList.contains('ok'));
 });
 
 test('an award that expired within 30 days stays on the card, greyed with its date, after the current ones; older ones are dropped', () => {

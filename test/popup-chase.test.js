@@ -67,12 +67,34 @@ test("each Chase card shows its name and ending, and the total leaves out a card
 
 test('every Freedom card has its quarter: the progress read, 待同步 without one, and "Freedom" when Chase gave no name', () => {
   const { quarters, bars } = render();
-  assert.deepEqual(quarters, ['Q4 5% 返现 $12.34 / $75 Example stores', null, null, 'Q4 5% 待同步', 'Freedom · Q4 5% 待同步'],
-    'none for a card gone from the list, nor for a card without quarterly categories');
+  assert.deepEqual(quarters, ['Q4 5% 返现 $12.34 / $75 Example stores', null, 'Chase Travel 酒店额度 待同步', 'Q4 5% 待同步', 'Freedom · Q4 5% 待同步'],
+    'none for a card gone from the list, nor for a card without quarterly categories; the Sapphire Preferred\'s hotel credit, not read yet');
   const [categories] = render().view.querySelectorAll('.quarter-categories');
   assert.deepEqual([categories.textContent, categories.dataset.tip], ['Example stores', 'Example stores'], 'the categories on a line of their own, whole on hover');
   assert.deepEqual([bars[0]?.getAttribute('value'), bars[0]?.getAttribute('max')], ['12.34', '75']);
   assert.equal(bars.filter(Boolean).length, 1, 'a bar only where there is progress');
+});
+
+test("a Sapphire Preferred's hotel credit: what is used of the year's, the time left, 已用完 once all is, 待同步 past the year", () => {
+  const sapphire = records['chase:2468'];
+  const credit = (earned, renewsAt = '2027-07-28') => ({ chaseHotelCredit: { earned, max: 100, renewsAt, capturedAt: '2026-11-22T12:00:00.000Z', entries: [] } });
+  const row = () => render().view.querySelectorAll('.chase-cards > li')[2].querySelector('.credit-meter, .flex-quarter');
+  const text = (node) => node.textContent.replace(/\s+/g, ' ').trim();
+  try {
+    sapphire.credits = credit(40);
+    assert.equal(text(row()), 'Chase Travel 酒店额度 剩 8 个月 6 天$40.00 / $100');
+    assert.equal(row().querySelector('.badge').dataset.tip, '2027-07-28 截止');
+    assert.equal(row().querySelector('progress').getAttribute('value'), '40');
+    sapphire.credits = credit(100);
+    assert.equal(text(row()), 'Chase Travel 酒店额度 已用完$100.00 / $100');
+    assert.ok(row().classList.contains('ok'));
+    sapphire.credits = credit(100, '2026-11-01');
+    assert.equal(text(row()), 'Chase Travel 酒店额度待同步', 'a new year: read again');
+    assert.doesNotMatch(text(render({ masked: true }).view.querySelectorAll('.chase-cards > li')[2]), /\$40|\$100\.00/);
+  } finally {
+    delete sapphire.credits;
+    ui.masked = false;
+  }
 });
 
 test('hidden numbers hide balances and progress but keep the card names', () => {

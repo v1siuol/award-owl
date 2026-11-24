@@ -66,7 +66,8 @@ async function capture(tabId, source, deadline, options = {}) {
 // pageId: which of the program's pages this is, for the debug log (else the first that matches).
 async function captureOnce(tabId, source, deadline,
   { readOnly = false, passive = false, expectedMember = null, overviewMember = null, overviewTier = null, onPhase = () => {},
-    overview = null, expectedProgram = null, matchesPage = null, canSave = null, another = false, followCard = null, cardHome = false } = {},
+    overview = null, expectedProgram = null, matchesPage = null, canSave = null, another = false, followCard = null, followOpen = false,
+    cardHome = false } = {},
   reached = {}) {
   const tab = await chrome.tabs.get(tabId);
   checkCaptureDeadline(deadline);
@@ -88,8 +89,9 @@ async function captureOnce(tabId, source, deadline,
   // The user's own tab: read what is shown, click and scroll nothing.
   if (passive) Object.assign(options, { passive: true, expand: false, open: [] });
   // A follow-up page (programs.js followUp) is read for one card: nothing is opened on it, unless
-  // the program says its follow-up pages open what they do when read by themselves (followUp.open).
-  if (followCard && !program.followUp?.open) Object.assign(options, { open: [] });
+  // the program says its follow-up pages open what they do when read by themselves (followUp.open),
+  // or the page picked says so for itself (followOpen: a Chase card's benefits).
+  if (followCard && !program.followUp?.open && !followOpen) Object.assign(options, { open: [] });
   // The page checked above. The tab can move on before or during the read (it may be the user's
   // own tab), and readPage then stops instead of clicking on whatever page is there.
   const page = new URL(tab.url);
@@ -181,7 +183,8 @@ async function captureOnce(tabId, source, deadline,
     }
     await runChecksUnlocked();
     // follow: what a run reads next in its own tab (programs.js followUp).
-    const follow = program.followUp?.pick({ read, parsed }) ?? null;
+    // saved: the records as this read left them, earlier reads' fields included.
+    const follow = program.followUp?.pick({ read, parsed, saved: saves.map(({ after }) => after), today: todayISO() }) ?? null;
     return { ...outcome, saves, dashboard: await dashboardData(), ...(follow && { follow }) };
   });
 }
@@ -426,15 +429,17 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
       // read in the run's own tab; then `back`, so the site is left as the user had it.
       const follow = followOnly ?? (steps[0]?.ok ? first?.follow : null);
       if (follow) {
-        const page = { page: program.followUp.page, label: program.followUp.label };
-        currentPage = page.page;
-        onPage?.(page.label);
-        for (const { url, card } of follow.pages) {
+        for (const { url, card, page: pageId, open } of follow.pages) {
+          // A page picked may be of another kind than followUp.page (followUp.more: Chase's benefits).
+          const page = pageId ? program.followUp.more.find((more) => more.page === pageId)
+            : { page: program.followUp.page, label: program.followUp.label };
+          if (currentPage !== page.page) onPage?.(page.label);
+          currentPage = page.page;
           const { landed, loadMs } = await load(url, { via: program.followUp.via });
           const readStarted = Date.now();
           const { matches = program.isAccountPage, via } = program.followUp;
           const readCard = () => capture(tabId, source, deadline, { onPhase: enter, expectedProgram: program.id,
-            matchesPage: matches, another, followCard: card, pageId: page.page });
+            matchesPage: matches, another, followCard: card, followOpen: Boolean(open), pageId: page.page });
           let res = matches(landed)
             ? await readCard()
             : { reason: 'left-page', landedUrl: landed };

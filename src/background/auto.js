@@ -174,7 +174,7 @@ export function syncVisitScript() {
     const settings = await loadSettings();
     const matches = [];
     for (const program of settings.autoCapture ? syncablePrograms(settings).filter(readsVisits) : []) {
-      if (await hasHostPermission(program.origins)) matches.push(...program.origins);
+      if (await hasHostPermission(program.origins)) matches.push(...(program.visitOrigins ?? program.origins));
     }
     const [current] = await chrome.scripting.getRegisteredContentScripts({ ids: [VISIT_SCRIPT_ID] });
     if (!matches.length) {

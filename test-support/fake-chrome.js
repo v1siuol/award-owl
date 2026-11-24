@@ -11,6 +11,7 @@ import { amex } from '../src/lib/amex.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
 import { boa, boaRewardsUrl } from '../src/lib/boa.js';
+import { chaseBenefitsUrl } from '../src/lib/chase-benefits.js';
 import { CHASE } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
 import { DISCOVER, discoverRewardsUrl } from '../src/lib/discover.js';
@@ -69,6 +70,8 @@ export const PAGES = {
   [BILT.activityUrl]: fixture('bilt-activity'),
   [CHASE.selectorUrl]: fixture('chase-account-selector'),
   [CHASE.overviewUrl]: fixture('chase-overview'),
+  // A Sapphire Preferred's benefits, opened by its list link's account index, its hotel credit clicked open.
+  [chaseBenefitsUrl('100000002')]: fixture('chase-benefits'),
   [DISCOVER.overviewUrl]: fixture('discover-overview'),
   [discoverRewardsUrl(DISCOVER_CARD)]: fixture('discover-quarterly'),
 };

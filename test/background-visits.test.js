@@ -67,7 +67,9 @@ test('the worker hears of tabs only while a sign-in waits, and of visits only on
   // them but Bilt, which a visit never reads.
   assert.deepEqual(listening(), [0, 0], 'no listener for the tabs the user browses');
   assert.deepEqual(contentScripts.get('visit').js, ['src/page/visit.js']);
-  assert.deepEqual(matches(), PROGRAMS.filter((program) => program.id !== BILT.id).flatMap((program) => program.origins));
+  // Chase's: its Ultimate Rewards site, never chase.com's banking pages (visitOrigins).
+  assert.deepEqual(matches(), PROGRAMS.filter((program) => program.id !== BILT.id).flatMap((program) => program.visitOrigins ?? program.origins));
+  assert.equal(matches().includes('https://secure.chase.com/*'), false);
 
   // A sign-in wait: its tab's events, until it ends.
   fake.signedIn = async () => false;

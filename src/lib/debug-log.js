@@ -15,7 +15,8 @@ export const LOG_DAYS = 7;
 
 const PROGRAM_IDS = new Set(PROGRAMS.map((program) => program.id));
 const PAGE_IDS = new Set([
-  ...PROGRAMS.flatMap((program) => [...program.pages.map((page) => page.page), ...(program.followUp ? [program.followUp.page] : [])]), 'error',
+  ...PROGRAMS.flatMap((program) => [...program.pages.map((page) => page.page), ...(program.followUp ? [program.followUp.page] : []),
+    ...(program.followUp?.more || []).map((more) => more.page)]), 'error',
 ]);
 
 // Each check returns the value to keep, or undefined to drop it.

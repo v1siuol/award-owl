@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
+import { chaseBenefitsUrl } from '../src/lib/chase-benefits.js';
 import { CHASE, CHASE_LOGIN_KEY } from '../src/lib/chase.js';
 import { accountIssue, siteIssue } from '../src/lib/next-step.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
@@ -150,13 +151,15 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
     assert.deepEqual([...tabs.keys()], [USER_TAB.id, tab.id], 'its tab is closed, and the sign-in tab is in front again');
     assert.equal(local.dump().autoRefresh.chase.lastResult, 'ok');
     const log = (await send({ type: 'debugLog' })).text;
-    assert.match(log, / page program=chase page=overview ok=true .*source=login-resume follow=1\n/);
+    assert.match(log, / page program=chase page=overview ok=true .*source=login-resume follow=2\n/);
+    assert.match(log, / page program=chase page=benefits ok=true /, 'and the Sapphire Preferred\'s hotel credit');
     assert.match(log, / run\.start program=chase source=login-resume foreground=true\n/, 'in front: Chase renders its card list slowly or never in the background');
     assert.match(log, / page program=chase page=quarterly ok=true /);
     const { details } = oneClickStatus(session.dump().lastOneClick);
-    assert.equal(details[0].items.length, 4);
-    assert.equal(details[0].items[3], '积分 +100（1,250 → 1,350）');
-    assert.match(log, / login\.resume program=chase changes=4$/m, 'the resume count includes the card list and quarterly page');
+    assert.equal(details[0].items.length, 5);
+    assert.equal(details[0].items[3], '尾号 0075 积分 +100（1,250 → 1,350）');
+    assert.equal(details[0].items[4], '尾号 2468 新增 Chase Travel 酒店额度 $60.00（2027-07-28 重置）');
+    assert.match(log, / login\.resume program=chase changes=5$/m, 'the resume count includes the card list, quarterly page and hotel credit');
   } finally {
     await send({ type: 'cancelChaseLogin' });
     await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
@@ -241,8 +244,12 @@ test("Chase reads a Freedom Flex's quarterly progress on its own home, then choo
     linksOn.set(CHASE.selectorUrl, cardLinks);
     const fresh = await run();
     assert.equal(fresh.result.result, 'ok');
-    assert.deepEqual(fresh.result.steps.map((step) => [step.page, step.ok]), [['overview', true], ['quarterly', true]]);
-    assert.deepEqual(visited, [flexHome]);
+    assert.deepEqual(fresh.result.steps.map((step) => [step.page, step.ok]), [['overview', true], ['quarterly', true], ['benefits', true]]);
+    // The Sapphire Preferred's benefits on chase.com, by its list link's account index, its hotel credit clicked open.
+    assert.deepEqual(visited, [flexHome, chaseBenefitsUrl('100000002')]);
+    assert.equal(openedOn.get(chaseBenefitsUrl('100000002')), 1, 'the credit tile is clicked open');
+    const credit = local.dump().records['chase:2468'].credits.chaseHotelCredit;
+    assert.deepEqual([credit.earned, credit.max, credit.renewsAt, credit.entries.map(({ amount }) => amount)], [40, 100, '2027-07-28', [60]]);
     assert.deepEqual([fresh.progress.unit, fresh.progress.value], ['cash', 12.34]);
     // Flex's home is read for Flex alone (the chooser is not opened there): the other cards are not
     // taken for gone, and the three stay one group.
@@ -252,8 +259,9 @@ test("Chase reads a Freedom Flex's quarterly progress on its own home, then choo
     assert.equal(new Set(chase.map((r) => r.chaseGroupAt)).size, 1);
     assert.equal(openedOn.get(flexHome), 0, 'nothing opened on the Flex home');
     assert.match(fresh.log, / page program=chase page=quarterly ok=true /);
-    assert.match(fresh.log, / page program=chase page=overview ok=true .*follow=1\n/, 'the log says the list read picked one page to read next');
-    assert.doesNotMatch(fresh.log, /AI=|100000001/, 'the card links stay out of the log');
+    assert.match(fresh.log, / page program=chase page=benefits ok=true /);
+    assert.match(fresh.log, / page program=chase page=overview ok=true .*follow=2\n/, 'the log says the list read picked two pages to read next');
+    assert.doesNotMatch(fresh.log, /AI=|10000000[12]/, 'the card links and account indexes stay out of the log');
 
     // Sapphire chosen: home shows Sapphire; Flex's home is read, then Sapphire's chosen again.
     REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
@@ -309,8 +317,10 @@ test('Chase reads every quarterly card on its own home: a Freedom Flex and an or
     const res = await send({ type: 'oneClick', programIds: ['chase'] });
     const [result] = res.results;
     assert.equal(result.result, 'ok');
-    assert.deepEqual(result.steps.map((step) => [step.page, step.ok]), [['overview', true], ['quarterly', true], ['quarterly', true]]);
-    assert.deepEqual(visited, [flexHome, freedomHome], 'each home once; on the selector page no card was chosen, so none to go back to');
+    assert.deepEqual(result.steps.map((step) => [step.page, step.ok]),
+      [['overview', true], ['quarterly', true], ['quarterly', true], ['benefits', true]]);
+    assert.deepEqual(visited, [flexHome, freedomHome, chaseBenefitsUrl('100000002')],
+      'each home once, then the Sapphire\'s benefits; on the selector page no card was chosen, so none to go back to');
     const { records } = local.dump();
     assert.deepEqual(['chase:0075', 'chase:6004', 'chase:2468'].map((key) => [records[key].chaseCardName, records[key].chaseQuarterlyCard,
       records[key].chaseQuarterlyProgress?.unit ?? null, records[key].chaseQuarterlyProgress?.value ?? null]), [

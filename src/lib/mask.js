@@ -44,6 +44,7 @@ export function maskRecords(records) {
     const credits = record.credits && Object.fromEntries(Object.entries(record.credits).map(([kind, credit]) => [kind, {
       ...credit,
       ...(credit.balance !== undefined && { balance: typeof credit.balance === 'number' ? null : blankMoney(credit.balance) }),
+      ...(credit.earned != null && { earned: null }),
       ...(credit.entries && { entries: credit.entries.map((e) => (e.amount != null ? { ...e, amount: null } : e)) }),
     }]));
     out[accountKey] = {
