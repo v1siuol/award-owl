@@ -96,8 +96,8 @@ const EVENTS = {
   },
   'capture.click': { entry, scope: oneOf('all', 'selected'), requested: programs, eligible: programs },
   // A one-click request that did not start from a click (start: after a permission prompt), or did
-  // not start at all.
-  'capture.dispatch': { programs, reason: oneOf('start', 'joined', 'no-selection', 'no-permission') },
+  // not start at all; fresh: the sites a run of every site passed over, read in full a moment ago.
+  'capture.dispatch': { programs, reason: oneOf('start', 'joined', 'fresh', 'no-selection', 'no-permission') },
   'account.delete': { program, count },
   // Whether a visit to a site reads it (lib/schedule.js shouldRefreshOnVisit, background/auto.js).
   'auto.check': { program, trigger: oneOf('visit', 'follow-up'), due: bool,

@@ -2,6 +2,9 @@
 // Pure, so the wording can be tested without a popup.
 
 import { canSyncProgram, programById } from './programs.js';
+import { FRESH_READ_MS } from './schedule.js';
+
+const FRESH_WITHIN = `${FRESH_READ_MS / 3_600_000} 小时内`;
 
 const pageName = (programId, page) =>
   programById(programId)?.pages.find((p) => p.page === page)?.label || (page === 'error' ? '出错' : page);
@@ -11,15 +14,23 @@ export const shortSite = (program) => program.site.split('.').slice(-2).join('.'
 
 // One line per program (its name in bold, then what happened), that program's page errors and
 // warnings under it. Sites skipped because they were signed out share one line, and one row of
-// buttons, one per site, to go and sign in.
+// buttons, one per site, to go and sign in. Sites a run of every site passed over, read in full a
+// moment ago (fresh), share one line too.
 // details: strings (plain lines) or { name, text } / { name, items, open } (the name in bold).
 // A program with several changes is one line, its changes folded under it: sites read one after
 // another (signing in to each) would otherwise make the box longer with every one. Unfolded
 // (`open`): the site just read after a sign-in, or the only one with changes.
 export function oneClickStatus(res, settings) {
   const allResults = res?.results || [];
-  const results = settings ? allResults.filter((item) => canSyncProgram(settings, item.programId)) : allResults;
-  if (allResults.length && !results.length) return null;
+  const shown = settings ? allResults.filter((item) => canSyncProgram(settings, item.programId)) : allResults;
+  if (allResults.length && !shown.length) return null;
+  const fresh = shown.filter((item) => item.fresh);
+  const freshLine = fresh.length ? [{ name: `${FRESH_WITHIN}读全过`, text: `${fresh.map((r) => r.programName).join('、')}，这次没再读` }] : [];
+  if (fresh.length && fresh.length === shown.length) {
+    return { kind: 'ok', text: fresh.length === 1 ? `${fresh[0].programName} ${FRESH_WITHIN}读全过` : `都在 ${FRESH_WITHIN}读全过`,
+      details: [...freshLine, '要重读某个网站，点它卡片上的刷新。'], actions: [] };
+  }
+  const results = shown.filter((item) => !item.fresh);
   const filtered = results.length < allResults.length;
   const ok = filtered ? results.some((item) => item.ok) : res?.ok;
   const details = [];
@@ -65,6 +76,7 @@ export function oneClickStatus(res, settings) {
   const latest = res?.latestProgramId ?? res?.resumedProgramId;
   const resumedName = latest && results.find((r) => r.programId === latest)?.programName;
   for (const list of lists) list.open = lists.length === 1 || list.name === resumedName;
+  details.push(...freshLine);
   if (signIns.length) {
     details.push({ name: '没登录', text: signIns.map(({ program }) => program.name).join('、') });
     signIns.forEach(({ program, action }, i) => actions.push({

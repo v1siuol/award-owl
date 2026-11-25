@@ -1,14 +1,16 @@
 // One-click capture from the popup: every synced site, or only the sites given (a card's own
-// "重新抓取" reads just its site).
+// "重新抓取" reads just its site). The toolbar's run of every site (skipFresh) passes over a site
+// read in full a moment ago (lib/schedule.js freshRead).
 // The first click asks for the host permission. On some platforms that prompt closes the
 // popup, so the popup "arms" the run before asking, and granting the permission starts it here.
 
-import { oneClickTitle, programSummary } from '../lib/capture-policy.js';
+import { freshSummary, oneClickTitle, programSummary } from '../lib/capture-policy.js';
 import { canSyncProgram, selectedPrograms, syncablePrograms } from '../lib/programs.js';
+import { freshRead } from '../lib/schedule.js';
 import { readAccountPages } from './capture.js';
 import { logEvent } from './debug.js';
 import { notifyOneClick } from './notify.js';
-import { dashboardData, hasHostPermission, loadSettings, setProgress } from './state.js';
+import { dashboardData, hasHostPermission, loadSettings, loadState, setProgress } from './state.js';
 import { closeOrphanTabs } from './tabs.js';
 
 const ARM_KEY = 'oneClickArmedAt';
@@ -23,10 +25,10 @@ const recovered = closeOrphanTabs()
   })
   .catch(() => {});
 
-export async function armOneClick(programIds) {
+export async function armOneClick(programIds, { skipFresh = false } = {}) {
   const programs = selectedPrograms({ syncPrograms: programIds });
   if (!programs.length) return { ok: false };
-  await chrome.storage.session.set({ [ARM_KEY]: { at: Date.now(), programIds: programs.map((program) => program.id) } });
+  await chrome.storage.session.set({ [ARM_KEY]: { at: Date.now(), programIds: programs.map((program) => program.id), skipFresh } });
   return { ok: true };
 }
 
@@ -70,35 +72,50 @@ async function reopenPopup(startTab) {
 
 // The permission event and popup can both request the same one-click run. One run at a time: a
 // request while one is going gets that run's result.
+// skipFresh: the run of every site from the toolbar, which leaves out sites read in full a moment ago.
 let oneClickRun = null;
-export function oneClick(programIds) {
+export function oneClick(programIds, { skipFresh = false } = {}) {
   if (oneClickRun) logEvent('capture.dispatch', { programs: programIds, reason: 'joined' });
-  oneClickRun ??= runOneClick(programIds).finally(() => { oneClickRun = null; });
+  oneClickRun ??= runOneClick(programIds, skipFresh).finally(() => { oneClickRun = null; });
   return oneClickRun;
 }
 
 const scoped = (programs, programIds) =>
   (programIds?.length ? programs.filter((program) => programIds.includes(program.id)) : programs);
 
-async function runOneClick(programIds) {
+// The sites of a run of every site that were read in full a moment ago: { programId: summary }.
+async function freshSites(programs, skipFresh) {
+  if (!skipFresh) return new Map();
+  const { records, auto } = await loadState();
+  const now = Date.now();
+  return new Map(programs.flatMap((program) => {
+    const fresh = freshRead({ records, auto: auto[program.id], program: program.id, now });
+    return fresh ? [[program.id, freshSummary(program, fresh.at, now)]] : [];
+  }));
+}
+
+async function runOneClick(programIds, skipFresh) {
   await disarmOneClick();
-  const programs = scoped(syncablePrograms(await loadSettings()), programIds);
-  const ids = programs.map((program) => program.id);
-  if (!programs.length) {
+  const wanted = scoped(syncablePrograms(await loadSettings()), programIds);
+  const ids = wanted.map((program) => program.id);
+  if (!wanted.length) {
     logEvent('capture.dispatch', { programs: ids, reason: 'no-selection' });
     return { ok: false, result: 'no-selection', results: [], message: '请先选择要同步的项目。' };
   }
-  if (!(await hasHostPermission(programs.flatMap((program) => program.origins)))) {
+  if (!(await hasHostPermission(wanted.flatMap((program) => program.origins)))) {
     logEvent('capture.dispatch', { programs: ids, reason: 'no-permission' });
     return { ok: false, result: 'no-permission', results: [], message: '请授予所选项目的网站读取权限。' };
   }
+  await recovered;
+  const fresh = await freshSites(wanted, skipFresh);
+  if (fresh.size) logEvent('capture.dispatch', { programs: [...fresh.keys()], reason: 'fresh' });
+  const programs = wanted.filter((program) => !fresh.has(program.id));
   // Started from the popup (not after a permission prompt closed it), and on which tab.
   const [fromPopup, startTab] = await Promise.all([popupIsOpen(), userTab()]);
   // A click in the popup has its own line (capture.click) and each site its run.start: a start is
   // worth a line only when no click led to it (the permission prompt it waited on closed the popup).
   if (!fromPopup) logEvent('capture.dispatch', { programs: ids, reason: 'start' });
   let handedBack = false; // a read in front closed the popup and brought the user back
-  await recovered;
   const total = programs.length;
   const statuses = new Map(programs.map((program) => [program.id, { text: `${program.name}：准备抓取` }]));
   let progressWrites = Promise.resolve();
@@ -114,8 +131,8 @@ async function runOneClick(programIds) {
     progressWrites = progressWrites.then(() => setProgress(progress));
   }
 
-  let results;
-  try {
+  let results = [];
+  if (programs.length) try {
     results = await Promise.all(programs.map(async (program) => {
       const onPage = (label) => {
         statuses.set(program.id, { text: `${program.name}：正在读 ${label}` });
@@ -137,13 +154,15 @@ async function runOneClick(programIds) {
     await progressWrites;
     await setProgress({ running: false, done: total, total });
   }
+  // In the order of the sites, those passed over with the rest.
+  results = wanted.map((program) => fresh.get(program.id) ?? results.find((r) => r.programId === program.id));
   const message = results.map((r) => r.text).join('\n');
   const finished = { ok: results.some((r) => r.ok), results, message, finishedAt: new Date().toISOString() };
   // Kept for a popup opened after the run (e.g. the permission prompt closed the one that started it).
   await chrome.storage.session.set({ lastOneClick: finished }).catch(() => {});
   const dashboard = await dashboardData();
   if (!(await popupIsOpen()) && !(fromPopup && handedBack && await reopenPopup(startTab))) {
-    const visible = results.filter((item) => canSyncProgram(dashboard.settings, item.programId));
+    const visible = results.filter((item) => !item.fresh && canSyncProgram(dashboard.settings, item.programId));
     if (visible.length) notifyOneClick(oneClickTitle(visible), visible.map((item) => item.text).join('\n'));
   }
   return { ...finished, dashboard };
@@ -158,6 +177,6 @@ export async function onPermissionsAdded(added) {
   if (programs.length !== armed.programIds.length) return;
   const origins = programs.flatMap((program) => program.origins);
   if (added.origins.some((origin) => origins.includes(origin)) && await hasHostPermission(origins)) {
-    oneClick(armed.programIds).catch(() => {});
+    oneClick(armed.programIds, { skipFresh: armed.skipFresh === true }).catch(() => {});
   }
 }

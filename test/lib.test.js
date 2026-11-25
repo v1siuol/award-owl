@@ -8,7 +8,7 @@ import { applyOrder, moveKey, stepKey } from '../src/lib/order.js';
 import { addMonths, calendarSpan, daysBetween, findDate, lastDateIn, spanText, todayISO } from '../src/lib/dates.js';
 import { csvCell, toCSV, toJSON } from '../src/lib/export.js';
 import { dueReminders } from '../src/lib/reminders.js';
-import { shouldRefreshOnVisit } from '../src/lib/schedule.js';
+import { FRESH_READ_MS, freshRead, shouldRefreshOnVisit } from '../src/lib/schedule.js';
 import {
   applyCapture, buildDashboard, nextExpirationFor, normalizeSettings, staleAccountsFor, staleAge, upcomingCount, upcomingExpirationsFor, urgencyOf,
 } from '../src/lib/store.js';
@@ -119,6 +119,24 @@ test('refresh on visit requires a selected program even when enabled', () => {
   assert.deepEqual(shouldRefreshOnVisit({ settings, program: 'hyatt' }), { due: false, reason: 'not-selected' });
   assert.deepEqual(shouldRefreshOnVisit({ settings, program: 'marriott' }), { due: true, reason: 'never' });
   assert.deepEqual(shouldRefreshOnVisit({ settings: { ...settings, syncPrograms: [] }, program: 'marriott' }), { due: false, reason: 'not-selected' });
+});
+
+test('a run of every site passes over a site read in full within the hour, every account of it', () => {
+  const now = Date.parse('2026-11-20T12:00:00.000Z');
+  const ago = (minutes) => new Date(now - minutes * 60_000).toISOString();
+  const read = (key, minutes, extra = {}) => ({ [key]: { program: 'hyatt', accountKey: key, capturedAt: ago(minutes), awardsCapturedAt: ago(minutes), ...extra } });
+  const ok = (minutes) => ({ lastResult: 'ok', lastAttemptAt: ago(minutes) });
+  const fresh = (records, auto) => freshRead({ records, auto, program: 'hyatt', now });
+  assert.deepEqual(fresh(read('hyatt:1', 10), ok(10)), { at: ago(10) });
+  assert.deepEqual(fresh({ ...read('hyatt:1', 10), ...read('hyatt:2', 30) }, ok(10)), { at: ago(30) }, 'the oldest account');
+  assert.equal(fresh({ ...read('hyatt:1', 10), ...read('hyatt:2', 61) }, ok(10)), null, 'another account not read this hour');
+  assert.equal(fresh(read('hyatt:1', 10), { ...ok(10), lastResult: 'partial' }), null, 'a run that missed a page');
+  assert.equal(fresh(read('hyatt:1', 10), { ...ok(10), lastResult: 'running' }), null, 'a run still going');
+  assert.equal(fresh(read('hyatt:1', 10), ok(FRESH_READ_MS / 60_000)), null, 'the run an hour ago');
+  assert.equal(fresh(read('hyatt:1', 10), undefined), null, 'no run on record (a visit read in place)');
+  assert.equal(fresh(read('hyatt:1', 10, { awardsCapturedAt: null }), ok(10)), null, 'awards never read in full');
+  assert.equal(fresh({}, ok(10)), null, 'no account yet');
+  assert.equal(fresh({ ...read('hyatt:1', 10), ...read('marriott:1', 300, { program: 'marriott' }) }, ok(10)) && true, true, 'other sites do not count');
 });
 
 test('awards page capture replaces the award list; other pages keep it', () => {

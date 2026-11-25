@@ -106,7 +106,7 @@ const handlers = {
   // and disarms when the prompt is refused or asks for something else.
   async armOneClick(msg) {
     await disarmLogin();
-    return armOneClick(msg.programIds);
+    return armOneClick(msg.programIds, { skipFresh: msg.skipFresh === true });
   },
   async armLogin(msg) {
     await disarmOneClick();
@@ -118,8 +118,9 @@ const handlers = {
     await Promise.all([disarmOneClick(), disarmLogin()]);
     return { ok: true };
   },
-  // programIds: only these sites (a card's own button); none for every synced site.
-  oneClick: (msg) => oneClick(Array.isArray(msg.programIds) ? msg.programIds.map(String) : null),
+  // programIds: only these sites (a card's own button); none for every synced site. skipFresh: the
+  // toolbar's run of every site, which passes over sites read in full a moment ago.
+  oneClick: (msg) => oneClick(Array.isArray(msg.programIds) ? msg.programIds.map(String) : null, { skipFresh: msg.skipFresh === true }),
   // Sign in again, then read: any program (Chase through its own flow).
   // expect: a card's own account (lib/signed-in.js), to wait until the site is signed in as that one;
   // another: to wait until it is signed in as another account than now, to add it (login-wait.js).

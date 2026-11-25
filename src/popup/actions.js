@@ -9,7 +9,8 @@ import { refresh, render, report, send, showError, ui } from './ui.js';
 
 // programIds: only these sites (a card's own "重新抓取"); none for every synced site. Returns the
 // run's result, or nothing when it did not run. A site whose permission the user took back is
-// left out and named in the result, with 重新授权.
+// left out and named in the result, with 重新授权. A run of every site passes over the sites read in
+// full a moment ago (lib/schedule.js freshRead); a card's own button always reads.
 export async function oneClick(programIds = null, entry = programIds ? 'account' : 'toolbar') {
   const wanted = syncablePrograms(ui.dashboard?.settings).filter((program) => !programIds || programIds.includes(program.id));
   if (!wanted.length || ui.busy || ui.savingPrograms) return;
@@ -31,7 +32,7 @@ export async function oneClick(programIds = null, entry = programIds ? 'account'
     const missing = askablePrograms(programs);
     if (missing.length) {
       // Arm the run before the prompt, which can close the popup.
-      send({ type: 'armOneClick', programIds: ids }).catch(() => {});
+      send({ type: 'armOneClick', programIds: ids, skipFresh: !programIds }).catch(() => {});
       if (!(await requestHostPermission(missing))) {
         await send({ type: 'disarm', deniedCapture: missing.map((program) => program.id) });
         ui.status = { kind: 'error', text: `请授予读取 ${siteNames(missing)} 的权限再抓取。` };
@@ -40,7 +41,7 @@ export async function oneClick(programIds = null, entry = programIds ? 'account'
     }
     ui.status = { kind: 'ok', text: '抓取中…', details: ['正在打开后台标签页'], progress: 0 };
     render();
-    const res = await send({ type: 'oneClick', ...((programIds || revoked.length) && { programIds: ids }) });
+    const res = await send({ type: 'oneClick', ...((programIds || revoked.length) && { programIds: ids }), skipFresh: !programIds });
     if (res?.dashboard) ui.dashboard = res.dashboard;
     ui.status = { captureResult: res || {}, ...(revoked.length && { revoked: revoked.map((program) => program.id) }) };
     ui.statusOpen = {};

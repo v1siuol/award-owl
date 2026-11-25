@@ -32,3 +32,21 @@ export function shouldRefreshOnVisit({ records, settings, auto, now = Date.now()
   if (days.includes(localDateOf(now))) return { due: false, reason: 'today' };
   return { due: true, reason: days.length ? 'stale' : 'never' };
 }
+
+// How long a complete read lets "一键抓取" of every site pass over that site: clicking it again soon
+// after (to retry the one site that was signed out, say) does not read again the sites it just read
+// in full. A card's own refresh, or the button for chosen sites, always reads.
+export const FRESH_READ_MS = 60 * 60 * 1000;
+
+// A site whose last run read every page (lastResult ok, not partial) less than FRESH_READ_MS ago,
+// and whose every account (a Chase card gone from its list aside) was refreshed in that time too:
+// an account of another sign-in, not read by that run, means the user may have switched to it.
+// Returns { at }, the oldest of those times, or null when the site should be read.
+export function freshRead({ records, auto, program, now = Date.now() }) {
+  if (auto?.lastResult !== 'ok') return null;
+  const mine = Object.values(records || {}).filter((r) => r.program === program && listed(r));
+  if (!mine.length) return null;
+  const times = [auto.lastAttemptAt, ...mine.map(lastRefreshAt)].map((at) => Date.parse(at ?? ''));
+  if (times.some((at) => !(now - at < FRESH_READ_MS))) return null;
+  return { at: new Date(Math.min(...times)).toISOString() };
+}

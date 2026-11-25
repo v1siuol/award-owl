@@ -177,6 +177,32 @@ test("a card's own button reads only its site", async () => {
   assert.deepEqual([...tabs.values()], [USER_TAB]);
 });
 
+test('a run of every site passes over the sites read in full within the hour; a chosen site is read anyway', async () => {
+  for (const program of PROGRAMS) await send({ type: 'setSyncProgram', programId: program.id, enabled: true });
+  const first = await send({ type: 'oneClick', skipFresh: true });
+  assert.deepEqual(first.results.filter((r) => r.result !== 'ok').map((r) => r.programId), [], 'nothing read yet: every site is read');
+  // Marriott missed a page last time: it is read again, and only it.
+  const { autoRefresh } = await chrome.storage.local.get('autoRefresh');
+  await chrome.storage.local.set({ autoRefresh: { ...autoRefresh, marriott: { ...autoRefresh.marriott, lastResult: 'partial' } } });
+  const before = local.dump().records;
+  const again = await send({ type: 'oneClick', skipFresh: true });
+  assert.deepEqual(again.results.map((r) => r.programId), PROGRAMS.map((p) => p.id), 'every site keeps its line, in order');
+  assert.deepEqual(again.results.filter((r) => !r.fresh).map((r) => [r.programId, r.result]), [['marriott', 'ok']]);
+  for (const [key, record] of Object.entries(local.dump().records)) {
+    if (record.program !== 'marriott') assert.equal(record.capturedAt, before[key].capturedAt, `${key} was not read again`);
+  }
+  const status = oneClickStatus(again, again.dashboard.settings);
+  assert.equal(status.text, '抓取完成', 'said of the one site read (its page warns)');
+  assert.deepEqual(status.details.at(-1), { name: '1 小时内读全过', text: `${PROGRAMS.filter((p) => p.id !== 'marriott').map((p) => p.name).join('、')}，这次没再读` });
+  assert.match((await send({ type: 'debugLog' })).text, / capture\.dispatch programs=\S*hyatt\S* reason=fresh/);
+
+  const skipped = await send({ type: 'oneClick', skipFresh: true });
+  assert.ok(skipped.results.every((r) => r.fresh), 'all read in full a moment ago');
+  assert.equal(oneClickStatus(skipped, skipped.dashboard.settings).text, '都在 1 小时内读全过');
+  const chosen = await send({ type: 'oneClick', programIds: ['hyatt'] });
+  assert.deepEqual(chosen.results.map((r) => [r.programId, r.result]), [['hyatt', 'ok']], 'a card\'s own button reads anyway');
+});
+
 test('a legacy four-digit record stays readable beside a new five-digit capture', async () => {
   await readAll();
   const legacyKey = 'marriott:6789';

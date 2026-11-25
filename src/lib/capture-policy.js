@@ -5,6 +5,7 @@ import { captureChangeDetails } from './capture-changes.js';
 import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
 import { loginAction } from './login-wait.js';
 import { memberText } from './mask.js';
+import { agoText } from './next-step.js';
 import { programById } from './programs.js';
 import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from './dialog-block.js';
 
@@ -222,6 +223,13 @@ export function programSummary(program, res) {
   }
   const needsLogin = steps.some((step) => step.reason === 'login-needed');
   return { ...base, ok: true, ...(needsLogin && { action: login }), text: `${program.name}：${changes.join(' · ') || '本次无变化'}` };
+}
+
+// A site a run of every site passed over, read in full a moment ago (schedule.js freshRead): at is
+// when its oldest piece was read.
+export function freshSummary(program, at, now = Date.now()) {
+  return { programId: program.id, programName: program.name, result: 'fresh', fresh: true, ok: true, steps: [], changes: [],
+    text: `${program.name}：${agoText(at, now)}读全过，这次没再读` };
 }
 
 // The one-click notification title, shown when no popup is open to show the result.
