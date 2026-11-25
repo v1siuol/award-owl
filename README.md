@@ -133,7 +133,7 @@ Every six hours AwardOwl checks what's due, at 180, 60 and 7 days before by defa
 
 ## Privacy
 
-Everything stays in your browser: AwardOwl has no server and sends nothing anywhere. It reads only the sites you switch on, only with the permission Chrome asks you for, and only pages you're signed in to. What it reads, where it's kept and how to delete it is in the [privacy policy](PRIVACY.md) (in Chinese).
+Everything stays in your browser: AwardOwl has no server and sends nothing anywhere. It reads only the sites you switch on, only with the permission Chrome asks you for, and only pages you're signed in to. What it reads, where it's kept and how to delete it is in the [privacy policy](PRIVACY.md).
 
 ## Development
 

@@ -1,16 +1,18 @@
-# AwardOwl 隐私政策
+# AwardOwl Privacy Policy
 
-生效日期：2026 年 11 月 24 日
+**English** · [简体中文](PRIVACY.zh-CN.md)
 
-AwardOwl 是一个只在你自己电脑上运行的 Chrome 插件。它读取你已登录的常旅客、酒店和信用卡奖励账户页面，把积分、券、额度和到期日汇总在弹窗里，并在快到期时提醒你。
+Effective date: November 24, 2026
 
-**简单说：数据只存在你的浏览器里。插件没有服务器，不收集统计，不把任何数据发给作者或第三方。**
+AwardOwl is a Chrome extension that runs only on your own computer. It reads the frequent flyer, hotel and credit card rewards pages you are signed in to, sums up your points, awards, credits and expiry dates in its popup, and reminds you before they expire.
 
-## 读取哪些数据
+**In short: your data stays in your browser. AwardOwl has no server, collects no analytics, and sends no data to its author or anyone else.**
 
-插件只在你授权的网站上、只读你已登录的账户页面：
+## What it reads
 
-| 网站 | 读取权限 |
+AwardOwl reads only the sites you allow, and only the account pages you are signed in to:
+
+| Site | Permission |
 | --- | --- |
 | World of Hyatt | `*.hyatt.com` |
 | Marriott Bonvoy | `*.marriott.com` |
@@ -21,82 +23,82 @@ AwardOwl 是一个只在你自己电脑上运行的 Chrome 插件。它读取你
 | American Airlines AAdvantage | `www.aa.com` |
 | Alaska Airlines Atmos Rewards | `www.alaskaair.com` |
 | Bilt Rewards | `www.bilt.com` |
-| Chase | `ultimaterewardspoints.chase.com`、`secure.chase.com` |
-| Discover（在 Capital One 官网管理） | `myaccounts.capitalone.com` |
+| Chase | `ultimaterewardspoints.chase.com`, `secure.chase.com` |
+| Discover (managed on Capital One's site) | `myaccounts.capitalone.com` |
 | Bank of America | `secure.bankofamerica.com` |
 | American Express | `global.americanexpress.com` |
 
-每个网站的读取权限都要你在 Chrome 弹出的授权框里同意才会生效，只对你在设置里打开的网站申请，可以随时收回。
+Each site's permission takes effect only after you accept it in Chrome's permission prompt. It is asked for only for the sites you switch on in settings, and you can take it back at any time.
 
-从这些页面读取并保存的内容：
+What is read from those pages and kept:
 
-- **会员号**：用来区分你的不同账户。一般只存最后 4–5 位。航空和酒店的页面显示完整会员号时，另存一份完整号码，只用于卡片上的「复制完整会员号」按钮，卡片上仍只显示尾号。
-- **银行卡**：卡名和卡号最后 4–5 位。完整卡号从不保存。
-- **账户状态**：会籍等级、积分或里程余额、积分过期日、会籍进度（房晚、合格积分、合格消费等）。
-- **券和额度**：免房券、升级券、旅行额度、信用卡权益额度和季度返现进度，包括名称、金额或张数、到期日。
-- **活动记录**：只取日期和积分变动，用来推算积分什么时候因为不活跃而过期。
+- **Member numbers**: to tell your accounts apart. Usually only the last 4–5 digits are kept. When an airline or hotel page shows the whole member number, a copy of it is kept only for the card's "Copy the whole member number" button; the card itself still shows only the ending.
+- **Bank cards**: the card's name and the last 4–5 digits of its number. Full card numbers are never kept.
+- **Account status**: tier, points or miles balance, points expiry, tier progress (nights, qualifying points, qualifying spend and the like).
+- **Awards and credits**: free night and upgrade awards, travel credits, card benefit credits and quarterly cash back progress, with their names, amounts or counts, and expiry dates.
+- **Activity**: only dates and points changes, to estimate when points expire for inactivity.
 
-**不保存的内容**：密码、完整银行卡号、支付卡信息、兑换码、机票号、证书编号和旅行额度编号、姓名、生日、电话、邮箱、地址。插件从不在网站上填写或提交任何内容，只会点「Show more」、选择卡片这类展开或切换显示的按钮。
+**Never kept**: passwords, full card numbers, payment card details, redemption codes, ticket numbers, certificate and travel credit numbers, names, dates of birth, phone numbers, email addresses and postal addresses. AwardOwl never fills in or submits anything on a site; the only things it clicks are buttons that expand or switch what is shown, such as "Show more" or picking a card.
 
-## 怎么读取
+## How it reads
 
-- **一键抓取或点卡片上的刷新**：插件在后台（少数网站在前台）打开该网站的账户页面，读完关掉。
-- **访问时刷新**（默认开，可在设置里关）：你自己打开已授权网站的账户页面时，插件读你正在看的这一页，只读不点；当天还没完整读过的网站，在后台标签页里完整读一次。
-- 有的网站把数据放在网站自己的接口里。插件在页面内向**同一个网站**请求这些数据，请求带着你在该网站的登录状态，只发给该网站本身。
+- **Refreshing every site, or a card's refresh icon**: AwardOwl opens the site's account pages in a background tab (a few sites in a foreground tab), reads them and closes the tab.
+- **Refresh on visit** (on by default; can be turned off in settings): when you open an account page of an allowed site yourself, AwardOwl reads the page you are looking at without clicking anything; a site not yet read in full that day is read in full in a background tab.
+- Some sites keep data in the site's own interfaces. AwardOwl requests that data from within the page, from **that same site**: the request carries your sign-in on that site and goes only to the site itself.
 
-插件不读取你浏览的其他网站，也不记录浏览历史。
+AwardOwl does not read other sites you browse, and does not record your browsing history.
 
-## 存在哪里
+## Where it is kept
 
-所有数据都存在你这台电脑的 Chrome 里，不会同步到其他设备：
+All data is kept in Chrome on this computer and is not synced to other devices:
 
-- **`chrome.storage.local`**：
-  - 账户记录
-  - 最近 25 次读取的摘要（时间、页面、余额、券数）
-  - 设置
-  - 各网站上次刷新的状态
-  - 已发过哪些提醒
-  - 网站读取权限的收回记录
-  - 调试日志：只留 7 天，记录读取的过程和用时，不记会员号、余额等内容
-  - 每个页面最近一次的结构：只有标签和少量属性，不含页面上的文字，总共不超过约 300 万字符
-- **`chrome.storage.session`**：抓取进度和上次抓取的结果。关闭浏览器后清除。
-- **弹窗自己的本地存储**：卡片顺序、外观主题、「隐藏数字」开关、是否已问过通知。
+- **`chrome.storage.local`**:
+  - account records
+  - a summary of the last 25 reads (time, page, balance, number of awards)
+  - settings (including the interface language)
+  - each site's last refresh status
+  - which reminders have been sent
+  - the sites whose permission you took back
+  - the debug log: kept for 7 days, it records how reads went and how long they took, never member numbers, balances or the like
+  - the latest structure of each page read: tags and a few attributes only, none of the page's text, about 3 million characters at most in all
+- **`chrome.storage.session`**: refresh progress and the last refresh's result. Cleared when the browser closes.
+- **The popup's own local storage**: the card order, the appearance theme, the "Hide numbers" switch, and whether you were asked about notifications.
 
-## 不发给谁
+## Who it goes to
 
-- 插件没有服务器，作者看不到你的任何数据。
-- 不收集使用统计、崩溃报告或分析数据。
-- 不出售、不出租、不分享任何数据，也不用于广告或评估信用。
-- 不加载、不执行远程代码。
-- 唯一的网络请求是上面说的、发给你已授权网站本身的请求。网站图标从 Chrome 本地缓存读取，不联网。
+- AwardOwl has no server; its author can't see any of your data.
+- No usage statistics, crash reports or analytics are collected.
+- No data is sold, rented or shared, or used for advertising or credit decisions.
+- No remote code is loaded or run.
+- The only network requests are the ones described above, to the allowed sites themselves. Site icons come from Chrome's local cache, with no network request.
 
-## 只有你主动操作时才会离开插件的数据
+## What leaves AwardOwl only when you do it
 
-- **导出 CSV / JSON**：文件保存到你选择的位置。「脱敏导出」会去掉会员号、余额和金额。
-- **复制调试日志**：内容复制到剪贴板，发给谁由你决定。调试日志里没有会员号、余额和金额。
-- **复制完整会员号**：会员号放进剪贴板。
-- **系统通知**：用 Chrome 在本机显示，可以在设置里关掉。
+- **Export CSV / JSON**: the file is saved where you choose. With "Hide numbers" on, the export leaves out member numbers, balances and amounts.
+- **Copy the debug log**: it goes to your clipboard; you decide whom to send it to. The debug log has no member numbers, balances or amounts.
+- **Copy the whole member number**: the number goes to your clipboard.
+- **Notifications**: shown on this computer by Chrome; they can be turned off in settings.
 
-## 权限说明
+## Permissions
 
-| 权限 | 用途 |
+| Permission | What it is for |
 | --- | --- |
-| 各网站的读取权限（可选，逐个授权） | 打开并读取你已登录的账户页面 |
-| `scripting` | 在这些账户页面里运行读取脚本 |
-| `storage` | 在本机保存账户数据和设置 |
-| `alarms` | 定时检查到期提醒；你去网站登录时，等登录完成后接着读取 |
-| `notifications` | 券、积分、额度快到期时提醒你 |
-| `downloads` | 把导出文件保存到你的电脑 |
-| `favicon` | 显示网站图标（读 Chrome 本地缓存） |
+| Each site's permission (optional, one by one) | Opening and reading the account pages you are signed in to |
+| `scripting` | Running the reading script in those account pages |
+| `storage` | Keeping account data and settings on this computer |
+| `alarms` | Checking for reminders on a schedule; after you go to a site to sign in, reading it once you have |
+| `notifications` | Reminding you when awards, points or credits are about to expire |
+| `downloads` | Saving export files to your computer |
+| `favicon` | Showing site icons (from Chrome's local cache) |
 
-## 删除数据
+## Deleting data
 
-- 卡片右上角「…」›「删除这条记录」：删除一个账户。
-- 「设置」›「清空所有数据」：删除全部账户、读取记录、设置、调试日志、页面结构和卡片顺序。
-- 「设置」› 诊断信息 ›「清空」：只清调试日志和页面结构。
-- 「设置 › 网站」最下面的「读取权限」：收回网站读取权限，之后插件不再读那些网站。
-- 卸载插件：Chrome 会删掉插件保存的全部数据。
+- A card's **…** › **Delete this record**: deletes one account.
+- **Settings** › **Delete all data**: deletes every account, read summary, setting, the debug log, page structures and the card order. The interface language is kept.
+- **Settings** › Diagnostics › **Clear**: clears only the debug log and page structures.
+- **Permission to read**, at the bottom of **Settings › Sites**: takes back the sites' permission; AwardOwl no longer reads them.
+- Uninstalling the extension: Chrome deletes everything AwardOwl has saved.
 
-## 变更
+## Changes
 
-隐私做法有变化时会更新本文，并修改上面的生效日期。
+If these practices change, this policy will be updated along with the effective date above.
