@@ -5,7 +5,7 @@
 import { CHASE } from '../lib/chase.js';
 import { PROGRAMS, programById, syncablePrograms } from '../lib/programs.js';
 import { askablePrograms, programsWithoutPermission, requestHostPermission, revokedPrograms, revokedStatus, siteNames } from './permissions.js';
-import { refresh, render, report, send, showError, ui } from './ui.js';
+import { refresh, render, report, send, showError, ui, writePref } from './ui.js';
 
 // programIds: only these sites (a card's own "重新抓取"); none for every synced site. Returns the
 // run's result, or nothing when it did not run. A site whose permission the user took back is
@@ -220,6 +220,8 @@ export async function clearAll(scope = null) {
   await attempt(scope, async () => {
     const res = await send({ type: 'clearAll' });
     if (!res?.ok) throw new Error(res?.error || '清空失败。');
+    // The cards' order is kept by the popup itself, as account keys (member endings): gone too.
+    writePref('accountOrder', '[]');
     report('ok', '已清空。', scope);
   });
 }
