@@ -132,7 +132,7 @@ if (params.get('signedout') === '1') {
 if (params.get('twohyatt') === '1') {
   const first = Object.values(state.records).find((r) => r.program === 'hyatt');
   const key = 'hyatt:4321Z';
-  state.records[key] = { ...first, accountKey: key, account: { ...first.account, memberSuffix: '4321Z' }, points: { ...first.points, balance: 8200 } };
+  state.records[key] = { ...first, accountKey: key, account: { ...first.account, memberSuffix: '4321Z', memberNumber: '98764321Z' }, points: { ...first.points, balance: 8200 } };
   auto = { ...auto, hyatt: { ...auto.hyatt, lastResult: 'ok', signedInAccounts: [first.accountKey] } };
 }
 
@@ -175,7 +175,7 @@ async function addAnotherAccount(program) {
   const suffix = `${Math.floor(1000 + Math.random() * 9000)}`;
   const key = `${program.id}:${suffix}`;
   const capturedAt = new Date().toISOString();
-  state.records[key] = { ...first, accountKey: key, account: { ...first.account, memberSuffix: suffix }, capturedAt, pointsCapturedAt: capturedAt,
+  state.records[key] = { ...first, accountKey: key, account: { ...first.account, memberSuffix: suffix, memberNumber: undefined }, capturedAt, pointsCapturedAt: capturedAt,
     points: { ...first.points, balance: 1234 } };
   auto = { ...auto, [program.id]: { ...auto[program.id], lastResult: 'ok', signedInAccounts: [key] } };
   const changes = [`已添加账户 ${memberText(suffix)}`, '读到积分余额 1,234'];

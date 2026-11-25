@@ -4,6 +4,7 @@ import { amexMonthEnd } from './amex.js';
 import { rewardEntries } from './awards.js';
 import { listed } from './chase.js';
 import { daysBetween, localDateOf } from './dates.js';
+import { withMemberNumber } from './member-suffix.js';
 import { accountGroup, canSyncProgram, lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -63,8 +64,10 @@ export function staleAge(timestamp, today, staleDays) {
 export function mergeRecord(prev, next) {
   const tookAwards = next.sourcePage === 'awards';
   if (!prev) {
+    const { memberNumber, ...account } = next.account || {};
     return {
       ...next,
+      ...(next.account && { account: withMemberNumber(account, memberNumber) }),
       ...stamped(next),
       awards: tookAwards ? next.awards : [],
       awardsCapturedAt: tookAwards ? next.capturedAt : null,
@@ -96,11 +99,13 @@ export function mergeRecord(prev, next) {
     ...next,
     ...stamped(next, prev),
     ...(previousGroup && { groupAt: next.groupAt ?? previousGroup }),
-    account: {
+    // The whole member number (an airline's or hotel's, shown whole on some page) is kept from the
+    // read that saw it, while it still ends in the account's suffix.
+    account: withMemberNumber({
       memberSuffix: next.account?.memberSuffix ?? prev.account?.memberSuffix ?? null,
       tier,
       status: next.account?.status ?? prev.account?.status ?? null,
-    },
+    }, next.account?.memberNumber ?? prev.account?.memberNumber),
     points: {
       balance: nextPoints.balance ?? prevPoints.balance ?? null,
       lastActivity: activitySource.lastActivity ?? null,

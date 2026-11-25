@@ -2,7 +2,7 @@
 // rewards dialog. In November 2026, the tested account showed Total Points and omitted
 // the rewards section when it had no rewards.
 
-import { numericMemberSuffix } from './member-suffix.js';
+import { numericMemberNumber, numericMemberSuffix, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { addMonths, findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, stripNonContent } from './text.js';
@@ -80,7 +80,7 @@ function memberFrom(lines) {
     if (!MEMBER_LABEL.test(line)) continue;
     const value = line.replace(MEMBER_LABEL, '') || lines[i + 1] || '';
     const suffix = numericMemberSuffix(value);
-    if (suffix) return { suffix, index: i };
+    if (suffix) return { suffix, number: numericMemberNumber(value), index: i };
   }
   return null;
 }
@@ -232,7 +232,7 @@ export function parseHiltonPage({ html, url, ready = true, capturedAt = new Date
       program: HILTON.id,
       programName: HILTON.name,
       accountKey: `${HILTON.id}:${memberSuffix || 'default'}`,
-      account: { memberSuffix, tier, status: null },
+      account: withMemberNumber({ memberSuffix, tier, status: null }, member?.number),
       points: { balance, lastActivity, expiresAt: shownExpiry || inferred, expiresInferred: Boolean(inferred) },
       ...(tierProgress && { tierProgress }),
       awards: awards || [],

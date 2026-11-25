@@ -1,4 +1,4 @@
-import { compatibleMemberSuffix, numericMemberSuffix, preferMemberSuffix } from './member-suffix.js';
+import { compatibleMemberSuffix, numericMemberNumber, numericMemberSuffix, preferMemberSuffix, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
@@ -71,14 +71,15 @@ const count = (text) => text == null ? null : Number(text.replace(/,/g, ''));
 const mqdCount = (text) => count(text?.replace(/[$\s]/g, ''));
 
 function accountFrom(lines) {
-  const memberSuffix = numericMemberSuffix(valueAfter(lines, MEMBER));
+  const memberValue = valueAfter(lines, MEMBER);
+  const memberSuffix = numericMemberSuffix(memberValue);
   const namedTier = valueAfter(lines, /^(?:current (?:medallion )?status|your current status)\s*:?\s*/i).match(TIER_VALUE)?.[1];
   const tier = namedTier && TIERS.find((name) => name.toLowerCase() === namedTier.replace(/®/g, '').replace(/\s+/g, ' ').toLowerCase());
   const after = valueAfter(lines, new RegExp(`^${MILES}\\s*:?\\s*`, 'i'));
   const valueBefore = new RegExp(`^(${NUMBER})\\s+(?:${MILES}|redeemable miles)$`, 'i');
   const balance = count(after.match(new RegExp(`^(${NUMBER})(?=\\s|$)`))?.[1] ||
     lines.map((line) => line.match(valueBefore)?.[1]).find(Boolean));
-  return { memberSuffix, tier: tier ?? null, balance };
+  return { memberSuffix, memberNumber: numericMemberNumber(memberValue), tier: tier ?? null, balance };
 }
 
 function totalFromSummary(source) {
@@ -194,7 +195,7 @@ export function parseDeltaPage({ html, url, capturedAt = new Date().toISOString(
     program: DELTA.id,
     programName: DELTA.name,
     accountKey: `${DELTA.id}:${memberSuffix}`,
-    account: { memberSuffix, tier: account.tier, status: null },
+    account: withMemberNumber({ memberSuffix, tier: account.tier, status: null }, account.memberNumber),
     points: { balance: account.balance, lastActivity: null, expiresAt: null, expiresInferred: false },
     ...(tierProgress && { tierProgress }),
     awards: finalizeAwards(awards || []),

@@ -26,7 +26,7 @@ test('awards page with data-locator markup', () => {
   assert.equal(res.ok, true);
   const r = res.record;
   assert.equal(res.diagnostics.strategy, 'locator');
-  assert.deepEqual(r.account, { memberSuffix: '6789A', tier: 'Discoverist', status: 'Member since May 3, 2019' });
+  assert.deepEqual(r.account, { memberSuffix: '6789A', memberNumber: '123456789A', tier: 'Discoverist', status: 'Member since May 3, 2019' });
   assert.equal(r.accountKey, 'hyatt:6789A');
   assert.equal(r.points.balance, 1381);
   assert.equal(r.points.lastActivity, null, '"Member since" next to the balance is not points activity');
@@ -49,7 +49,7 @@ test('awards page with data-locator markup', () => {
   assert.equal(r.awards[0].category, 'Category 1-4');
   assert.deepEqual(r.awards[2].details, ['Valid for up to 7 nights on a paid stay']);
   assert.equal(r.awards[3].expiresText, 'See award details');
-  assert.ok(!JSON.stringify(r).includes('123456789A'), 'full member number is never stored');
+  assert.ok(!JSON.stringify({ ...r, account: { ...r.account, memberNumber: null } }).includes('123456789A'), 'the whole member number is kept only for copying');
 });
 
 test('data-locator strings inside scripts and templates are ignored', () => {

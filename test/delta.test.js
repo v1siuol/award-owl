@@ -29,7 +29,7 @@ test('Delta is available for optional sync on its two account pages', () => {
 
 test('the certificates page syncs miles and scoped active rewards without storing identifiers', () => {
   const { record } = parse(read('certificates'), `${DELTA.certificatesUrl}?session=private`);
-  assert.deepEqual(record.account, { memberSuffix: '45678', tier: 'SkyMiles Member', status: null });
+  assert.deepEqual(record.account, { memberSuffix: '45678', memberNumber: '7312345678', tier: 'SkyMiles Member', status: null });
   assert.equal(record.points.balance, 28640);
   assert.equal(record.points.expiresAt, null);
   assert.equal(record.url, DELTA.certificatesUrl);
@@ -37,7 +37,7 @@ test('the certificates page syncs miles and scoped active rewards without storin
     ['delta-ecredit', '2027-01-25', undefined, 175.5, 'CAD'],
     ['companion-certificate', '2026-12-08', '完成旅行截止', undefined, undefined],
   ]);
-  assert.doesNotMatch(JSON.stringify(record), /7312345678|0061234567890|session=/);
+  assert.doesNotMatch(JSON.stringify(record), /0061234567890|session=/);
   assert.equal(parse(read('certificates').replace('28,640', '0')).record.points.balance, 0);
 });
 
@@ -116,6 +116,6 @@ test('with no status in the banner (November 2026), the tier comes from the head
   assert.doesNotMatch(overview, /CURRENT STATUS/, 'the banner has no status line');
   assert.equal(parse(overview, DELTA.overviewUrl).record.account.tier, null, 'nothing else on the page says it');
   const { record } = parse(header + overview, DELTA.overviewUrl);
-  assert.deepEqual(record.account, { memberSuffix: '45678', tier: 'SkyMiles Member', status: null });
+  assert.deepEqual(record.account, { memberSuffix: '45678', memberNumber: '7312345678', tier: 'SkyMiles Member', status: null });
   assert.equal(record.points.balance, 28640, 'member number and miles still come from the banner');
 });

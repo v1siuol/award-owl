@@ -63,19 +63,18 @@ test('PlusPoints details link is needed only for an eligible or incomplete overv
   assert.equal(details.record.credits.plusPoints.entries[0].expiresAt, '2027-01-31');
 });
 
-test('the United account parser stores redeemable miles and masks the account number', () => {
+test('the United account parser stores redeemable miles and keys the account by the number\'s ending', () => {
   const result = parse();
   assert.equal(result.ok, true);
   assert.equal(result.record.accountKey, 'united:23456');
-  assert.deepEqual(result.record.account, { memberSuffix: '23456', tier: 'Premier Gold', status: null });
+  assert.deepEqual(result.record.account, { memberSuffix: '23456', memberNumber: 'AB123456', tier: 'Premier Gold', status: null });
   assert.equal(result.record.points.balance, 42750);
   assert.equal(result.record.points.expiresAt, null);
   assert.equal(parse(html.replace('42,750', '0')).record.points.balance, 0);
   assert.equal(parse('<main><p>MileagePlus Number: AB123456</p><p>Premier Gold</p><p>42,750 miles</p></main>').record.points.balance, 42750);
   const masked = html.replace('AB123456', 'XXXX3456');
-  assert.equal(parse(masked).record.account.memberSuffix, '3456');
+  assert.deepEqual(parse(masked).record.account, { memberSuffix: '3456', tier: 'Premier Gold', status: null }, 'a masked number gives no whole one');
   assert.equal(parse(masked.replace('<h3>Cardmember</h3>', '<p>MileagePlus Number: AB123456</p>')).record.account.memberSuffix, '23456');
-  assert.ok(!JSON.stringify(result).includes('AB123456'));
 });
 
 test('the signed-out United form and non-balance mileage totals are ignored', () => {

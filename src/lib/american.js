@@ -1,4 +1,4 @@
-import { memberSuffixOf } from './member-suffix.js';
+import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
@@ -57,7 +57,7 @@ function readAccount(html) {
   const expiry = componentText(html, 'miles-expiring');
   const expiryExempt = /\b(?:miles (?:never expire|will not expire|do not expire|don['’]t expire)|no (?:mileage )?expiration date)\b/i.test(expiry);
   return {
-    account: { memberSuffix: memberSuffixOf(member), tier: tier ?? null, status: null },
+    account: withMemberNumber({ memberSuffix: memberSuffixOf(member), tier: tier ?? null, status: null }, memberNumberOf(member)),
     points: {
       balance: countFrom(html, 'miles-number'),
       lastActivity: null,

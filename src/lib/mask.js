@@ -40,6 +40,9 @@ export function maskText(text) {
 // An award or credit entry with its amount, or its count of points, blanked.
 const maskEntry = (e) => (e.amount != null ? { ...e, amount: null } : pointsCount(e) ? { ...e, quantity: null } : e);
 
+// An account without its whole member number.
+const withoutNumber = ({ memberNumber, ...account }) => account;
+
 // A copy of the records for a masked export: no member numbers (keys become "hyatt:*****",
 // numbered when a program has several), no balances, no money amounts.
 export function maskRecords(records) {
@@ -60,7 +63,7 @@ export function maskRecords(records) {
     out[accountKey] = {
       ...record,
       accountKey,
-      account: { ...account, ...(account?.memberSuffix && { memberSuffix: '*****' }) },
+      account: account && { ...withoutNumber(account), ...(account.memberSuffix && { memberSuffix: '*****' }) },
       ...(record.boaSpending && { boaSpending: { ...record.boaSpending, spent: null, cap: null } }),
       ...(record.chaseQuarterlyProgress && { chaseQuarterlyProgress: null }),
       ...(record.amexCredits && { amexCredits: record.amexCredits.map((c) => ({ ...c, value: null })) }),

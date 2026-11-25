@@ -30,11 +30,11 @@ test('IHG matches only HTTPS IHG account routes and registers optional sync', ()
 
 test('the overview reads the actual member, tier and points, including zero', () => {
   const r = parse(read('overview'), `${IHG.overviewUrl}?session=private`).record;
-  assert.deepEqual(r.account, { memberSuffix: '93456', tier: 'Silver Elite', status: null });
+  assert.deepEqual(r.account, { memberSuffix: '93456', memberNumber: '718293456', tier: 'Silver Elite', status: null });
   assert.equal(r.points.balance, 24760);
   assert.equal(r.points.expiresAt, null);
   assert.equal(r.url, IHG.overviewUrl);
-  assert.doesNotMatch(JSON.stringify(r), /718293456|session=|Hello/);
+  assert.doesNotMatch(JSON.stringify({ ...r, account: { ...r.account, memberNumber: null } }), /718293456|session=|Hello/, 'the whole number only for copying');
   assert.equal(parse(read('overview').replace('24,760', '0')).record.points.balance, 0);
 });
 

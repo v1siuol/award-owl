@@ -13,7 +13,7 @@
 //   - an account with no awards shows "There are no awards currently available on your account."
 // Award cards themselves could not be checked (that account had none).
 
-import { memberSuffixOf } from './member-suffix.js';
+import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffix.js';
 import { classifyAward, awardCategory, finalizeAwards, firstInteger } from './awards.js';
 import { addMonths, findDate, lastDateIn } from './dates.js';
 import { htmlToLines, stripNonContent } from './text.js';
@@ -199,7 +199,8 @@ function accountFrom(locators, lines) {
   return {
     tier,
     balance: balanceLoc ? firstInteger(balanceLoc.lines[0]) : balanceFromText(lines),
-    memberSuffix: memberSuffixOf(memberId), // never store the full number
+    memberSuffix: memberSuffixOf(memberId),
+    memberNumber: memberNumberOf(memberId), // shown whole: for the card's copy button
     status: statusLoc ? statusLoc.lines[0] : null,
   };
 }
@@ -351,7 +352,7 @@ export function parseHyattPage({ html, url = '', title = '', capturedAt = new Da
       program: HYATT.id,
       programName: HYATT.name,
       accountKey: `${HYATT.id}:${account.memberSuffix || 'default'}`,
-      account: { memberSuffix: account.memberSuffix, tier: account.tier, status: account.status },
+      account: withMemberNumber({ memberSuffix: account.memberSuffix, tier: account.tier, status: account.status }, account.memberNumber),
       points,
       awards,
       sourcePage: onAwardsPage ? 'awards' : onActivityPage ? 'activity' : onOverviewPage ? 'overview' : 'other',

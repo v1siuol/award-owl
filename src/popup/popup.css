@@ -386,6 +386,14 @@ button.card-refresh:disabled { opacity: 1; color: var(--faint); }
 button.card-refresh.spinning { color: var(--accent); }
 .acc-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; margin-top: 3px; }
 .acc-sub .chip { font-size: 10px; padding-block: 1px; }
+/* Copies the whole member number (account.js copyMemberButton): its own small target after the ending. */
+.acc-member { display: inline-flex; align-items: center; }
+button.copy-member {
+  min-height: 0; margin: -3px 0 -3px 1px; padding: 2px 3px; color: var(--faint);
+}
+button.copy-member svg { width: 11px; height: 11px; }
+button.copy-member:hover { color: var(--accent); }
+button.copy-member.copied { color: var(--ok); }
 button.more { margin-right: -6px; color: var(--muted); }
 button.more[aria-expanded="true"] { color: var(--accent); background: var(--accent-tint); }
 /* Drag handle: in the card's left margin, hidden until the card is hovered or it has focus. */

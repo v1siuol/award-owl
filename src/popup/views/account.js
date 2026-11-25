@@ -15,7 +15,7 @@ import { accountIssue, agoText, loginText, siteIssue } from '../../lib/next-step
 import { memberText } from '../../lib/mask.js';
 import { tierTone } from '../../lib/tiers.js';
 import { deleteAccounts, oneClick, setProgressTracking, startLogin } from '../actions.js';
-import { h, icon } from '../dom.js';
+import { flashTip, h, hideTip, icon } from '../dom.js';
 import { badgeText, render, shownAccount, shownMember, shownMoney, shownNumber, shownReward, timeLeft, ui } from '../ui.js';
 import { brandIcon } from './brand.js';
 import { act } from './next-step.js';
@@ -414,6 +414,53 @@ function otherAccountView(login) {
     : null;
 }
 
+// An airline's or hotel's whole member number (kept when a page showed it whole: member-suffix.js
+// memberNumberOf), copied by a small button after its ending; the card still shows the ending only.
+// The button is its own small target, not the ending itself, so a stray click on the card does not
+// replace what the user had copied: the popup cannot put that back without the permission to read
+// the clipboard, which Chrome words as reading everything the user copies. The hint says it worked.
+const COPY_TIP = '复制完整会员号';
+// Where the async clipboard is refused (a page without the permission), the older copy of a
+// selection, from a field put in and taken out at once; focus goes back to the button.
+function copyBySelection(text, back) {
+  const field = document.body.appendChild(h('textarea', { readonly: true, 'aria-hidden': 'true', style: 'position:fixed;opacity:0;pointer-events:none' }));
+  field.value = text;
+  field.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {}
+  field.remove();
+  back.focus({ preventScroll: true });
+  return copied;
+}
+const COPIED_MS = 1500;
+function copyMemberButton(acc) {
+  const number = acc.account?.memberNumber;
+  if (!number || ui.masked) return null;
+  const label = `复制 ${acc.programName} 完整会员号`;
+  const button = h('button', {
+    type: 'button', class: 'ghost icon-button copy-member', 'aria-label': label, 'data-tip': COPY_TIP,
+    onclick: async () => {
+      const copied = await navigator.clipboard.writeText(number).then(() => true, () => copyBySelection(number, button));
+      button.replaceChildren(icon(copied ? 'check' : 'copy'));
+      button.classList.toggle('copied', copied);
+      button.setAttribute('aria-label', copied ? '已复制完整会员号' : label);
+      flashTip(button, copied ? '已复制完整会员号' : '没能复制，请再点一次');
+      clearTimeout(button.reset);
+      button.reset = setTimeout(() => {
+        button.replaceChildren(icon('copy'));
+        button.classList.remove('copied');
+        button.setAttribute('aria-label', label);
+        button.dataset.tip = COPY_TIP;
+        if (button.matches(':hover, :focus-visible')) flashTip(button, COPY_TIP);
+        else hideTip();
+      }, COPIED_MS);
+    },
+  }, icon('copy'));
+  return button;
+}
+
 export function accountView(acc, handle = null) {
   const program = programById(acc.program);
   const tracksAwards = program?.tracksAwards !== false;
@@ -436,7 +483,7 @@ export function accountView(acc, handle = null) {
       h('div', { class: 'acc-title' },
         h('span', { class: 'acc-name' }, acc.programName),
         member || acc.account?.tier ? h('span', { class: 'acc-sub' },
-          member ? h('span', { class: 'acc-member' }, member) : null,
+          member ? h('span', { class: 'acc-member' }, member, copyMemberButton(acc)) : null,
           acc.account?.tier ? h('span', { class: `chip${tierTone(acc.account.tier) ? ` tier-${tierTone(acc.account.tier)}` : ''}` }, acc.account.tier) : null)
           : null),
       refreshView(acc.program, acc.capturedAt, [acc]),

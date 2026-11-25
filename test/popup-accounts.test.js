@@ -76,6 +76,26 @@ test('the Discover card shows this quarter only and masks both the number and th
   ui.masked = false;
 });
 
+test("an airline's or hotel's card copies the whole member number by its own button, and still shows the ending; a bank card has none", () => {
+  const hyatt = account('hyatt', '6789A', { account: { memberSuffix: '6789A', memberNumber: '123456789A', tier: null, status: null } });
+  const all = { ...records, [hyatt.accountKey]: hyatt };
+  ui.dashboard = { ...buildDashboard(all, settings, TODAY), today: TODAY };
+  ui.masked = false;
+  const cards = Object.fromEntries([...show(accountsView()).querySelectorAll('article.account')].map((card) => [card.dataset.key, card]));
+  const member = cards['hyatt:6789A'].querySelector('.acc-member');
+  assert.equal(text(member), '尾号 6789A', 'the card shows the ending only');
+  assert.equal(member.querySelector('button.copy-member').getAttribute('aria-label'), '复制 World of Hyatt 完整会员号');
+  assert.doesNotMatch(text(document.body), /123456789A/);
+  assert.equal(cards['hyatt:1111A'].querySelector('button.copy-member'), null, 'no whole number read, nothing to copy');
+  assert.equal(document.querySelectorAll('button.copy-member').length, 1, 'Chase cards have none');
+  ui.masked = true;
+  try {
+    assert.equal(show(accountsView()).querySelectorAll('button.copy-member').length, 0, 'none while numbers are hidden');
+  } finally {
+    ui.masked = false;
+  }
+});
+
 test('hidden numbers: no member endings, accounts of one site told apart as 账户 1 / 2, and a batch of PlusPoints is a balance', () => {
   const united = account('united', '23456', { programName: 'United MileagePlus', credits: { plusPoints: { balance: 80, capturedAt: AT,
     entries: [{ id: 'p', type: 'plus-points', label: 'PlusPoints', quantity: 40, expiresAt: '2027-01-31' }] },

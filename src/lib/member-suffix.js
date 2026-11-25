@@ -1,10 +1,23 @@
 // Pass only the number or its visible characters, without the site's mask.
 export const memberSuffixOf = (value) => value?.slice(-5).toUpperCase() ?? null;
 
+const NUMERIC_MEMBER = /^(?:(\d{4,14})|(?:[•*·.x\s-]{2,}|…\s*)(\d{4,5}))(?=\s|$)/i;
+
 export function numericMemberSuffix(value = '') {
-  const match = value.match(/^(?:(\d{4,14})|(?:[•*·.x\s-]{2,}|…\s*)(\d{4,5}))(?=\s|$)/i);
+  const match = value.match(NUMERIC_MEMBER);
   return memberSuffixOf(match?.[1] ?? match?.[2]);
 }
+
+// The whole member number, for the copy button on an airline's or hotel's card: only when the page
+// shows it whole (6 characters or more), never a masked one ("•••• 5678"). Banks' card numbers and
+// Bilt's Member ID are never kept whole.
+export const memberNumberOf = (value) => (/^[A-Z0-9]{6,}$/i.test(value ?? '') ? value.toUpperCase() : null);
+
+export const numericMemberNumber = (value = '') => memberNumberOf(value.match(NUMERIC_MEMBER)?.[1]);
+
+// The account with its whole number, when it has one that ends in the account's suffix.
+export const withMemberNumber = (account, number) =>
+  (number && account.memberSuffix && number.endsWith(account.memberSuffix) ? { ...account, memberNumber: number } : account);
 
 // Some detail pages in the same refresh tab display fewer characters than the overview.
 export const compatibleMemberSuffix = (left, right) => left.endsWith(right) || right.endsWith(left);

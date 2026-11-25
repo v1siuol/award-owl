@@ -13,7 +13,7 @@
 //     "Free Night Award valued up to 50K pts: Boundless Anniversary" / "Expires: Jul 12, 2027".
 // Unlike Hyatt, Marriott shows the points expiry, so nothing is inferred.
 
-import { memberSuffixOf } from './member-suffix.js';
+import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate } from './dates.js';
 import { tierNights } from './tiers.js';
@@ -129,7 +129,8 @@ export function parseMarriottPage({ html, url = '', title = '', capturedAt = new
     .find(Boolean);
   const tier = ribbon.slice(0, 10).map(tierIn).find(Boolean) || (ownSection ? tierIn(ownSection[1]) : null);
   const memberLines = linesAfter(source, CLASS('member-id-copy'), 600) || [];
-  const memberSuffix = memberSuffixOf(memberLines.join(' ').match(/\b\d{6,}\b/)?.[0]);
+  const memberId = memberLines.join(' ').match(/\b\d{6,}\b/)?.[0];
+  const memberSuffix = memberSuffixOf(memberId);
 
   // Nights this year. The header number ("38" / "Nights This Year") counts up from 0 over a few
   // seconds, and barely moves in a background tab, so it is never read. The Nights Detail panel
@@ -177,7 +178,7 @@ export function parseMarriottPage({ html, url = '', title = '', capturedAt = new
       program: MARRIOTT.id,
       programName: MARRIOTT.name,
       accountKey: `${MARRIOTT.id}:${memberSuffix || 'default'}`,
-      account: { memberSuffix, tier, status: null },
+      account: withMemberNumber({ memberSuffix, tier, status: null }, memberNumberOf(memberId)),
       points: { balance, lastActivity, expiresAt, expiresInferred: false },
       awards,
       sourcePage: rawAwards ? 'awards' : 'other',

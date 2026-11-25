@@ -1,4 +1,4 @@
-import { memberSuffixOf } from './member-suffix.js';
+import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { decodeEntities, htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
@@ -74,7 +74,7 @@ function readAccount(source, main) {
   const memberSuffix = new RegExp(`^${MEMBER_NUMBER}$`).test(member) ? memberSuffixOf(member) : null;
   const tier = lines.map(tierName).find(Boolean) || tierName(guest.loyalty_tier);
   const balance = numeric(textIn(htmlWithinClass(main, 'points-header'), 'points-value')[0]) ?? numeric(String(guest.loyalty_points ?? ''));
-  return { memberSuffix, tier, balance };
+  return { memberSuffix, memberNumber: memberSuffix && memberNumberOf(member), tier, balance };
 }
 
 function readProgress(main, today) {
@@ -166,7 +166,7 @@ export function parseAlaskaPage({ html, url, capturedAt = new Date().toISOString
   if (!onWallet && !isAlaskaOverview(url)) return { ok: false, reason: 'not-account-page', error: '请打开 Atmos Rewards 账户总览。' };
   const source = stripNonContent(html);
   const main = htmlElements(source, /^<main\b/i).next().value?.contents || source;
-  const { memberSuffix, tier, balance } = readAccount(source, main);
+  const { memberSuffix, memberNumber, tier, balance } = readAccount(source, main);
   if (!memberSuffix) {
     return /<input\b[^>]*\btype=["']password["']/i.test(source)
       ? { ok: false, reason: 'login-needed', error: 'Alaska Airlines 要求重新登录。' }
@@ -188,7 +188,7 @@ export function parseAlaskaPage({ html, url, capturedAt = new Date().toISOString
     program: ALASKA.id,
     programName: ALASKA.name,
     accountKey: `${ALASKA.id}:${memberSuffix}`,
-    account: { memberSuffix, tier, status: null },
+    account: withMemberNumber({ memberSuffix, tier, status: null }, memberNumber),
     points: { balance: onWallet ? null : balance, lastActivity: null, expiresAt: null, expiresInferred: false },
     ...(tierProgress && { tierProgress }),
     ...(walletBalance != null && { credits: { alaskaWallet: { balance: { amount: walletBalance, currency: 'USD' }, capturedAt } } }),

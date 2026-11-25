@@ -45,7 +45,7 @@ test('Alaska is an optional sync on the official HTTPS host and verifies the wal
 
 test('the overview reads only the current Status Points and available point balance', () => {
   const { record } = parse(fixture('overview').replace('display-sm">18,740', 'display-sm">19,850'), ALASKA.overviewUrl + '?session=private');
-  assert.deepEqual(record.account, { memberSuffix: '45678', tier: 'Atmos Member', status: null });
+  assert.deepEqual(record.account, { memberSuffix: '45678', memberNumber: '7012345678', tier: 'Atmos Member', status: null });
   assert.equal(record.points.balance, 19850);
   assert.equal(record.points.expiresAt, null);
   assert.equal(pointsExpiryExempt(programFor(ALASKA.overviewUrl), record.account.tier), true);
@@ -53,7 +53,7 @@ test('the overview reads only the current Status Points and available point bala
   assert.equal(tierDeadline(record.tierProgress), '2026-12-31');
   assert.match(tierGapText('alaska', record.tierProgress, record.account.tier), /Atmos Silver.*7,500 Status Points/);
   assert.deepEqual(tierTicks('alaska', 'statusPoints').map(({ at }) => at), [20000, 40000, 80000, 135000]);
-  assert.doesNotMatch(JSON.stringify(record), /7012345678|Sample|session=/);
+  assert.doesNotMatch(JSON.stringify(record), /Sample|session=/);
   const zero = parse(fixture('overview').replace('display-sm">18,740', 'display-sm">0').replace('12,500', '0')).record;
   assert.equal(zero.points.balance, 0);
   assert.equal(zero.tierProgress.statusPoints, 0);
@@ -70,7 +70,7 @@ test('wallet rows preserve balances and deadlines without saving payment or rede
     ['Upgrade Certificate', undefined, '2026-12-12'],
     ['Companion Fare', undefined, '2027-02-04'],
   ]);
-  assert.doesNotMatch(JSON.stringify(record), /PRIVATE|7891|7012345678/);
+  assert.doesNotMatch(JSON.stringify(record), /PRIVATE|7891/);
 });
 
 test('only a fully loaded wallet replaces saved awards and an unconfirmed zero keeps the balance', () => {

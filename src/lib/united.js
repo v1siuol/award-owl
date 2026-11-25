@@ -1,4 +1,4 @@
-import { compatibleMemberSuffix, memberSuffixOf, preferMemberSuffix } from './member-suffix.js';
+import { compatibleMemberSuffix, memberNumberOf, memberSuffixOf, preferMemberSuffix, withMemberNumber } from './member-suffix.js';
 import { htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
 import { readUnitedTravelBank, readUnitedWalletCredits, UNITED_TRAVEL_BANK_BALANCE_CLASS, UNITED_TRAVEL_BANK_TABLE_CLASS, UNITED_WALLET_CLASS } from './united-credits.js';
 import {
@@ -123,12 +123,13 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
   }
 
   const header = [classText(source, MEMBER_CLASS), ...lines.slice(0, 18)];
-  const member = header.map((line, i) => {
+  const shown = header.map((line, i) => {
     const labelled = line.match(MEMBER);
     const number = labelled ? labelled[1] || header[i + 1] : line;
-    const match = number?.match(memberNumber);
-    return memberSuffixOf(match?.[1] ?? match?.[2]);
-  }).reduce((current, suffix) => {
+    return number?.match(memberNumber);
+  });
+  const whole = shown.map((match) => memberNumberOf(match?.[1])).find(Boolean);
+  const member = shown.map((match) => memberSuffixOf(match?.[1] ?? match?.[2])).reduce((current, suffix) => {
     if (!current) return suffix;
     return suffix && compatibleMemberSuffix(current, suffix) ? preferMemberSuffix(current, suffix) : current;
   }, null);
@@ -153,7 +154,7 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
     diagnostics: { strategy: 'account-summary' },
     record: {
       ...accountCapture(url, title, capturedAt, member),
-      account: { memberSuffix: member, tier, status: null },
+      account: withMemberNumber({ memberSuffix: member, tier, status: null }, whole),
       points: { balance, lastActivity: null, expiresAt: null, expiresInferred: false },
       ...(Object.keys(credits).length && { credits }),
       ...(premierProgress && { premierProgress }),

@@ -33,7 +33,7 @@ test('American Airlines uses only the allowed HTTPS host and exact account pages
 
 test('the overview keeps award miles, posted Loyalty Points and expiry distinct', () => {
   const { record } = parse(fixture('overview'), `${AMERICAN.overviewUrl}?session=private`);
-  assert.deepEqual(record.account, { memberSuffix: '2T5QP', tier: 'AAdvantage Member', status: null });
+  assert.deepEqual(record.account, { memberSuffix: '2T5QP', memberNumber: 'J92T5QP', tier: 'AAdvantage Member', status: null });
   assert.equal(record.url, AMERICAN.overviewUrl);
   assert.equal(record.points.balance, 18740);
   assert.equal(record.points.expiresAt, '2026-12-08');
@@ -41,7 +41,7 @@ test('the overview keeps award miles, posted Loyalty Points and expiry distinct'
   assert.deepEqual(record.tierProgress, { year: 2026, loyaltyPoints: 34280, deadline: '2027-02-28' });
   assert.match(tierGapText('american', record.tierProgress, record.account.tier), /Gold.*5,720 Loyalty Points/);
   assert.deepEqual(tierTicks('american', 'loyaltyPoints').map(({ at }) => at), [40000, 75000, 125000, 200000]);
-  assert.doesNotMatch(JSON.stringify(record), /J92T5QP|Sample Member|session=/);
+  assert.doesNotMatch(JSON.stringify({ ...record, account: { ...record.account, memberNumber: null } }), /J92T5QP|Sample Member|session=/, 'the whole number only for copying');
   const zero = parse(fixture('overview').replace('18,740', '0').replace('34,280', '0')).record;
   assert.equal(zero.points.balance, 0);
   assert.equal(zero.tierProgress.loyaltyPoints, 0);

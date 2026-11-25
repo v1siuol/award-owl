@@ -26,7 +26,7 @@ test('overview with the Awards panel open', () => {
   const r = res.record;
   assert.equal(r.program, 'marriott');
   assert.equal(r.accountKey, 'marriott:56789');
-  assert.deepEqual(r.account, { memberSuffix: '56789', tier: 'Gold Elite', status: null }, 'the benefits list of all tiers is ignored');
+  assert.deepEqual(r.account, { memberSuffix: '56789', memberNumber: '123456789', tier: 'Gold Elite', status: null }, 'the benefits list of all tiers is ignored');
   assert.deepEqual(r.points, { balance: 87250, lastActivity: '2026-03-03', expiresAt: '2028-03-03', expiresInferred: false });
   assert.equal(r.sourcePage, 'awards');
   assert.equal(r.url, OVERVIEW);
@@ -39,7 +39,7 @@ test('overview with the Awards panel open', () => {
     ],
   );
   assert.deepEqual(r.warnings, []);
-  assert.ok(!JSON.stringify(r).includes('123456789'), 'full member number is never stored');
+  assert.ok(!JSON.stringify({ ...r, account: { ...r.account, memberNumber: null } }).includes('123456789'), 'the whole member number is kept only for copying');
 });
 
 test('overview without the Awards panel keeps the stored awards', () => {

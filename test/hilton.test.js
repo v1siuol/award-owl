@@ -30,12 +30,12 @@ test('Hilton is an opt-in sync program and only its account URL is parsed', () =
   assert.equal(program.readOptions('https://www.hilton.com/en/').open, undefined);
 });
 
-test('reads all current rewards, retains equal-date certificates, and stores only the last five member digits', () => {
+test('reads all current rewards, retains equal-date certificates, and keys the account by the last five member digits', () => {
   const result = read();
   assert.equal(result.ok, true);
   const { record } = result;
   assert.equal(record.accountKey, 'hilton:54321');
-  assert.deepEqual(record.account, { memberSuffix: '54321', tier: 'Diamond Reserve', status: null });
+  assert.deepEqual(record.account, { memberSuffix: '54321', memberNumber: '987654321', tier: 'Diamond Reserve', status: null });
   assert.deepEqual(record.points, { balance: 61025, lastActivity: '2026-10-24', expiresAt: '2028-10-24', expiresInferred: true });
   assert.equal(record.url, HILTON.overviewUrl);
   assert.deepEqual(record.warnings, []);
@@ -43,7 +43,7 @@ test('reads all current rewards, retains equal-date certificates, and stores onl
     ['free-night', '2026-12-03'], ['free-night', '2026-12-03'], ['free-night', '2027-07-18'],
   ]);
   assert.equal(new Set(record.awards.map(({ id }) => id)).size, 3);
-  assert.doesNotMatch(JSON.stringify(record), /987654321|9123456789|9123456790|private=/);
+  assert.doesNotMatch(JSON.stringify({ ...record, account: { ...record.account, memberNumber: null } }), /987654321|9123456789|9123456790|private=/, 'the whole number only for copying');
   assert.equal(tierTone('Lifetime Diamond'), 'platinum');
   assert.equal(tierTone('Diamond Reserve'), 'top');
 });

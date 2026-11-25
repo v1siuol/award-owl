@@ -1,6 +1,6 @@
 // IHG One Rewards account management. The signed-in pages share the member header.
 // Free Nights also has a legacy layout with indexed certificate fields.
-import { compatibleMemberSuffix, numericMemberSuffix, preferMemberSuffix } from './member-suffix.js';
+import { compatibleMemberSuffix, numericMemberNumber, numericMemberSuffix, preferMemberSuffix, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { addMonths, findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
@@ -77,11 +77,14 @@ function memberHeader(source) {
   const header = htmlElements(source, /\saria-label=["']page header["']/i).next().value?.contents;
   const lines = htmlToLines(header || source);
   let memberSuffix = null;
+  let memberNumber = null;
   let tier = null;
   let balance = null;
   for (const [i, line] of lines.entries()) {
     if (!memberSuffix && MEMBER.test(line)) {
-      memberSuffix = numericMemberSuffix(line.replace(MEMBER, '') || lines[i + 1]);
+      const value = line.replace(MEMBER, '') || lines[i + 1];
+      memberSuffix = numericMemberSuffix(value);
+      memberNumber = numericMemberNumber(value);
       if (memberSuffix) {
         const badge = lines.slice(Math.max(i - 3, 0), i).findLast((text) => TIER_TEXT.test(text))?.match(TIER_TEXT);
         if (badge) tier = namedTier(badge[1]);
@@ -97,9 +100,10 @@ function memberHeader(source) {
     if (badge) {
       tier = namedTier(badge[1]);
       memberSuffix = numericMemberSuffix(badge[2]);
+      memberNumber = numericMemberNumber(badge[2]);
     }
   }
-  return { memberSuffix, tier, balance: balance ?? wholeNumber(textOf(htmlWithinClass(source, 'user-points')).replace(/\s+points$/i, '')) };
+  return { memberSuffix, memberNumber, tier, balance: balance ?? wholeNumber(textOf(htmlWithinClass(source, 'user-points')).replace(/\s+points$/i, '')) };
 }
 
 function shownDate(lines, label) {
@@ -221,7 +225,7 @@ export function parseIhgPage({ html, url, today = todayISO(), capturedAt = new D
     program: IHG.id,
     programName: IHG.name,
     accountKey: `${IHG.id}:${memberSuffix}`,
-    account: { memberSuffix, tier, status: null },
+    account: withMemberNumber({ memberSuffix, tier, status: null }, header.memberNumber),
     points: { balance: header.balance, expiresAt: shownExpiry || inferredExpiry, expiresInferred: Boolean(inferredExpiry), lastActivity },
     ...(tierProgress && { tierProgress }),
     awards: finalizeAwards(awards || []),

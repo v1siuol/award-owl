@@ -13,6 +13,7 @@ import {
   applyCapture, buildDashboard, nextExpirationFor, normalizeSettings, staleAccountsFor, staleAge, upcomingCount, upcomingExpirationsFor, urgencyOf,
 } from '../src/lib/store.js';
 import { htmlToLines } from '../src/lib/text.js';
+import { maskRecords } from '../src/lib/mask.js';
 import { programById } from '../src/lib/programs.js';
 
 const TODAY = '2026-11-20';
@@ -137,6 +138,18 @@ test('a run of every site passes over a site read in full within the hour, every
   assert.equal(fresh(read('hyatt:1', 10, { awardsCapturedAt: null }), ok(10)), null, 'awards never read in full');
   assert.equal(fresh({}, ok(10)), null, 'no account yet');
   assert.equal(fresh({ ...read('hyatt:1', 10), ...read('marriott:1', 300, { program: 'marriott' }) }, ok(10)) && true, true, 'other sites do not count');
+});
+
+test('the whole member number stays from the read that showed it, and goes from masked exports', () => {
+  const whole = { memberSuffix: '789A', memberNumber: '12345789A', tier: 'Discoverist', status: null };
+  let state = applyCapture({}, [], record({ account: whole }));
+  state = applyCapture(state.records, state.history, record({ sourcePage: 'activity', capturedAt: '2026-11-21T12:00:00.000Z' }));
+  assert.equal(state.records['hyatt:789A'].account.memberNumber, '12345789A', 'a page showing only the ending keeps it');
+  const other = applyCapture({}, [], record({ account: { ...whole, memberNumber: '99999999X' } })).records['hyatt:789A'];
+  assert.equal(other.account.memberNumber, undefined, 'a number that does not end in the account\'s ending is not kept');
+  const masked = maskRecords(state.records);
+  assert.doesNotMatch(toJSON(masked) + toCSV(masked, TODAY), /12345789A|789A/);
+  assert.equal(Object.hasOwn(Object.values(masked)[0].account, 'memberNumber'), false);
 });
 
 test('awards page capture replaces the award list; other pages keep it', () => {
