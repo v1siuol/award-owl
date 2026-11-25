@@ -244,6 +244,7 @@ async function readAfterLogin(program, wait) {
     delete waits[program.id];
     await saveWaits(waits);
     await saveResumedResult(summary, program);
-    logEvent('login.wait', { program: program.id, phase: 'ended', reason: 'read', changes: changes.length });
+    // The wait ends either way: a read that failed says why in its own run.end line.
+    logEvent('login.wait', { program: program.id, phase: 'ended', reason: res.result === 'ok' ? 'read' : 'read-failed', changes: changes.length });
   });
 }

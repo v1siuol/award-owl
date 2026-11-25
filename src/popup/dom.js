@@ -19,10 +19,16 @@ export function h(tag, attrs, ...children) {
 
 // With numbers hidden, each run of "•" on the page is drawn as a grey bar (.mask), so a hidden value
 // never reads as the "…" menu beside it. The dots stay as its text, for copying and screen readers.
+// Text boxes are left alone: a textarea shows only its own text, so a bar in it would drop the
+// dots (the debug log's page structure has plenty, Amex writes card endings as "•••• •12345").
+const TEXT_BOXES = 'textarea, input, option';
 export function markMasks(root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = [];
-  while (walker.nextNode()) if (walker.currentNode.data.includes('•')) nodes.push(walker.currentNode);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.data.includes('•') && !node.parentElement?.closest(TEXT_BOXES)) nodes.push(node);
+  }
   for (const node of nodes) {
     node.replaceWith(...node.data.split(/(•+)/).filter(Boolean)
       .map((part) => (part[0] === '•' ? h('span', { class: 'mask' }, part) : part)));

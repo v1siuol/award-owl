@@ -243,13 +243,15 @@ function boaRewardsView(account) {
 // A statement credit used within a period: its name, with a badge on the right like an award's
 // (the time left, coloured while some is unused: what is not used by then is gone; "已用完" once it
 // all is), and under them its bar with the amount used on the bar's right. Without a read for this
-// period (current false), "待同步" there instead, with how to get one.
-function creditMeter({ name, deadline, left, current, value, max, capturedAt, pendingTip }) {
+// period (current false), "待同步" there instead, with how to get one. Without a deadline (a period
+// the page does not name), no badge: what was read, as it was read.
+function creditMeter({ name, deadline = null, left, current, value, max, capturedAt, pendingTip }) {
   const usedUp = current && value >= max;
   const days = left ? `剩 ${spanText(ui.dashboard.today, deadline) || `${left} 天`}` : '今天截止';
-  const row = (...rest) => h('div', { class: `flex-quarter credit-meter ${usedUp ? 'ok' : urgencyOf(left)}` },
+  const badge = usedUp ? '已用完' : deadline ? days : null;
+  const row = (...rest) => h('div', { class: `flex-quarter credit-meter ${usedUp ? 'ok' : deadline ? urgencyOf(left) : ''}` },
     h('span', null, name, current ? staleMark(capturedAt) : null),
-    h('span', { class: 'badge', 'data-tip': `${deadline} 截止` }, usedUp ? '已用完' : days),
+    badge ? h('span', { class: 'badge', 'data-tip': deadline ? `${deadline} 截止` : null }, badge) : null,
     h('div', { class: 'credit-meter-bar' }, ...rest));
   if (!current) return row(h('span', { class: 'muted info', 'data-tip': pendingTip }, '待同步'));
   // With numbers hidden: "$••• / $25" (the cap is the card's) and no bar, as for a quarter's.
@@ -258,15 +260,17 @@ function creditMeter({ name, deadline, left, current, value, max, capturedAt, pe
 }
 
 // Amex's monthly credits: each bar is for one month. A bar from an earlier month is no longer this
-// one's: it waits for a read.
+// one's: it waits for a read. A bar that names no month is shown as read, with no month-end.
 function amexCreditsView(account) {
   const today = ui.dashboard?.today;
   if (account.program !== 'amex' || !account.amexCredits?.length || !today) return null;
   const deadline = monthEnd(today);
   return h('div', null, account.amexCredits.map((c) => creditMeter({
-    name: amexCreditName(c), deadline, left: daysBetween(today, deadline), current: c.month === today.slice(0, 7),
-    value: c.value, max: c.max, capturedAt: c.capturedAt,
-    pendingTip: '在 Amex 选中这张卡，打开 Rewards & Benefits › Benefits，或点卡片上的刷新图标。',
+    name: amexCreditName(c), value: c.value, max: c.max, capturedAt: c.capturedAt,
+    ...(c.month == null ? { current: true } : {
+      deadline, left: daysBetween(today, deadline), current: c.month === today.slice(0, 7),
+      pendingTip: '在 Amex 选中这张卡，打开 Rewards & Benefits › Benefits，或点卡片上的刷新图标。',
+    }),
   })));
 }
 

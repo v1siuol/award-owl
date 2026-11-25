@@ -10,7 +10,7 @@ import { reportHint } from '../diagnostics.js';
 import { group, h } from '../dom.js';
 import { memberText } from '../../lib/mask.js';
 import { loginsOf } from '../../lib/signed-in.js';
-import { readPref, render, send, shownMember, showError, ui } from '../ui.js';
+import { readPref, render, send, shownAccount, shownMember, showError, ui } from '../ui.js';
 import { NOTIFY_PROMPT_DONE, notifyPromptView } from './notifications.js';
 import { programSwitches } from './programs.js';
 
@@ -87,7 +87,8 @@ function statusLine(step) {
 function switchWaitLine(wait) {
   const program = programById(wait.programId);
   const suffixOf = (key) => ui.dashboard?.accounts?.find((acc) => acc.accountKey === key)?.account?.memberSuffix ?? key.split(':')[1];
-  const member = (key) => memberText(shownMember(suffixOf(key)));
+  // As its card names it ("账户 2" with numbers hidden); an account no card names, by its ending.
+  const member = (key) => shownAccount(key, suffixOf(key)) ?? memberText(shownMember(suffixOf(key)));
   const wanted = wait.expect ? member(wait.expect) : '要添加的账户';
   const here = ui.activeTabId != null && ui.activeTabId === wait.tabId;
   const detail = [

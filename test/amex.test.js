@@ -84,4 +84,10 @@ test('a card\'s monthly credits get one reminder a month once 7 days are left; o
   assert.deepEqual(december.notifications.filter(({ id }) => id.startsWith('amex-credits|')).map(({ id, message }) => [id, message]), [['amex-credits|amex:12345|2026-12',
     'Brilliant Dining Credit 本月还没同步，不知道用了没有。2026-12-31 截止（还剩 5 天）。点这里打开 Benefits 页看一眼。']]);
   assert.equal(buildDashboard(records, amexSettings, '2026-12-26').expiringSoon, 0);
+
+  // A bar that names no month (a credit that is not monthly) has no month-end: never "not synced".
+  const noMonth = amexRecords([{ ...records['amex:12345'].amexCredits[0], month: null }]);
+  assert.equal(amexMonthEnd(noMonth['amex:12345'], '2026-12-26'), null);
+  assert.equal(dueReminders({ records: noMonth, settings: amexSettings, today: '2026-12-26' }).notifications
+    .filter(({ id }) => id.startsWith('amex-credits|')).length, 0);
 });

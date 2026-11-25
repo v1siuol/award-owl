@@ -4,17 +4,9 @@
 import { applyOrder, moveKey, stepKey } from '../../lib/order.js';
 import { accountGroupsForDisplay } from '../../lib/store.js';
 import { h, hideTip } from '../dom.js';
-import { render, ui, writePref } from '../ui.js';
+import { render, savedOrder, ui, writePref } from '../ui.js';
 import { accountView, chaseGroupView } from './account.js';
 
-function savedOrder() {
-  try {
-    const order = JSON.parse(localStorage.getItem('accountOrder') || '[]');
-    return Array.isArray(order) ? order.filter((key) => typeof key === 'string') : [];
-  } catch {
-    return [];
-  }
-}
 const shownGroups = () => accountGroupsForDisplay(applyOrder(ui.dashboard?.accounts || [], savedOrder()));
 const shownKeys = () => shownGroups().map(([first]) => first.accountKey);
 function reorder(order, focusKey) {

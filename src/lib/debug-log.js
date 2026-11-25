@@ -87,11 +87,12 @@ const EVENTS = {
   'run.join': { program, source: code, running: code },
   // A wait for the user to sign in (login-wait.js, chase-login.js): started, aimed at another account,
   // the sign-out it waits for first seen (signed-out), another of the user's accounts read instead
-  // (other-account), and how it ended: read (with the changes it found), expired, tab-closed,
-  // blocked (the site switched off or its permission taken back) or cancelled.
+  // (other-account), and how it ended: read (with the changes it found), read-failed (the read
+  // after the sign-in did not work: its run.end says why), expired, tab-closed, blocked (the site
+  // switched off or its permission taken back) or cancelled.
   'login.wait': {
     program, phase: oneOf('started', 'retargeted', 'signed-out', 'other-account', 'ended'), targetedAccount: bool, targetedAnother: bool,
-    reason: oneOf('read', 'expired', 'tab-closed', 'blocked', 'cancelled'), changes: count,
+    reason: oneOf('read', 'read-failed', 'expired', 'tab-closed', 'blocked', 'cancelled'), changes: count,
   },
   'capture.click': { entry, scope: oneOf('all', 'selected'), requested: programs, eligible: programs },
   // A one-click request that did not start from a click (start: after a permission prompt), or did

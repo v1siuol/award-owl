@@ -100,7 +100,9 @@ export const monthEnd = (today) =>
 // In the last MONTH_END_DAYS days of a month, the card's credits that may go to waste:
 // { month, deadline, left, unused: [{ name, amount }], unsynced: [name] }. unused: read this month
 // with some left; unsynced: last read in an earlier month, so whether it was used is not known.
-// Null outside those days, or when every credit was read this month and is used up.
+// A credit whose bar names no month (no "earned Nov": one that is not monthly, or a tile worded
+// otherwise) has no month-end, so it is in neither. Null outside those days, or when every
+// monthly credit was read this month and is used up.
 export const MONTH_END_DAYS = 7;
 export function amexMonthEnd(record, today) {
   if (record?.program !== 'amex' || !record.amexCredits?.length || !today) return null;
@@ -108,10 +110,11 @@ export function amexMonthEnd(record, today) {
   const left = daysBetween(today, deadline);
   if (left > MONTH_END_DAYS) return null;
   const month = today.slice(0, 7);
-  const unused = record.amexCredits
+  const monthly = record.amexCredits.filter((c) => c.month != null);
+  const unused = monthly
     .filter((c) => c.month === month && Number.isFinite(c.value) && c.value < c.max)
     .map((c) => ({ name: amexCreditName(c), amount: Math.round((c.max - c.value) * 100) / 100 }));
-  const unsynced = record.amexCredits.filter((c) => c.month !== month).map(amexCreditName);
+  const unsynced = monthly.filter((c) => c.month !== month).map(amexCreditName);
   return unused.length || unsynced.length ? { month, deadline, left, unused, unsynced } : null;
 }
 

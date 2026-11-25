@@ -173,7 +173,8 @@ test('a popup report that says what the last one said is a repeat; the awards vi
   assert.equal(repeatsLast(log, view({ marriott: 2, hilton: 0 })), false, 'a count changed');
   assert.equal(repeatsLast([cleanEvent('hint', { kind: 'none' }, AT - 1)], cleanEvent('hint', { kind: 'none' }, AT)), true);
   assert.match(formatLog([view({ marriott: 1, hilton: 0 })], {}), / awards\.view cards=marriott:1,hilton:1 stored=marriott:2,hilton:0 shown=marriott:1,hilton:0$/m);
-  const reminders = cleanEvent('reminders', { due: { award: 2, 'amex-credits': 1, 'award|hyatt:1234': 1 }, badge: 3 }, AT);
+  assert.equal(cleanEvent('login.wait', { program: 'hyatt', phase: 'ended', reason: 'read-failed' }, AT).reason, 'read-failed');
+  const reminders = cleanEvent('reminders',{ due: { award: 2, 'amex-credits': 1, 'award|hyatt:1234': 1 }, badge: 3 }, AT);
   assert.deepEqual(reminders.due, { award: 2, 'amex-credits': 1 }, 'kinds only, never a reminder id');
 });
 

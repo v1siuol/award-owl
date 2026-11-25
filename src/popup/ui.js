@@ -5,6 +5,7 @@ import { creditAmount, pointsCount, rewardParts } from '../lib/awards.js';
 import { spanText } from '../lib/dates.js';
 import { MASK, MEMBER_MASK, maskMoney, maskText, memberText } from '../lib/mask.js';
 import { oneClickStatus } from '../lib/one-click-status.js';
+import { applyOrder } from '../lib/order.js';
 import { programById } from '../lib/programs.js';
 
 export const ui = {
@@ -69,6 +70,16 @@ export function writePref(key, value) {
   } catch {}
 }
 
+// The user's own order of the account cards (views/accounts.js), as account keys.
+export function savedOrder() {
+  try {
+    const order = JSON.parse(readPref('accountOrder') || '[]');
+    return Array.isArray(order) ? order.filter((key) => typeof key === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 // Appearance: follow the system (default), or force light or dark.
 export const THEMES = [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']];
 export function savedTheme() {
@@ -106,12 +117,14 @@ export function shownReward(award) {
 
 // How an account is named after its program: "尾号 6789A". With numbers hidden an ending says
 // nothing, so it is left out, and where a site has several accounts they are told apart as
-// "账户 1", "账户 2" (in member-number order, as stored). A Chase sign-in's cards go by their names.
+// "账户 1", "账户 2", in the order their cards are shown, counting those with a member number (the
+// ones that would show one). A Chase sign-in's cards go by their names.
 export function shownAccount(accountKey, suffix) {
   if (!ui.masked) return suffix ? memberText(suffix) : null;
   const [program] = accountKey.split(':');
   if (program === 'chase') return null;
-  const keys = (ui.dashboard?.accounts || []).filter((acc) => acc.program === program).map((acc) => acc.accountKey);
+  const keys = applyOrder(ui.dashboard?.accounts || [], savedOrder())
+    .filter((acc) => acc.program === program && acc.account?.memberSuffix).map((acc) => acc.accountKey);
   return keys.length > 1 && keys.includes(accountKey) ? `账户 ${keys.indexOf(accountKey) + 1}` : null;
 }
 

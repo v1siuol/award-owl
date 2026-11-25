@@ -15,12 +15,19 @@ export function logEvent(type, fields = {}) {
 }
 
 // Like logEvent, but not when the last event of its type and program said the same (repeatsLast),
-// in the log or still to be written.
+// in the log or still to be written. The last one this worker queued is kept apart too
+// (lastChanged): a write that finished while this call read the log is in neither the copy it read
+// nor `writing`.
+const lastChanged = new Map(); // "type|program" -> the last event logChange queued
 export async function logChange(type, fields = {}) {
   const event = cleanEvent(type, fields, Date.now());
   if (!event) return;
   const { debugLog = [] } = await chrome.storage.local.get('debugLog');
-  if (!repeatsLast([...debugLog, ...writing, ...pending], event)) queue(event);
+  const key = `${event.type}|${event.program ?? ''}`;
+  const known = [...debugLog, ...writing, ...pending, ...(lastChanged.has(key) ? [lastChanged.get(key)] : [])];
+  if (repeatsLast(known, event)) return;
+  lastChanged.set(key, event);
+  queue(event);
 }
 
 function queue(event) {
@@ -52,6 +59,7 @@ export async function readLog() {
 export function clearLog() {
   pending = [];
   writing = [];
+  lastChanged.clear();
   clearTimeout(timer);
   return Promise.all([
     exclusive(() => chrome.storage.local.remove('debugLog')),

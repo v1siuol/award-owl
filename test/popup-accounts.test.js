@@ -95,8 +95,19 @@ test('hidden numbers: no member endings, accounts of one site told apart as 账�
     assert.equal(text(document.body), before);
     assert.ok([...document.querySelectorAll('.mask')].every((el) => /^•+$/.test(el.textContent)));
     assert.equal(cards['united:23456'].querySelector('.award-value .mask')?.textContent, '•••');
+    // A text box keeps its dots as they are (a textarea shows only its own text).
+    const box = document.body.appendChild(document.createElement('textarea'));
+    box.textContent = '"•••• •99999"';
+    markMasks(document.body);
+    assert.equal(box.value, '"•••• •99999"');
+    assert.equal(box.querySelector('.mask'), null);
+    // Numbered in the order the cards are shown: the user put the second Hyatt account first.
+    localStorage.setItem('accountOrder', JSON.stringify(['hyatt:2222B', 'hyatt:1111A']));
+    const reordered = Object.fromEntries([...show(accountsView()).querySelectorAll('article.account')].map((card) => [card.dataset.key, card]));
+    assert.deepEqual(['hyatt:2222B', 'hyatt:1111A'].map((key) => reordered[key].querySelector('.acc-member')?.textContent), ['账户 1', '账户 2']);
   } finally {
     ui.masked = false;
+    localStorage.removeItem('accountOrder');
   }
 });
 
@@ -143,6 +154,11 @@ test("an Amex card shows this month's credit and the days left in the month; an 
   assert.match(render(TODAY), /Brilliant Dining Credit剩 8 天\$••• \/ \$25$/, 'masked like any amount, with the card\'s cap');
   assert.equal(document.querySelector('.credit-meter progress'), null);
   ui.masked = false;
+  // A bar that names no month: shown as read, with no month-end and nothing to sync.
+  credits[0].month = null;
+  assert.match(render(TODAY), /Brilliant Dining Credit\$10\.00 \/ \$25$/);
+  assert.equal(document.querySelector('.credit-meter .badge'), null);
+  credits[0].month = '2026-11';
 });
 
 test('an award that expired within 30 days stays on the card, greyed with its date, after the current ones; older ones are dropped', () => {
