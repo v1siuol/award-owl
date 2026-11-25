@@ -103,9 +103,10 @@ test('Discover snapshots only the Discover tiles of the Capital One summary', as
 // button renders the card list into a panel appended to the body, its rows inside mds-list's
 // shadow root, each a link to that card's home; Close removes the panel. `rows`: the list's rows
 // (none: the panel stays empty, as in a background tab).
-function chaseHome(t, { rows, tracker = '', radioRows = false }) {
+function chaseHome(t, { rows, tracker = '', radioRows = false, json = {} }) {
   return useDom(t, {
     url: CHASE_HOME,
+    json,
     html: `
       <ur-nav-header data-displayed-balance="1,250"><nav-header></nav-header></ur-nav-header>
       <main>
@@ -163,15 +164,26 @@ test("Chase home: the chooser's cards are read from the panel it opens, with the
     [['2468', 36_842, 'Sapphire Preferred', null], ['0075', 1_250, 'Freedom Flex', 12.34]]);
 });
 
-test('Chase reads each quick-select radio card and its balance from the chooser', async (t) => {
+test('Chase reads each quick-select radio card and its balance from the chooser, and the other cards\' indexes', async (t) => {
   useInstantClock(t);
-  chaseHome(t, { radioRows: true, rows: [
+  const otherAccounts = [
+    { accountIndex: '100000002', shortAccountNumber: '2468', accountName: 'Sapphire Preferred (...2468)', rewardsBalance: { amount: 36842 } },
+    { accountIndex: '100000003', shortAccountNumber: '1357', accountName: 'Freedom Unlimited (...1357)' },
+  ];
+  chaseHome(t, { radioRows: true, json: { '/rest/common/other-accounts': otherAccounts }, rows: [
     ['Freedom Flex', '0075', '1,250'], ['Sapphire Preferred', '2468', '36,842'], ['Freedom Unlimited', '1357', '0'],
   ] });
   const page = await read(CHASE_HOME, chaseReadOptions(CHASE_HOME));
   assert.equal(page.ready, true);
-  assert.deepEqual(parseChasePage(page).records.map((r) => [r.chaseCardName, r.points.balance]),
+  const parsed = parseChasePage(page);
+  assert.deepEqual(parsed.records.map((r) => [r.chaseCardName, r.points.balance]),
     [['Freedom Flex', 1250], ['Sapphire Preferred', 36842], ['Freedom Unlimited', 0]]);
+  assert.deepEqual(page.json.otherAccounts, otherAccounts.map(({ accountIndex, shortAccountNumber }) => ({ accountIndex, shortAccountNumber })),
+    'only the index and the ending come back');
+  const { chaseBenefitsUrl } = await import('../src/lib/chase-benefits.js');
+  const { chaseQuarterlyReads } = await import('../src/lib/chase.js');
+  assert.deepEqual(chaseQuarterlyReads({ read: page, parsed, saved: parsed.records, today: '2026-11-22' }).pages.at(-1),
+    { url: chaseBenefitsUrl('100000002'), card: '2468', page: 'benefits', open: true }, 'the Sapphire\'s benefits, though the chooser has no links');
 });
 
 test('Chase home: a chooser that never fills (a background tab) is not ready, saves nothing, and is closed all the same', async (t) => {
@@ -251,4 +263,46 @@ test('the sign-in probe: a name is signed in, "Sign In / Join" is not, and an at
   assert.equal(await chase(), false, 'Chase shows no balance in its header when signed out');
   document.querySelector('ur-nav-header').setAttribute('data-displayed-balance', '36,842');
   assert.equal(await chase(), true);
+});
+
+// chase.com's dashboard keeps changing while it is open: the read takes the credit's tile once it is
+// there and the detail once its text shows, without waiting for the page to go quiet.
+test("Chase's hotel credit is read as soon as its detail shows, on a page that never goes quiet", async (t) => {
+  useInstantClock(t);
+  const { chaseBenefitsReadOptions, chaseBenefitsUrl, parseHotelCredit } = await import('../src/lib/chase-benefits.js');
+  const url = chaseBenefitsUrl('12345');
+  const { document } = useDom(t, { url, html: `<main>
+    <ul><li role="link" data-testid="nonFeaturedBenefits-1">3x points on Chase Travel*</li>
+      <li role="link" data-testid="nonFeaturedBenefits-3">$100 annual Chase Travel hotel credit* Redeemed</li></ul>
+    <div id="busy"></div></main>` });
+  document.querySelector('[data-testid="nonFeaturedBenefits-3"]').onclick = () => document.querySelector('main').append(
+    el(document, '<h2 data-testid="intro-benefit-title">$100 annual Chase Travel hotel credit</h2>'),
+    el(document, '<div data-testid="benefit-status-tile">$40 of $100 earned. Start earning toward your next statement credit after your statement closing date on 7/28/2027.</div>'));
+  let ticking = true;
+  const tick = () => {
+    if (!ticking) return;
+    document.getElementById('busy').textContent = String(Date.now());
+    setTimeout(tick, 100);
+  };
+  tick();
+  const started = Date.now();
+  const page = await read(new URL(url).origin + new URL(url).pathname, chaseBenefitsReadOptions());
+  const took = Date.now() - started;
+  ticking = false;
+  assert.equal(page.ready, true, 'the credit\'s tile is found though another benefit\'s comes first');
+  assert.equal(parseHotelCredit(page.html, '2026-11-24T12:00:00.000Z').earned, 40);
+  assert.ok(took < 1500, `read in ${took} ms of page time`);
+});
+
+test("Chase's hotel credit is read from its detail when chase.com shows it straight away", async (t) => {
+  useInstantClock(t);
+  const { chaseBenefitsReadOptions, chaseBenefitsUrl, parseHotelCredit } = await import('../src/lib/chase-benefits.js');
+  const url = chaseBenefitsUrl('12345');
+  useDom(t, { url, html: `<main><h1 data-testid="intro-benefit-title">$100 annual Chase Travel hotel credit</h1>
+    <div data-testid="benefit-status-tile">$100 of $100 earned. Start earning toward your next statement credit after your statement closing date on 7/28/2027.</div></main>` });
+  const started = Date.now();
+  const page = await read(new URL(url).origin + new URL(url).pathname, chaseBenefitsReadOptions());
+  assert.equal(page.ready, true);
+  assert.equal(parseHotelCredit(page.html, '2026-11-24T12:00:00.000Z').earned, 100);
+  assert.ok(Date.now() - started < 1500, 'no wait for a tile that is not there');
 });

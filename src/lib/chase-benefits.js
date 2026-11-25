@@ -41,11 +41,18 @@ const EARNED = new RegExp(`${MONEY}\\s*of\\s*${MONEY}`, 'i');
 
 export function chaseBenefitsReadOptions() {
   return {
-    ready: { selector: TILE, selectorText: CREDIT },
+    // The credit's tile on the hub, or its detail already open: chase.com can show the detail
+    // straight away (November 2026: a read waited 20 seconds for a tile the page never showed, the
+    // detail being there).
+    ready: { selector: `${TILE}, ${STATUS}`, selectorText: `${CREDIT}|${EARNED.source}` },
+    // The credit's tile is what the read clicks, and its detail is waited for by its own text: no
+    // wait for chase.com's dashboard, which keeps changing, to go quiet before or after.
+    settle: false,
     expand: false,
     // Signed out, chase.com keeps the address and shows its sign-in in an iframe (id="logonbox").
     signedOut: SIGN_IN,
-    open: [{ selector: TILE, text: CREDIT, waitFor: STATUS, content: { text: EARNED.source } }],
+    // No tile to click: the detail is already open.
+    open: [{ selector: TILE, text: CREDIT, waitFor: STATUS, content: { text: EARNED.source }, optional: true }],
     snapshotSelector: `${TITLE}, ${STATUS}`,
     anchors: [{ id: 'hotel-credit', selector: TILE }, { id: 'credit-status', selector: STATUS }],
   };

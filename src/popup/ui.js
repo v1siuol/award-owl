@@ -118,11 +118,12 @@ export function shownReward(award) {
 // How an account is named after its program: "尾号 6789A". With numbers hidden an ending says
 // nothing, so it is left out, and where a site has several accounts they are told apart as
 // "账户 1", "账户 2", in the order their cards are shown, counting those with a member number (the
-// ones that would show one). A Chase sign-in's cards go by their names.
+// ones that would show one). A card of a sign-in that holds several (Chase, BofA, Discover) goes by
+// its line in that sign-in's card.
 export function shownAccount(accountKey, suffix) {
   if (!ui.masked) return suffix ? memberText(suffix) : null;
   const [program] = accountKey.split(':');
-  if (program === 'chase') return null;
+  if (programById(program)?.groupsCards) return null;
   const keys = applyOrder(ui.dashboard?.accounts || [], savedOrder())
     .filter((acc) => acc.program === program && acc.account?.memberSuffix).map((acc) => acc.accountKey);
   return keys.length > 1 && keys.includes(accountKey) ? `账户 ${keys.indexOf(accountKey) + 1}` : null;

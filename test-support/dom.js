@@ -22,8 +22,9 @@ function innerText(node) {
 const tidy = (text) => text.replace(/[ \t]+/g, ' ').replace(/ *\n[\n ]*/g, '\n').trim();
 
 // The page at `url` with `html` in its body; `build(document, window)` adds what markup can't
-// (shadow roots, click handlers). Returns the jsdom window.
-export function useDom(t, { url, html = '', build = () => {} }) {
+// (shadow roots, click handlers). `json`: what the page's site answers by path (readPage's
+// snapshotJson); nothing reaches the network, and any other path fails. Returns the jsdom window.
+export function useDom(t, { url, html = '', build = () => {}, json = {} }) {
   const dom = new JSDOM(`<!doctype html><html><head><title>Account</title></head><body>${html}</body></html>`, { url });
   const { window } = dom;
   const { document } = window;
@@ -36,7 +37,13 @@ export function useDom(t, { url, html = '', build = () => {} }) {
   window.scrollTo = () => {};
   build(document, window);
 
-  const names = ['document', 'window', 'location', 'MutationObserver', 'getComputedStyle', 'Event', 'Node'];
+  window.fetch = async (address) => {
+    const { pathname } = new URL(address, url);
+    if (!(pathname in json)) throw new Error(`no network in tests: ${pathname}`);
+    return { ok: true, json: async () => structuredClone(json[pathname]) };
+  };
+
+  const names = ['document', 'window', 'location', 'MutationObserver', 'getComputedStyle', 'Event', 'Node', 'fetch'];
   const saved = Object.fromEntries(names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   for (const name of names) {
     const value = name === 'window' ? window : name === 'getComputedStyle' ? window.getComputedStyle.bind(window) : window[name];

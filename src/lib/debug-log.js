@@ -138,7 +138,7 @@ const EVENTS = {
   // named by its "下一项" note.
   'awards.view': { cards: counts, stored: counts, shown: counts, expired: counts, unread: counts, upcomingRows: counts, next: programs },
   // Reminders as the last check left them, when that changes: how many are due today by kind
-  // (award, points, amex-credits, stale) whether shown or sent before, and the toolbar count.
+  // (award, points, amex-credits, discover-activate, stale) whether shown or sent before, and the toolbar count.
   reminders: { due: counts, badge: count },
   'awards.status': {
     program, result: oneOf('ok', 'partial', 'failed', 'timeout', 'blocked-by-dialog', 'login-needed', 'not-selected'),

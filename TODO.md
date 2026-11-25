@@ -36,6 +36,7 @@
   - [ ] 用多卡账户首次登录后停留的 `/account-selector` 核对页面结构。
 - [x] Amex（Benefits 页的每月额度）
   - [ ] 多张 Amex 卡：一次刷新读完所有卡（现在只读卡片选择器里选中的那张）。
+    已查（2026-11，只有一张卡的账户）：Amex 各页面接受 `?account_key=`（32 位，导航链接里只有当前卡的），选中的卡记在服务器会话里（UpdateUserSession）；切换器每个选项是 `[role=option]`，id 为 `combo-<产品 id>`，不是 account_key。要有两张卡的账户才能确认怎么拿到其他卡的 account_key、用网址切卡是否可行。
   - [ ] 每月额度到月底还没用完时提醒。
 - [ ] Capital One
 - [x] Bilt（积分 + Bilt Cash）

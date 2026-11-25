@@ -28,8 +28,7 @@ function staleMark(timestamp) {
   const staleDays = ui.dashboard?.settings?.staleDays ?? 30;
   if (staleAge(timestamp, today, staleDays) == null) return null;
   const day = localDateOf(timestamp);
-  return h('span', { class: 'stale-mark', 'data-tip': `上次更新 ${day}，超过 ${staleDays} 天。点卡片右上角的刷新图标更新` },
-    `${spanText(day, today)}前`);
+  return h('span', { class: 'stale-mark', 'aria-label': `上次更新 ${day}` }, `${spanText(day, today)}前`);
 }
 
 // How long the points last. A date the site shows is plain; an inferred one is labelled
@@ -215,7 +214,7 @@ function quarterlyCardProgress(account) {
   const categories = account.chaseQuarterlyCategories?.quarter === quarter ? account.chaseQuarterlyCategories.text : null;
   if (!progress || progress.quarter !== quarter) {
     return h('div', { class: 'flex-quarter' }, h('span', null, label),
-      h('span', { class: 'muted info', 'data-tip': '在 Chase Ultimate Rewards 选中这张卡，等积分首页显示季度进度后，点卡片上的刷新图标。' }, '待同步'),
+      h('span', { class: 'muted' }, '待同步'),
       categoriesLine(categories));
   }
   // Chase counts cash or spending, so the amount says which.
@@ -243,9 +242,9 @@ function boaRewardsView(account) {
 // A statement credit used within a period: its name, with a badge on the right like an award's
 // (the time left, coloured while some is unused: what is not used by then is gone; "已用完" once it
 // all is), and under them its bar with the amount used on the bar's right. Without a read for this
-// period (current false), "待同步" there instead, with how to get one. Without a deadline (a period
+// period (current false), "待同步" there instead: the card's refresh icon gets one. Without a deadline (a period
 // the page does not name), no badge: what was read, as it was read.
-function creditMeter({ name, deadline = null, left, current, value, max, capturedAt, pendingTip }) {
+function creditMeter({ name, deadline = null, left, current, value, max, capturedAt }) {
   const usedUp = current && value >= max;
   const days = left ? `剩 ${spanText(ui.dashboard.today, deadline) || `${left} 天`}` : '今天截止';
   const badge = usedUp ? '已用完' : deadline ? days : null;
@@ -253,7 +252,7 @@ function creditMeter({ name, deadline = null, left, current, value, max, capture
     h('span', null, name, current ? staleMark(capturedAt) : null),
     badge ? h('span', { class: 'badge', 'data-tip': deadline ? `${deadline} 截止` : null }, badge) : null,
     h('div', { class: 'credit-meter-bar' }, ...rest));
-  if (!current) return row(h('span', { class: 'muted info', 'data-tip': pendingTip }, '待同步'));
+  if (!current) return row(h('span', { class: 'muted' }, '待同步'));
   // With numbers hidden: "$••• / $25" (the cap is the card's) and no bar, as for a quarter's.
   const amount = `${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
   return row(ui.masked ? null : h('progress', { max, value, 'aria-label': name, 'aria-valuetext': amount }), h('span', null, amount));
@@ -269,7 +268,6 @@ function amexCreditsView(account) {
     name: amexCreditName(c), value: c.value, max: c.max, capturedAt: c.capturedAt,
     ...(c.month == null ? { current: true } : {
       deadline, left: daysBetween(today, deadline), current: c.month === today.slice(0, 7),
-      pendingTip: '在 Amex 选中这张卡，打开 Rewards & Benefits › Benefits，或点卡片上的刷新图标。',
     }),
   })));
 }
@@ -281,10 +279,9 @@ function chaseHotelCreditView(account) {
   if (!hasHotelCredit(account.chaseCardName) || !today) return null;
   const credit = account.credits?.chaseHotelCredit;
   const current = Boolean(credit?.renewsAt) && today <= credit.renewsAt;
-  const pendingTip = '点 Chase 卡片的刷新图标：读完卡片列表后，会在 chase.com 打开这张卡的权益页读酒店额度。';
-  if (!current) return h('div', { class: 'flex-quarter' }, h('span', null, 'Chase Travel 酒店额度'), h('span', { class: 'muted info', 'data-tip': pendingTip }, '待同步'));
+  if (!current) return h('div', { class: 'flex-quarter' }, h('span', null, 'Chase Travel 酒店额度'), h('span', { class: 'muted' }, '待同步'));
   return creditMeter({ name: 'Chase Travel 酒店额度', deadline: credit.renewsAt, left: daysBetween(today, credit.renewsAt), current,
-    value: credit.earned, max: credit.max, capturedAt: credit.capturedAt, pendingTip });
+    value: credit.earned, max: credit.max, capturedAt: credit.capturedAt });
 }
 
 function discoverQuarterlyView(account) {
@@ -307,41 +304,65 @@ function discoverQuarterlyView(account) {
   return quarterlyMeter(label, capturedAt, earned, cap, amount, categories);
 }
 
-export function chaseGroupView(accounts, handle) {
+// The figure on a card's line, and its group's total: points, or a program without them its first
+// money balance (BofA's Cash Rewards, Discover's). Null: nothing to sum (Amex).
+function lineFigure(program, accounts) {
+  if (program?.tracksPoints !== false) return { label: '积分合计', value: (acc) => acc.points?.balance ?? null, show: shownNumber };
+  const balance = program?.balances?.find((b) => b.money);
+  if (!balance) return null;
+  return { label: `${balance.label}合计`, value: (acc) => acc.credits?.[balance.key]?.balance?.amount ?? null,
+    show: (amount) => shownMoney({ amount, currency: accounts.map((acc) => acc.credits?.[balance.key]?.balance?.currency).find(Boolean) || 'USD' }) };
+}
+
+// The cards of one sign-in (programs.js groupsCards: Chase, BofA, Discover) as one card: the
+// program's name and the sign-in's refresh and menu on top, their total, then a line for each card
+// (its name and ending, its own figure and menu) with its own rows under it.
+export function groupView(accounts, handle) {
   const [first] = accounts;
-  // A card gone from Chase's list (chase.js markMissingChaseCards) is not in the total or its age.
+  const program = programById(first.program);
+  const figure = lineFigure(program, accounts);
+  // A card gone from its list (chase.js markMissingChaseCards) is not in the total or its age.
   const shown = accounts.filter(listed);
-  const balance = shown.reduce((sum, account) => sum + (account.points?.balance ?? 0), 0);
+  const total = figure && shown.map(figure.value).filter((v) => v != null).reduce((sum, v) => sum + v, null);
   const capturedAt = shown.map((account) => account.pointsCapturedAt ?? account.capturedAt).filter(Boolean).sort()[0];
-  // The group's own menu: another Chase sign-in, or deleting this one's cards.
-  const actions = accountActions(first, first.programName, { group: accounts });
+  const name = program?.name || first.programName;
+  // The group's own menu: another sign-in, or deleting this one's cards.
+  const actions = accountActions(first, name, { group: accounts });
+  const totalBox = !figure ? null : program?.tracksPoints !== false
+    ? balanceStat({ points: { balance: total }, capturedAt }, program, figure.label)
+    : h('div', null, h('dt', null, figure.label, staleMark(capturedAt)), h('dd', null, figure.show(total)));
   return h('article', { class: 'card account', 'data-key': first.accountKey },
-    h('div', { class: 'acc-head' }, handle, brandIcon(first.program, 28), h('span', { class: 'acc-title' }, first.programName),
+    h('div', { class: 'acc-head' }, handle, brandIcon(first.program, 28), h('span', { class: 'acc-title' }, name),
       refreshView(first.program, accounts.map((account) => account.capturedAt).filter(Boolean).sort().at(-1), accounts),
       actions.button),
     otherAccountView(accounts),
-    statsGrid([balanceStat({ points: { balance }, capturedAt }, programById(first.program), '积分合计')]),
-    h('ul', { class: 'chase-cards', 'aria-label': 'Chase 卡片明细' }, accounts.map((account) => {
+    statsGrid([totalBox]),
+    h('ul', { class: 'group-cards', 'aria-label': `${name} 卡片明细` }, accounts.map((account) => {
       const suffix = memberText(shownMember(account.account.memberSuffix));
-      // The card's name as Chase lists it ("Sapphire Preferred"), before its ending. With numbers
-      // hidden the name alone (an ending says nothing then), unless Chase showed none.
-      const name = account.chaseCardName ? h('span', { class: 'chase-card-name' }, account.chaseCardName) : null;
-      const number = ui.masked && name ? null : suffix;
-      const actions = accountActions(account, `Chase ${account.chaseCardName ? `${account.chaseCardName} ` : ''}${suffix}`, { line: true });
+      // The card's name as the site lists it ("Sapphire Preferred"), before its ending. With numbers
+      // hidden the name alone (an ending says nothing then), unless the site showed none.
+      const cardName = program?.cardName?.(account);
+      const title = cardName ? h('span', { class: 'card-line-name' }, cardName) : null;
+      const number = ui.masked && title ? null : suffix;
+      const actions = accountActions(account, `${name} ${cardName ? `${cardName} ` : ''}${suffix}`, { line: true });
+      const value = figure?.value(account);
       if (!listed(account)) {
         const since = localDateOf(account.chaseMissingSince);
-        const tip = `${since} 起 Chase 的卡片列表里没有这张卡（销卡或换了卡号）。上次读到 ${shownNumber(account.points?.balance)} 分，` +
+        const tip = `${since} 起 ${name} 的卡片列表里没有这张卡（销卡或换了卡号）。上次读到 ${value == null ? '—' : figure.show(value)}，` +
           '不计入合计，也不用再刷新。不需要了，点右边的「…」删除这条记录。';
         return h('li', { class: 'missing' },
-          h('div', { class: 'chase-card-line' }, name, number && h('span', { class: 'chase-card-number' }, number),
-            h('span', { class: 'chase-card-points info', 'data-tip': tip }, '已不在列表'), actions.button));
+          h('div', { class: 'card-line' }, title, number && h('span', { class: 'card-line-number' }, number),
+            h('span', { class: 'card-line-figure info', 'data-tip': tip }, '已不在列表'), actions.button));
       }
       return h('li', null,
-        h('div', { class: 'chase-card-line' }, name, h('span', { class: 'chase-card-number' }, number,
+        h('div', { class: 'card-line' }, title, h('span', { class: 'card-line-number' }, number,
           staleMark(account.pointsCapturedAt ?? account.capturedAt)),
-          h('span', { class: 'chase-card-points' }, shownNumber(account.points?.balance)), actions.button),
+          figure && value != null ? h('span', { class: 'card-line-figure' }, figure.show(value)) : null, actions.button),
         quarterlyCardProgress(account),
-        chaseHotelCreditView(account));
+        chaseHotelCreditView(account),
+        discoverQuarterlyView(account),
+        boaRewardsView(account),
+        amexCreditsView(account));
     })));
 }
 
@@ -364,7 +385,6 @@ function refreshView(programId, capturedAt, login = null) {
   const program = programById(programId);
   const issue = issueFor(programId, login);
   const ago = capturedAt && agoText(capturedAt, Date.now());
-  const read = capturedAt && `上次读取：${new Date(capturedAt).toLocaleString('zh-CN', { hour12: false })}`;
   const turning = ui.busy && ui.runPrograms?.includes(programId);
   const refreshSite = async () => {
     if (issue?.action) return act(issue.action);
@@ -376,11 +396,12 @@ function refreshView(programId, capturedAt, login = null) {
     return act(after.action);
   };
   return h('span', { class: 'acc-refresh' },
-    ago ? h('span', { class: 'acc-updated', 'data-tip': [issue?.text, read].filter(Boolean).join('\n') },
+    // Hover says something only when the last read did not work ("上次抓取时没登录").
+    ago ? h('span', { class: `acc-updated${issue?.text ? ' info' : ''}`, 'data-tip': issue?.text || null },
       ago === '刚刚' ? '刚刚更新' : `${ago}更新`) : null,
     h('button', {
       type: 'button', class: `ghost icon-button card-refresh${turning ? ' spinning' : ''}`, disabled: ui.busy,
-      'aria-label': `重新抓取 ${program?.name || ''}`.trim(), 'data-tip': issue?.action?.label || '重新抓取', onclick: refreshSite,
+      'aria-label': `${issue?.action?.label || '重新抓取'} ${program?.name || ''}`.trim(), onclick: refreshSite,
     }, icon('refresh')));
 }
 

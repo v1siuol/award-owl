@@ -3,7 +3,7 @@
 
 import { trackCapture } from '../lib/capture-changes.js';
 import {
-  awardsApplied, capturedRecord, leftForSignIn, listsAwards, recordFound, offPageStep, runChanges, runResult, stepTiming, syncDisabled, timeoutStep,
+  awardsApplied, capturedRecord, isSignInUrl, leftForSignIn, listsAwards, recordFound, offPageStep, runChanges, runResult, stepTiming, syncDisabled, timeoutStep,
   withOpenTabBalance,
 } from '../lib/capture-policy.js';
 import { CHASE, chaseCardKeys, chaseHomeCardKey, markMissingChaseCards } from '../lib/chase.js';
@@ -12,7 +12,7 @@ import { stepSummary } from '../lib/dialog-block.js';
 import { PROGRAMS, canSyncProgram, programFor } from '../lib/programs.js';
 import { signedInKeys } from '../lib/signed-in.js';
 import { applyCapture } from '../lib/store.js';
-import { pageOutline, pageState, readPage, readProgress } from '../page/read-page.js';
+import { isSignedIn, pageOutline, pageState, readPage, readProgress } from '../page/read-page.js';
 import { notifyCaptureTimeout, notifyDialogBlock, runChecksUnlocked } from './notify.js';
 import { OUTLINE_CHARS, flushLog, keepPageOutline, logEvent } from './debug.js';
 import { dashboardData, endLoginWait, exclusive, loadSettings, loadState, updateAuto } from './state.js';
@@ -42,6 +42,20 @@ async function whereTabWent(tabId, expectedPage, deadline) {
     if (tab.status === 'complete' || Date.now() >= until) return left ? { url } : null;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
+}
+
+// Resolves with the address the tab goes to once it leaves `expectedPage` (Chrome tells of a new
+// address as the tab starts on it); stop() when no longer needed.
+function watchTabLeave(tabId, expectedPage) {
+  let listener;
+  const left = new Promise((resolve) => {
+    listener = (id, change, tab) => {
+      const url = change?.url ?? tab?.pendingUrl;
+      if (id === tabId && url && pageOf(url) !== expectedPage) resolve(url);
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+  return { left, stop: () => chrome.tabs.onUpdated.removeListener(listener) };
 }
 
 /**
@@ -100,13 +114,21 @@ async function captureOnce(tabId, source, deadline,
   options.expectedPage = page.origin + page.pathname;
   let read;
   onPhase('reading');
+  // A page can send the tab on while it is read, and Chrome may then never answer the injection
+  // (IHG, signed out: its account page loads, then moves itself to the sign-in page): the read
+  // stops when the tab leaves, as when readPage answers nothing.
+  const watch = watchTabLeave(tabId, options.expectedPage);
   try {
-    const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func: readPage, args: [{ ...options, deadline }] });
-    read = injection?.result;
-    Object.assign(reached, { program, url: tab.url });
+    const injected = chrome.scripting.executeScript({ target: { tabId }, func: readPage, args: [{ ...options, deadline }] });
+    injected.catch(() => {});
+    const answer = await Promise.race([injected.then(([injection]) => ({ read: injection?.result })), watch.left.then(() => ({ left: true }))]);
+    read = answer.read;
+    if (!answer.left) Object.assign(reached, { program, url: tab.url });
   } catch (err) {
     checkCaptureDeadline(deadline);
     return { ok: false, reason: 'inject-failed', error: `读不到页面内容（${err.message}）。刷新页面后重新点开插件再试。` };
+  } finally {
+    watch.stop();
   }
   checkCaptureDeadline(deadline);
   // No answer at all: readPage stops once the tab leaves the page it reads (a page navigating away
@@ -270,6 +292,8 @@ const FOLLOW_BACK_MS = 15 * 1000;
 // off, or the save was called off, so the page says nothing about the read.
 const OUTLINE_SKIPPED = new Set(['left-page', 'not-selected', 'cancelled', 'member-unknown', 'card-unknown', 'inject-failed', 'not-account-page']);
 const OUTLINE_MS = 3000;
+// How long a page the tab was sent to has to show someone signed in (offPage).
+const SIGNED_OUT_PROBE_MS = 4000;
 
 // Keeps the structure of a page a read reached (debug.js keepPageOutline), right after the read
 // and before a run's tab closes: what the page showed then, in front or behind, read or not. At
@@ -368,8 +392,17 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
         return { landed: loaded.pendingUrl || loaded.url || '', loadMs: Date.now() - loadStarted };
       };
       // A tab that did not end up on the page: the step, and whether the run stops there.
-      const offPage = (page, landedUrl) => {
-        const { step, stop } = offPageStep(page, program, landedUrl);
+      // Sent elsewhere on the site, not to a sign-in address: whether the page there shows someone
+      // signed in (program.signedIn). Unknown counts as signed in.
+      const signedOutAt = async (landedUrl) => {
+        if (!landedUrl || isSignInUrl(landedUrl) || !program.isSiteUrl?.(landedUrl) || !program.signedIn) return false;
+        const { selector, text, attribute } = program.signedIn;
+        const probe = await chrome.scripting.executeScript({ target: { tabId }, func: isSignedIn,
+          args: [selector, SIGNED_OUT_PROBE_MS, text ?? null, attribute ?? null] }).then(([r]) => r?.result, () => null);
+        return probe === false;
+      };
+      const offPage = async (page, landedUrl) => {
+        const { step, stop } = offPageStep(page, program, landedUrl, { signedOut: await signedOutAt(landedUrl) });
         seen.set(step, { landedPath: landedPathOf(step, landedUrl) });
         steps.push(step);
         return stop;
@@ -417,7 +450,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
         const timing = { loadMs, readMs: Date.now() - readStarted };
         checkCaptureDeadline(deadline);
         if (res.reason === 'left-page') {
-          if (offPage(page, res.landedUrl)) break;
+          if (await offPage(page, res.landedUrl)) break;
           continue;
         }
         if (index === 0) {
@@ -457,7 +490,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
           }
           checkCaptureDeadline(deadline);
           if (res.reason === 'left-page') {
-            offPage(page, res.landedUrl);
+            await offPage(page, res.landedUrl);
             break;
           }
           recordStep(res, { loadMs, readMs: Date.now() - readStarted });
@@ -526,7 +559,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
     lastResult: result,
     ...(result === 'login-needed' && { signedInAccounts: [] }),
     lastBlockedPage: blocker?.page ?? null,
-    lastTimeout: timeout ? { page: timeout.page, detail: timeout.detail, diagnostics: timeout.diagnostics } : null,
+    lastTimeout: timeout ? { page: timeout.page, diagnostics: timeout.diagnostics } : null,
     ...(steps[0]?.ok && { lastSuccessAt: new Date().toISOString() }),
   }, Infinity, { ifPresent: previous !== undefined });
   // Report the timeout even if a storage operation from the capture is still settling.
@@ -534,7 +567,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
   else await updateStatus;
   const settings = await loadSettings();
   if (source !== 'one-click' && !followOnly && canSyncProgram(settings, program.id)) {
-    if (timedOut) notifyCaptureTimeout(program, timeout);
+    if (timedOut) notifyCaptureTimeout(program);
     if (blocker && previous?.lastBlockedPage !== blocker.page) notifyDialogBlock(program, blocker);
   }
   const { changes, added, removed } = runChanges(updates, todayISO(), settings);

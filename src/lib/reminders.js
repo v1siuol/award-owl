@@ -6,6 +6,7 @@
 
 import { amexMonthEnd } from './amex.js';
 import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
+import { discoverToActivate } from './discover.js';
 import { daysBetween, localDateOf, spanText } from './dates.js';
 import { memberText } from './mask.js';
 import { canSyncProgram, lastRefreshAt, programById } from './programs.js';
@@ -22,7 +23,7 @@ const leftText = (n, today, iso) => (n === 0 ? '今天到期' : `还剩 ${(today
 
 // auto: each site's refresh status, whose signedInAccounts say whether a stale account's site is
 // signed in as another account. due: how many reminders of each kind (award, points, amex-credits,
-// stale) are due today, sent before or not, for the debug log.
+// discover-activate, stale) are due today, sent before or not, for the debug log.
 export function dueReminders({ records, settings, notified, today, auto = {} }) {
   const log = { ...(notified || {}) };
   const notifications = [];
@@ -77,6 +78,15 @@ export function dueReminders({ records, settings, notified, today, auto = {} }) 
       const how = unsynced.length ? '点这里打开 Benefits 页看一眼。' : '';
       fire(`amex-credits|${r.accountKey}|${month}`, `${title}：本月额度快截止`,
         `${parts.join('；')}。${deadline} 截止（${leftText(left, today, deadline)}）。${how}`);
+    }
+
+    // A Discover card's 5% this quarter, read as not activated: once a quarter. Not activated, the
+    // quarter's categories earn the card's base rate only.
+    const activate = discoverToActivate(r, today);
+    if (activate) {
+      const what = `${activate.quarter.split(' ').pop()} 5% 返现${activate.categories ? `（${activate.categories}）` : ''}`;
+      fire(`discover-activate|${r.accountKey}|${activate.quarter}`, `${title}：本季 5% 还没激活`,
+        `${what}还没激活，不激活只有基础返现。点这里打开 Capital One 激活。`);
     }
 
     const base = lastRefreshAt(r) || r.capturedAt;

@@ -520,9 +520,9 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 .account-menu button.destructive { color: var(--critical); }
 .account > .muted.small { color: var(--muted); }
 
-.chase-cards { list-style: none; margin: 0; padding: 0; border-top: 0.5px solid var(--separator); }
-.chase-cards li + li { border-top: 0.5px solid var(--separator); }
-.chase-card-line { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.group-cards { list-style: none; margin: 0; padding: 0; border-top: 0.5px solid var(--separator); }
+.group-cards li + li { border-top: 0.5px solid var(--separator); }
+.card-line { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .flex-quarter { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px;
   padding: 4px 0 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .flex-quarter progress { width: 100%; height: 5px; appearance: none; }
@@ -531,13 +531,13 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
   text-overflow: ellipsis; white-space: nowrap; }
 .flex-quarter progress::-webkit-progress-bar { background: var(--fill-strong); border-radius: 99px; }
 .flex-quarter progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
-.chase-card-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chase-card-name + .chase-card-number { margin-left: -4px; flex-shrink: 0; }
-.chase-card-number { color: var(--muted); }
-.chase-card-points { margin-left: auto; font-weight: 600; }
-.chase-card-line .more { margin-right: 0; }
+.card-line-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-line-name + .card-line-number { margin-left: -4px; flex-shrink: 0; }
+.card-line-number { color: var(--muted); }
+.card-line-figure { margin-left: auto; font-weight: 600; }
+.card-line .more { margin-right: 0; }
 /* A card gone from Chase's list: its number and a grey note instead of a balance. */
-.chase-cards li.missing .chase-card-points { font-weight: 400; color: var(--muted); }
+.group-cards li.missing .card-line-figure { font-weight: 400; color: var(--muted); }
 
 /* Hover hint (see dom.js). */
 .tip {

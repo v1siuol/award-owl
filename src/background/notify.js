@@ -52,11 +52,9 @@ export async function runChecksUnlocked() {
 }
 export const runChecks = () => exclusive(runChecksUnlocked);
 
-// step: the run's timeout step, when there is one, says which page and where it stopped.
-export function notifyCaptureTimeout(program, step = null) {
-  const label = step && program.pages.find(({ page }) => page === step.page)?.label;
-  const where = step?.detail ? ` ${label ? `${label}：` : ''}${step.detail}` : '';
-  notify(`capture-timeout|${program.id}`, program.name, `${CAPTURE_TIMEOUT_ERROR}${where}`);
+// Where the run stopped is in the debug log (its `timeout` line), not in the notification.
+export function notifyCaptureTimeout(program) {
+  notify(`capture-timeout|${program.id}`, program.name, CAPTURE_TIMEOUT_ERROR);
 }
 
 export const notifyDialogBlock = (program, step) => notify(`dialog-blocked|${program.id}:${step.page}`,

@@ -18,8 +18,8 @@ function itemName(item) {
   return { name, value: item.balance != null ? shownNumber(item.balance) : value };
 }
 
-// One line: whose it is (the program's icon), the name, and how long is left. The date is in the
-// hover hint; a second line only for a deadline that isn't the expiry ("预订截止"). The member
+// One line: whose it is (the program's icon), the name, and how long is left; a click goes to its
+// card, which has the date. A second line only for a deadline that isn't the expiry ("预订截止"). The member
 // number only shows when the program has more than one account.
 function itemRow({ item, count, accountKey, programName, memberSuffix, program }, showMember) {
   const { name, value } = itemName(item);
@@ -30,7 +30,6 @@ function itemRow({ item, count, accountKey, programName, memberSuffix, program }
       type: 'button', class: `list-row expiry-summary-item ${item.urgency}`,
       'data-award-program': item.type !== 'points' ? program : null,
       'aria-label': `${name}${value ? ` ${value}` : ''}${count > 1 ? `，${count} 项` : ''}，${programName}，${date}，${badgeText(item)}。查看账户`,
-      'data-tip': `${programName}，${date}`,
       onclick: () => revealAccount(accountKey, item.id),
     },
     brandIcon(program, 24),
@@ -49,8 +48,7 @@ function nextNote(next) {
   if (!next) return null;
   const { name } = itemName(next.item);
   const left = spanText(ui.dashboard?.today, next.item.expiresAt);
-  return h('p', { class: 'group-note', 'data-award-program': next.item.type !== 'points' ? next.program : null,
-    'data-tip': `${next.programName}，${next.item.deadlineLabel || '到期'} ${next.item.expiresAt}` },
+  return h('p', { class: 'group-note', 'data-award-program': next.item.type !== 'points' ? next.program : null },
     `下一项：${name}${left ? `，${left}后${next.item.deadlineLabel || '到期'}` : ''}`);
 }
 

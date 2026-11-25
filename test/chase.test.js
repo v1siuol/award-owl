@@ -276,8 +276,8 @@ test('Chase totals group each full list and ignore a later single-card read', ()
   const secondRead = '2026-11-21T13:00:00.000Z';
   const legacyCards = parseChasePage({ url: CHASE.selectorUrl, capturedAt: firstRead,
     sectionMatches: sectionMatches(['...2468) 10,000 pts', '...0075) 250 pts', '...6004) 0 pts']) }).records;
-  assert.ok(legacyCards.every((record) => record.chaseGroupAt === firstRead));
-  for (const record of legacyCards) delete record.chaseGroupAt;
+  assert.ok(legacyCards.every((record) => record.groupAt === firstRead));
+  for (const record of legacyCards) delete record.groupAt;
   const otherLogin = parseChasePage({ url: CHASE.selectorUrl, capturedAt: secondRead,
     sectionMatches: sectionMatches(['...0987) 32,000 pts', '...5555) 200 pts']) }).records;
   const records = Object.fromEntries([...legacyCards, ...otherLogin].map((record) => [record.accountKey, record]));
@@ -292,7 +292,7 @@ test('Chase totals group each full list and ignore a later single-card read', ()
 });
 
 test("a card of another Chase sign-in with the same ending keeps its own record", () => {
-  const card = (ending, group, extra = {}) => ({ program: 'chase', accountKey: `chase:${ending}`, account: { memberSuffix: ending.split('-')[0] }, chaseGroupAt: group, ...extra });
+  const card = (ending, group, extra = {}) => ({ program: 'chase', accountKey: `chase:${ending}`, account: { memberSuffix: ending.split('-')[0] }, groupAt: group, ...extra });
   const read = (...endings) => endings.map((ending) => ({ program: 'chase', accountKey: `chase:${ending}`, account: { memberSuffix: ending } }));
   const keys = (stored, incoming) => chaseCardKeys(Object.fromEntries(stored.map((r) => [r.accountKey, r])), incoming).map((r) => r.accountKey);
   const first = [card('0075', 'g1'), card('1111', 'g1')];
@@ -311,7 +311,7 @@ test("a card of another Chase sign-in with the same ending keeps its own record"
 test('a card gone from its Chase list stays with its sign-in, marked, and is neither out of date nor another sign-in', () => {
   const card = (ending, at) => ({ program: 'chase', programName: 'Chase Ultimate Rewards', accountKey: `chase:${ending}`,
     account: { memberSuffix: ending, tier: null, status: null }, points: { balance: 100 }, awards: [], sourcePage: 'overview',
-    capturedAt: at, chaseGroupAt: at });
+    capturedAt: at, groupAt: at });
   let records = {};
   // As background/capture.js saves a list read.
   const read = (endings, at) => {
@@ -398,16 +398,16 @@ test("a Freedom Flex's own home is read for that card alone, without the card li
   const [flex] = read.records;
   assert.deepEqual([flex.accountKey, flex.points.balance, flex.chaseQuarterlyCard], ['chase:0075', 1_250, true]);
   assert.deepEqual([flex.chaseQuarterlyProgress.unit, flex.chaseQuarterlyProgress.value], ['cash', 12.34]);
-  assert.equal(flex.chaseGroupAt, undefined, 'the card stays in the group its list read gave it');
+  assert.equal(flex.groupAt, undefined, 'the card stays in the group its list read gave it');
   assert.equal(flexHome('0075').records[0].chaseQuarterlyProgress, undefined, 'no tracker: the balance alone');
   assert.equal(flexHome('2468').reason, 'wrong-card', 'Chase did not switch to the Flex');
   assert.equal(parseChasePage({ url: FLEX_HOME, textMatches: [], followCard: '0075' }).reason, 'balance-unavailable');
   assert.equal(chaseQuarterlyReads({ read: { links: [{ label: 'Choose Freedom Flex (...0075)', href: FLEX_HOME }] }, parsed: read }), null,
     'nothing more to read after it');
   // It keeps its group: merged into the stored card, the other cards untouched.
-  const stored = { ...flex, chaseGroupAt: '2026-11-22T11:59:00Z', chaseQuarterlyProgress: undefined, points: { balance: 1_000 } };
+  const stored = { ...flex, groupAt: '2026-11-22T11:59:00Z', chaseQuarterlyProgress: undefined, points: { balance: 1_000 } };
   const { records } = applyCapture({ 'chase:0075': stored }, [], flex);
-  assert.equal(records['chase:0075'].chaseGroupAt, '2026-11-22T11:59:00Z');
+  assert.equal(records['chase:0075'].groupAt, '2026-11-22T11:59:00Z');
   assert.equal(records['chase:0075'].points.balance, 1_250);
 });
 
@@ -447,7 +447,7 @@ test("a visit reads Chase in place: the card list as shown, or on a card's home 
 
 test("a card's home updates a card already stored, and only one: the list's sign-in decides between two", () => {
   const card = (key, group, extra = {}) => ({ program: 'chase', accountKey: key, account: { memberSuffix: key.split(':')[1].split('-')[0] },
-    chaseGroupAt: group, ...extra });
+    groupAt: group, ...extra });
   const records = Object.fromEntries([card('chase:2468', 'g1'), card('chase:0075', 'g1'), card('chase:0075-2', 'g2'),
     card('chase:6004', 'g1', { chaseMissingSince: '2026-11-01' })].map((r) => [r.accountKey, r]));
   assert.equal(chaseHomeCardKey(records, '2468'), 'chase:2468');

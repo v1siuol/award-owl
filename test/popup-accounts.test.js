@@ -33,8 +33,8 @@ const account = (program, suffix, extra = {}) => ({
   awards: [], sourcePage: 'overview', capturedAt: AT, ...extra,
 });
 const records = Object.fromEntries([
-  account('chase', '0075', { chaseGroupAt: AT }),
-  account('chase', '2468', { chaseGroupAt: AT }),
+  account('chase', '0075', { groupAt: AT }),
+  account('chase', '2468', { groupAt: AT }),
   account('hyatt', '1111A'),
   account('hyatt', '2222B'),
 ].map((record) => [record.accountKey, record]));

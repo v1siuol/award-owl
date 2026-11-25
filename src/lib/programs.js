@@ -41,6 +41,10 @@ import { boa } from './boa.js';
 //                 ({} for none), or null when it reads nothing there. A program with it never has a
 //                 visit read in a background tab (background/auto.js). Without it, a visit reads an
 //                 account page in place when it needs nothing opened, else in a background tab.
+// groupsCards:    one sign-in holds several cards, read together from one list (Chase's card list,
+//                 BofA's accounts overview, Capital One's summary). The cards saved from one list read
+//                 share record.groupAt: they are one sign-in (signed-in.js) and one card in the popup.
+// cardName(record): the card's name on its line in that card, or null.
 // refreshOnVisit: false for a site a visit never reads, in place or in a background tab: it is read
 //                 only when the user asks (background/auto.js registers no visit script there).
 
@@ -357,6 +361,8 @@ const chase = {
   // A visit reads the page in place, never in a background tab (chase.js chaseVisitInPlace).
   visitInPlace: chaseVisitInPlace,
   preferOpenTab: true,
+  groupsCards: true,
+  cardName: (record) => record.chaseCardName ?? null,
   tracksAwards: false,
   pointsNeverExpire: true,
   pointsNeverExpireLabel: '账户正常开放期间不过期',
@@ -381,6 +387,8 @@ const discover = {
   signedIn: discoverSignedIn,
   parse: parseDiscoverPage,
   balances: [{ key: 'discoverRewards', label: 'Discover Rewards', exportType: 'discover-rewards-balance', money: true }],
+  groupsCards: true,
+  cardName: (record) => record.cardName ?? null,
   tracksAwards: false,
   tracksPoints: false,
 };
@@ -420,6 +428,12 @@ export function pointsExpiryExempt(program, tier, points) {
   if (points?.expiryExempt === true) return true;
   const rule = program?.pointsNeverExpire;
   return typeof rule === 'function' ? rule(tier) : rule === true;
+}
+// The sign-in a card belongs to, for a program whose sign-in holds several cards (groupsCards): the
+// list read that saved it (a card saved without one is its own). Null for other programs.
+export function accountGroup(record) {
+  if (!programById(record?.program)?.groupsCards) return null;
+  return `${record.program}@${record.groupAt ?? record.capturedAt ?? record.accountKey}`;
 }
 export const lastRefreshAt = (record) =>
   programById(record.program)?.tracksAwards === false ? record.capturedAt : record.awardsCapturedAt;

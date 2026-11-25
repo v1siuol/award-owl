@@ -76,8 +76,11 @@ export async function readPage(options = {}) {
   const searchRoot = (host) => host ? document.querySelector(host)?.shadowRoot : document;
   // Each condition readPage waits on, as found right now (a condition not configured is left out),
   // so a log can tell a renamed element from a slow page or a sign-in form.
+  // With `selectorText`, any element the selector matches whose text matches: a page can list
+  // several (chase.com's benefit tiles, the hotel credit's not first among them).
   const readyChecks = () => {
-    const element = searchRoot(options.ready?.shadowHost)?.querySelector(readySelector);
+    const elements = [...(searchRoot(options.ready?.shadowHost)?.querySelectorAll(readySelector) || [])];
+    const element = (readyValue && elements.find((el) => readyValue.test(el.textContent.trim()))) || elements[0];
     const checks = { element: Boolean(element) };
     if (readyValue) checks.elementText = Boolean(element && readyValue.test(element.textContent.trim()));
     if (readyText) checks.text = readyText.test(bodyText());
@@ -120,7 +123,8 @@ export async function readPage(options = {}) {
   let ready = hasAccountData();
   if (ready) progress.dataAt ??= Date.now();
   stage('settle');
-  if (!options.readOnly) await settle(600, 3000);
+  // settle false: what `ready` waited for is all the read needs, so no wait for the page to go quiet.
+  if (!options.readOnly && options.settle !== false) await settle(600, 3000);
 
   // A click bubbles up to any link around the element, also across a shadow root's host, so
   // every enclosing <a> (HTML or SVG, whose tagName is lowercase) must be a non-navigating one.
@@ -363,7 +367,9 @@ export async function readPage(options = {}) {
       while (!loaded() && Date.now() - clickedAt < 8000) await sleep(250);
       if (!loaded()) ready = false;
       else if (!existing) opened += 1;
-      await settle(500, 3000);
+      // A panel whose content the spec names is read as soon as that content shows: a busy page
+      // (chase.com) need not go quiet first.
+      if (!(spec.content && loaded())) await settle(500, 3000);
     }
 
     const startUrl = location.href;
@@ -465,9 +471,29 @@ export async function readPage(options = {}) {
           if (label.test(text) && address.test(href) && !links.some((item) => item.href === href)) links.push({ label: text, href });
         }
       };
-      const rows = Math.max(0, ...Object.values(sectionMatches).map((list) => list.length));
+      // wait false: the page has no link per row (Chase's home), so none is waited for.
+      const rows = options.snapshotLinks.wait === false ? 0 : Math.max(0, ...Object.values(sectionMatches).map((list) => list.length));
       readLinks();
       for (const until = Date.now() + 3000; links.length < rows && Date.now() < until && onExpectedPage(); readLinks()) await sleep(250);
+      if (!onExpectedPage()) return null;
+    }
+    // A list the page's own site serves as JSON (an array of objects): only the named fields of each
+    // item come back, and null when it does not answer in a few seconds.
+    let json = null;
+    if (options.snapshotJson) {
+      const { id, url, fields } = options.snapshotJson;
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), limitWait(5000));
+      try {
+        const res = await fetch(new URL(url, location.origin), { credentials: 'include', headers: { accept: 'application/json' }, signal: abort.signal });
+        const data = res.ok ? await res.json() : null;
+        json = { [id]: Array.isArray(data) ? data.filter((item) => item && typeof item === 'object')
+          .map((item) => Object.fromEntries(fields.filter((key) => ['string', 'number'].includes(typeof item[key])).map((key) => [key, item[key]]))) : null };
+      } catch {
+        json = { [id]: null };
+      } finally {
+        clearTimeout(timer);
+      }
       if (!onExpectedPage()) return null;
     }
     const result = {
@@ -480,6 +506,7 @@ export async function readPage(options = {}) {
       ...(options.snapshotHeadings?.length && { sections }),
       ...(Object.keys(sectionMatches).length && { sectionMatches }),
       ...(options.snapshotLinks && { links }),
+      ...(json && { json }),
       ...(points && { pointsBalance: balance > 0 ? balance : confirmedBalance }),
       ready,
       checks: readyChecks(),

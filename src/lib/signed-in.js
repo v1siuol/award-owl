@@ -3,12 +3,13 @@
 // signed-in read got (signedInAccounts, account keys), and a card can tell whether it is the one.
 // Pure: no chrome.* here.
 //
-// A sign-in is one account, or for Chase the cards of one sign-in: the group of cards saved from
-// one list read (chaseAccountGroup). Only accounts with a member number take part: a site that
+// A sign-in is one account, or for a program whose sign-in holds several cards (programs.js
+// groupsCards: Chase, BofA, Discover) the cards saved from one list read (accountGroup). Only accounts with a member number take part: a site that
 // shows none (Bilt) keeps one record.
 
-import { CHASE, chaseAccountGroup, listed } from './chase.js';
+import { listed } from './chase.js';
 import { compatibleMemberSuffix } from './member-suffix.js';
+import { accountGroup, programById } from './programs.js';
 
 const parts = (key) => {
   const at = String(key).indexOf(':');
@@ -31,13 +32,13 @@ export function sameAccount(a, b) {
 export const signedInKeys = (records) =>
   [...new Set(records.filter((record) => record?.account?.memberSuffix).map((record) => record.accountKey))];
 
-// The program's sign-ins among the stored accounts: lists of accounts (one each, or Chase's groups).
+// The program's sign-ins among the stored accounts: lists of accounts (one each, or a group's cards).
 // A Chase card gone from its list (chase.js markMissingChaseCards) is nobody's sign-in any more.
 export function loginsOf(program, accounts) {
   const mine = accounts.filter((acc) => acc.program === program?.id && acc.account?.memberSuffix && listed(acc));
-  if (program?.id !== CHASE.id) return mine.map((acc) => [acc]);
+  if (!programById(program?.id)?.groupsCards) return mine.map((acc) => [acc]);
   const groups = new Map();
-  for (const acc of mine) groups.set(chaseAccountGroup(acc), [...(groups.get(chaseAccountGroup(acc)) || []), acc]);
+  for (const acc of mine) groups.set(accountGroup(acc), [...(groups.get(accountGroup(acc)) || []), acc]);
   return [...groups.values()];
 }
 
@@ -53,8 +54,8 @@ export function namingAccount(login, accounts) {
 }
 
 // Whether a program's cards are told apart by who is signed in: two or more stored sign-ins.
-// BoA and Amex: one sign-in holds several cards, each read by its own page, so cards are not sign-ins.
-export const tellsAccountsApart = (program, accounts) => !['boa', 'amex'].includes(program?.id) && loginsOf(program, accounts).length > 1;
+// Amex: a read gets only the card picked on the site, so its cards are not told apart by sign-in.
+export const tellsAccountsApart = (program, accounts) => program?.id !== 'amex' && loginsOf(program, accounts).length > 1;
 
 // A sign-in got by a read of `keys`.
 const isIn = (login, keys) => login.some((acc) => keys.some((key) => sameAccount(key, acc.accountKey)));

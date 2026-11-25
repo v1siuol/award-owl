@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { captureChanges } from '../src/lib/capture-changes.js';
-import { DISCOVER, discoverQuarterlyReads, discoverRewardsUrl, isDiscoverOverview, isDiscoverQuarterly, parseDiscoverPage } from '../src/lib/discover.js';
+import { DISCOVER, discoverQuarterlyReads, discoverToActivate, discoverRewardsUrl, isDiscoverOverview, isDiscoverQuarterly, parseDiscoverPage } from '../src/lib/discover.js';
 import { maskRecords } from '../src/lib/mask.js';
+import { dueReminders } from '../src/lib/reminders.js';
+import { normalizeSettings } from '../src/lib/store.js';
 
 const summary = readFileSync(new URL('./fixtures/discover-overview.html', import.meta.url), 'utf8');
 const rewards = readFileSync(new URL('./fixtures/discover-quarterly.html', import.meta.url), 'utf8');
@@ -75,4 +77,20 @@ test('Discover saves a rewards page only for the Discover card it shows', () => 
   assert.equal(read(rewards, { followCard: '5678' }).reason, 'card-mismatch');
   assert.equal(read(rewards.replace('…4321', '…')).reason, 'missing-member');
   assert.equal(read(rewards.replace('alt="Discover it"', 'alt="Venture"')).reason, 'not-discover');
+});
+
+test('a Discover card read as not activated this quarter gets one reminder that quarter', () => {
+  const inactive = read(rewards.replace('cashback-calendar-tile__current-activated', 'cashback-calendar-tile__current')).record;
+  const settings = normalizeSettings({ syncPrograms: ['discover'] });
+  const remind = (record, day = today, notified) => dueReminders({ records: { [record.accountKey]: record }, settings, notified, today: day });
+  const first = remind(inactive);
+  assert.deepEqual(first.notifications, [{
+    id: 'discover-activate|discover:4321|2026 Q4', title: 'Discover 尾号 4321：本季 5% 还没激活',
+    message: 'Q4 5% 返现（Restaurants, entertainment and utilities）还没激活，不激活只有基础返现。点这里打开 Capital One 激活。',
+  }]);
+  assert.equal(remind(inactive, '2026-12-01', first.notified).notifications.length, 0, 'once a quarter');
+  // Activated, or a reading from an earlier quarter: nothing to say.
+  assert.equal(discoverToActivate(read().record, today), null);
+  assert.equal(discoverToActivate(inactive, '2027-01-05'), null);
+  assert.equal(remind(inactive, '2027-01-05').notifications.filter(({ id }) => id.startsWith('discover-activate|')).length, 0);
 });

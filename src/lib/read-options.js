@@ -10,6 +10,8 @@
 //                  matches (and its text matches `selectorText`), or the page text matches
 //                  `text`; with `all`, both must hold
 // signedOut        selector that, once present, ends the wait early (a sign-in form)
+// settle           false: skip waiting for the page to go quiet once `ready` holds (default true),
+//                  for a page whose `ready` element is all the read needs before opening it
 // open             [{ selector, text, waitFor?, panelTitle?, titleSelector?, scope?, content?,
 //                  shadowHost?, optional?, requireVisible?, field?, close?, closeText?, snapshot? }]: buttons to click
 //                  first, for content rendered only on demand. `field` names what the panel holds
@@ -18,9 +20,10 @@
 // open.snapshot    { id, host, row, text }: within the panel, return one match of `text`
 //                  per `row` in the list, once every row has a value and the list is stable
 // snapshotList     the same list snapshot from the page itself, including open shadow roots
-// snapshotLinks    { selector, label, href }: return [{ label, href }] for the links (open shadow
+// snapshotLinks    { selector, label, href, wait? }: return [{ label, href }] for the links (open shadow
 //                  roots included) whose aria-label (else text) matches `label` and whose address
-//                  matches `href`, for a page that lists where its items lead (Chase's cards)
+//                  matches `href`, for a page that lists where its items lead (Chase's cards); up
+//                  to 3 seconds are given for one link per listed row, unless `wait` is false
 // shadowHost       selector of an open shadow root's host containing the ready element or opener
 // expand           click "Show more / Load more" controls (default true)
 // expandSelector   the expand controls, when not the usual buttons inside <main>
@@ -31,6 +34,9 @@
 // snapshotMeter    { label, context, text }: progress phrases and the numeric meter near a matching label, before panels open
 // snapshotSelector return only these elements' HTML instead of the whole body
 // snapshotHeadings [{ id, title, content }]: also return the text of the sections under matching headings
+// snapshotJson     { id, url, fields }: also fetch `url` (a path on the page's own site) as JSON, an
+//                  array of objects, and return { json: { [id]: [only `fields` of each item] } }
+//                  (null when it does not answer)
 // snapshotReadyText return only the visible text matched by ready.text, omitting the page HTML
 // deepText         the page text (ready.text, snapshotReadyText) also takes in open shadow roots
 // readOnly         set by the worker for a balance-only read: nothing is opened or clicked
@@ -78,6 +84,7 @@ const OPTIONS = {
   readyMs: isNumber,
   ready: shape(READY),
   signedOut: isString,
+  settle: isBool,
   open: list(shape(OPEN)),
   expand: isBool,
   expandSelector: isString,
@@ -88,7 +95,9 @@ const OPTIONS = {
   snapshotSelector: isString,
   snapshotHeadings: list(shape(HEADING)),
   snapshotList: isListSnapshot,
-  snapshotLinks: (v) => shape({ selector: isString, label: isPattern, href: isPattern })(v) && isString(v.selector) && isPattern(v.label) && isPattern(v.href),
+  snapshotLinks: (v) => shape({ selector: isString, label: isPattern, href: isPattern, wait: isBool })(v) && isString(v.selector) && isPattern(v.label) && isPattern(v.href),
+  snapshotJson: (v) => shape({ id: isString, url: (u) => isString(u) && u.startsWith('/') && !u.startsWith('//'), fields: list(isString) })(v)
+    && isString(v.id) && isString(v.url) && Array.isArray(v.fields) && v.fields.length > 0,
   snapshotReadyText: isBool,
   deepText: isBool,
   readOnly: isBool,

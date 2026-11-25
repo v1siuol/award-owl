@@ -131,7 +131,9 @@ function parseSummary({ html, capturedAt, today, anchors }) {
   }
   const quarter = quarterOf(today);
   const records = cards.map(({ suffix, name, balance }) => {
-    const fields = balance ? { credits: { discoverRewards: { balance, capturedAt } } } : {};
+    // groupAt: the cards of one sign-in, shown as one card (programs.js groupsCards).
+    const fields = { groupAt: capturedAt, cardName: name.replace(/[®℠™]/g, '').replace(/\s+/g, ' ').trim(),
+      ...(balance && { credits: { discoverRewards: { balance, capturedAt } } }) };
     if (NO_CALENDAR.test(name)) {
       fields.discoverQuarterlyCard = false;
       fields.discoverQuarterly = { quarter, capturedAt, status: 'ineligible' };
@@ -169,4 +171,13 @@ export function parseDiscoverPage({ url, html = '', capturedAt = new Date().toIS
 export function discoverQuarterlyReads({ parsed }) {
   const pages = (parsed?.cards || []).map(({ id, suffix }) => ({ url: discoverRewardsUrl(id), card: suffix }));
   return pages.length ? { pages, back: null } : null;
+}
+
+// A card whose 5% calendar was read this quarter as not activated: { quarter, categories }, for its
+// once-a-quarter reminder (reminders.js). Null otherwise: activated, not eligible, or not read yet
+// this quarter (a refresh reads every card's calendar; the stale reminder covers one long unread).
+export function discoverToActivate(record, today) {
+  const progress = record?.program === DISCOVER.id ? record.discoverQuarterly : null;
+  if (progress?.status !== 'inactive' || !today || progress.quarter !== quarterOf(today)) return null;
+  return { quarter: progress.quarter, categories: progress.categories || null };
 }

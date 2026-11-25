@@ -49,7 +49,7 @@ function startView() {
     step('1', '选择要显示和同步的网站'),
     programSwitches({ indent: true }),
     // Refresh on visit is on by default: say so before it first happens.
-    step('2', '在 Chrome 里登录这些网站', '之后你访问这些网站、并且已登录时，插件会顺手刷新数据（不点也不滚动你正在看的页面）。可在「设置 › 自动刷新」关闭。'),
+    step('2', '在 Chrome 里登录这些网站', '之后你访问这些网站、并且已登录时，插件会顺手刷新数据。可在「设置 › 自动刷新」关闭。'),
     h('div', { class: 'list-row step' },
       h('span', { class: 'step-no', 'aria-hidden': 'true' }, '3'),
       h('button', { class: 'primary', disabled: !chosen || ui.busy || ui.savingPrograms, onclick: () => oneClick(null, 'setup') }, '开始抓取')));

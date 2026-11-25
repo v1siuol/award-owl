@@ -10,13 +10,14 @@ import { BILT } from '../src/lib/bilt.js';
 import { CHASE, CHASE_LOGIN_KEY } from '../src/lib/chase.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
+import { IHG } from '../src/lib/ihg.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
 import { accountIssue } from '../src/lib/next-step.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS, programById } from '../src/lib/programs.js';
 
 import {
-  PAGES, REDIRECTS, USER_TAB, activate, alarmSettings, cleared, contentScripts, fake, injections, leavesTo, local, movesOn,
+  PAGES, REDIRECTS, USER_TAB, activate, alarmSettings, cleared, contentScripts, fake, hangsTo, injections, leavesTo, local, movesOn,
   notifications, partialOn, readAll, reset, send, session, slowPages, tabEvent, tabRemoved, tabs
 } from '../test-support/fake-chrome.js';
 import { useInstantClock } from '../test-support/instant-clock.js';
@@ -187,6 +188,42 @@ test('a visit refresh waits for the sign-in, and runs as soon as the user has si
     fake.signedIn = async () => true;
     tabs.delete(home.id);
     await tabRemoved(home.id);
+    await send({ type: 'saveSettings', settings: { autoCapture: false } });
+  }
+});
+
+test('a visit to BofA or Amex reads the site in a background tab, as for any site; Amex\'s Benefits page in place', async () => {
+  await readAll();
+  const long = '2019-06-01T00:00:00.000Z';
+  const settle = async (done) => {
+    for (let i = 0; i < 300 && !done(); i += 1) await new Promise(setImmediate);
+  };
+  const reads = (url) => injections.filter((read) => read.url === url).length;
+  const { records, autoRefresh } = local.dump();
+  for (const record of Object.values(records)) if (['boa', 'amex'].includes(record.program)) record.capturedAt = long;
+  await local.set({ records, autoRefresh: { ...autoRefresh, boa: { lastAttemptAt: long, lastResult: 'ok' }, amex: { lastAttemptAt: long, lastResult: 'ok' } } });
+  await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  const boa = programById('boa');
+  const amex = programById('amex');
+  // A card's Rewards page in the user's tab: the whole run, from the overview, in a background tab.
+  const page = { id: fake.nextTab++, url: 'https://secure.bankofamerica.com/customer/myrewards/points/landing.go', status: 'complete', active: true };
+  const dashboard = { id: fake.nextTab++, url: 'https://global.americanexpress.com/dashboard', status: 'complete', active: true };
+  tabs.set(page.id, page);
+  tabs.set(dashboard.id, dashboard);
+  const [overview, benefits] = [reads(boa.openUrl), reads(amex.openUrl)];
+  try {
+    await tabEvent(page.id, { status: 'complete' }, { ...page });
+    await settle(() => reads(boa.openUrl) > overview);
+    assert.equal(reads(boa.openUrl), overview + 1, 'BofA: the overview is read in a background tab');
+    assert.notEqual(local.dump().autoRefresh.boa.lastAttemptAt, long);
+    await tabEvent(dashboard.id, { status: 'complete' }, { ...dashboard });
+    await settle(() => reads(amex.openUrl) > benefits);
+    assert.equal(reads(amex.openUrl), benefits + 1, 'Amex: another page sends a read of Benefits to a background tab');
+  } finally {
+    for (const tab of [page, dashboard]) {
+      tabs.delete(tab.id);
+      await tabRemoved(tab.id);
+    }
     await send({ type: 'saveSettings', settings: { autoCapture: false } });
   }
 });
@@ -716,6 +753,43 @@ test("an account whose tier progress is not tracked skips the page read only for
   assert.equal(hyatt().progressOff, undefined);
   const res = await send({ type: 'oneClick', programIds: ['hyatt'] });
   assert.deepEqual(res.results[0].steps.map(({ page }) => page), ['awards', 'activity', 'overview']);
+});
+
+test('an account page that moves itself to the sign-in page while it is read: signed out at once, not a timeout', async () => {
+  // IHG, signed out: its account page loads, then sends the tab to the sign-in page, and Chrome
+  // never answers the read.
+  hangsTo.set(IHG.overviewUrl, 'https://www.ihg.com/rewardsclub/us/en/sign-in/?fwdest=%2Frewardsclub%2Fus%2Fen%2Faccount-mgmt%2Fhome');
+  await send({ type: 'setSyncPrograms', programIds: ['ihg'] });
+  try {
+    const started = Date.now();
+    const res = await send({ type: 'oneClick' });
+    assert.equal(res.results[0].result, 'login-needed');
+    assert.match(res.results[0].steps[0].error, /要求重新登录/);
+    assert.ok(Date.now() - started < 5000);
+  } finally {
+    hangsTo.clear();
+    await send({ type: 'setSyncPrograms', programIds: PROGRAMS.map((p) => p.id) });
+  }
+});
+
+test("Bilt sending its account page elsewhere on the site: signed out when no one shows signed in there", async () => {
+  // Bilt, signed out, sends Personal information to Neighborhood Benefits, not to a sign-in page.
+  REDIRECTS[BILT.profileUrl] = 'https://www.bilt.com/rewards/neighborhood';
+  await send({ type: 'setSyncPrograms', programIds: ['bilt'] });
+  try {
+    fake.signedIn = async () => false;
+    const out = await send({ type: 'oneClick' });
+    assert.equal(out.results[0].result, 'login-needed');
+    assert.match(out.results[0].steps[0].error, /要求重新登录/);
+    // Signed in there, the page itself did not open: said as such.
+    fake.signedIn = async () => true;
+    const moved = await send({ type: 'oneClick' });
+    assert.equal(moved.results[0].steps[0].reason, 'page-redirect');
+  } finally {
+    fake.signedIn = async () => true;
+    delete REDIRECTS[BILT.profileUrl];
+    await send({ type: 'setSyncPrograms', programIds: PROGRAMS.map((p) => p.id) });
+  }
 });
 
 test('a run sent to a sign-in page stops at once, without waiting for that page to load', async () => {

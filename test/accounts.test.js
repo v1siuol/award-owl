@@ -65,7 +65,7 @@ test('a sign-in to add another account waits for any account but the one signed 
 });
 
 test('a Chase sign-in whose last read was one card\'s own page still counts as all its cards', () => {
-  const card = (key, group) => ({ program: 'chase', accountKey: key, account: { memberSuffix: key.slice(6, 10) }, chaseGroupAt: group });
+  const card = (key, group) => ({ program: 'chase', accountKey: key, account: { memberSuffix: key.slice(6, 10) }, groupAt: group });
   const records = {
     'chase:1111': card('chase:1111', 'A'), 'chase:2222': card('chase:2222', 'A'), 'chase:3333': card('chase:3333', 'A'),
     'chase:1111-2': card('chase:1111-2', 'B'), 'chase:4444': card('chase:4444', 'B'),
@@ -94,7 +94,7 @@ test('an old account whose site is signed in as another one asks for the switch'
   assert.deepEqual([step.action.type, step.action.expect, step.action.label, step.action.prominent], ['login', 'hyatt:2222B', '切换账户并抓取', true]);
   // Signed in as that one (or nobody known): the usual refresh.
   const readable = nextStep({ dashboard: { ...dashboard, auto: { hyatt: { lastResult: 'ok', signedInAccounts: ['hyatt:2222B'] } } } });
-  assert.deepEqual([readable.kind, readable.action.label], ['stale', '全部刷新']);
+  assert.deepEqual([readable.kind, readable.action.label, readable.action.programIds], ['stale', '刷新', ['hyatt']]);
 });
 
 test('refresh on visit goes by the account a read would get, and by any account when that is unknown', () => {

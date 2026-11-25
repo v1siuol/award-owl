@@ -53,14 +53,14 @@ function headerView() {
       // run turns that card's icon).
       canRefresh ? h('button', {
         type: 'button', class: `ghost icon-button refresh-button${allRun ? ' spinning' : ''}`, disabled: ui.busy || ui.savingPrograms,
-        onclick: () => oneClick(), 'aria-label': ui.busy ? '正在抓取' : '一键抓取全部网站', 'data-tip': ui.busy ? '正在抓取…' : '一键抓取全部网站',
+        onclick: () => oneClick(), 'aria-label': ui.busy ? '正在抓取' : '一键抓取全部网站',
       }, icon('refresh')) : null,
       // Hides member numbers, balances and amounts (and masks exports); the crossed-out eye says they are.
       h('button', {
         type: 'button', class: `ghost icon-button${ui.masked ? ' on' : ''}`, 'aria-pressed': String(ui.masked), onclick: () => setMasked(!ui.masked),
         'aria-label': ui.masked ? '显示数字' : '隐藏数字',
       }, icon(ui.masked ? 'eye-off' : 'eye')),
-      h('button', { type: 'button', class: 'ghost icon-button nav-settings', 'aria-label': '设置', 'data-tip': '设置', onclick: () => go('settings') }, icon('gear')),
+      h('button', { type: 'button', class: 'ghost icon-button nav-settings', 'aria-label': '设置', onclick: () => go('settings') }, icon('gear')),
     ),
   );
 }

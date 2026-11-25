@@ -67,3 +67,33 @@ test('a list read picks each Sapphire Preferred\'s benefits when its credit is d
   assert.equal(chaseQuarterlyReads({ read: { links: [] }, parsed: { records: [] }, saved: [card('2468', 'Sapphire Preferred')] }), null,
     'no link, no account index');
 });
+
+// Chase sends the card list to a card's home once a card is chosen; its chooser has radio buttons,
+// not links. The other cards' indexes come from Chase's own list of them, and the card home shows
+// from its own links (checked live, November 2026).
+test('on a card home, the account indexes come from Chase\'s list of the other cards and the card\'s own links', () => {
+  const card = (suffix, name) => ({ program: 'chase', account: { memberSuffix: suffix }, chaseCardName: name });
+  const otherAccounts = [{ accountIndex: '100000002', shortAccountNumber: '2468' }, { accountIndex: '100000003', shortAccountNumber: '6004' }];
+  const redeem = { label: 'Redeem now', href: `${CHASE.overviewUrl.replace('/home', '')}/redeem?AI=100000001` };
+  const pick = (read, activeCard, saved) => chaseQuarterlyReads({ read, parsed: { records: [], activeCard }, saved, today: '2026-11-22' });
+  assert.deepEqual(pick({ links: [redeem], json: { otherAccounts } }, '0075', [card('2468', 'Sapphire Preferred')]).pages,
+    [{ url: chaseBenefitsUrl('100000002'), card: '2468', page: 'benefits', open: true }], 'another card: from the list');
+  const shown = [{ accountIndex: '100000001', shortAccountNumber: '0075' }, { accountIndex: '100000003', shortAccountNumber: '6004' }];
+  const own = { ...redeem, href: redeem.href.replace('100000001', '100000002') };
+  assert.deepEqual(pick({ links: [own], json: { otherAccounts: shown } }, '2468', [card('2468', 'Sapphire Preferred')]).pages,
+    [{ url: chaseBenefitsUrl('100000002'), card: '2468', page: 'benefits', open: true }], 'the card home shows: from its own links');
+  assert.equal(pick({ links: [own, redeem], json: { otherAccounts: [] } }, '2468', [card('2468', 'Sapphire Preferred')]), null,
+    'two indexes on the page and none named: neither is taken');
+  assert.equal(pick({ links: [], json: { otherAccounts: null } }, '0075', [card('2468', 'Sapphire Preferred')]), null, 'the list did not answer');
+});
+
+test('the change lines say a hotel credit read used up, which leaves no entry, and when it is used up later', async () => {
+  const { captureChangeDetails } = await import('../src/lib/capture-changes.js');
+  const card = (credit) => ({ program: 'chase', accountKey: 'chase:2468', account: { memberSuffix: '2468' }, awards: [],
+    ...(credit && { credits: { chaseHotelCredit: { max: 100, renewsAt: '2027-07-28', capturedAt, ...credit } } }) });
+  const lines = (before, after) => captureChangeDetails({ before, after }, '2026-11-22', {}).changes;
+  assert.deepEqual(lines(card(), card({ earned: 100, entries: [] })), ['Chase Travel 酒店额度已用完（$100.00 / $100.00，2027-07-28 重置）']);
+  assert.deepEqual(lines(card({ earned: 100, entries: [] }), card({ earned: 100, entries: [] })), [], 'read again, the same');
+  const some = parseHotelCredit(detail, capturedAt);
+  assert.deepEqual(lines(card(some), card({ earned: 100, entries: [] })), ['Chase Travel 酒店额度已用完（$100.00 / $100.00，2027-07-28 重置）']);
+});

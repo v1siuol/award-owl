@@ -31,11 +31,11 @@ test('a December bar read in January is last year\'s; a page without a card or t
   assert.equal(amex.parse({ url: 'https://global.americanexpress.com/dashboard', html: page, capturedAt }).reason, 'not-account-page');
 });
 
-test('Amex pages: only the Benefits page is read, in place on a visit; masking blanks the amounts', () => {
+test('Amex pages: only the Benefits page is read; masking blanks the amounts', () => {
   assert.equal(amex.isAccountPage('https://global.americanexpress.com/card-benefits/view-all/'), true);
   assert.equal(amex.isAccountPage('https://global.americanexpress.com/dashboard'), false);
-  assert.deepEqual(amex.visitInPlace(amex.openUrl), {});
-  assert.equal(amex.visitInPlace('https://global.americanexpress.com/dashboard'), null);
+  // No visitInPlace: a visit to Benefits reads it in place, any other page reads it in a background tab (auto.js).
+  assert.equal(amex.visitInPlace, undefined);
   assert.deepEqual(readOptionsProblems(amex.readOptions(amex.openUrl)), []);
   assert.equal(amexShortName('The Platinum Card® from American Express'), 'Platinum');
   assert.equal(amexShortName('American Express® Gold Card'), 'Gold');
@@ -90,4 +90,15 @@ test('a card\'s monthly credits get one reminder a month once 7 days are left; o
   assert.equal(amexMonthEnd(noMonth['amex:12345'], '2026-12-26'), null);
   assert.equal(dueReminders({ records: noMonth, settings: amexSettings, today: '2026-12-26' }).notifications
     .filter(({ id }) => id.startsWith('amex-credits|')).length, 0);
+});
+
+test('the change lines say each Amex credit as read for its month, and how much more was used', async () => {
+  const { captureChangeDetails } = await import('../src/lib/capture-changes.js');
+  const card = (credits) => ({ program: 'amex', accountKey: 'amex:12345', account: { memberSuffix: '12345' }, awards: [], amexCredits: credits });
+  const dining = (value, month = '2026-11') => ({ name: '$300 Brilliant Dining Credit', value, max: 25, month, capturedAt: '2026-11-22T12:00:00.000Z' });
+  const lines = (before, after) => captureChangeDetails({ before, after }, '2026-11-22', {}).changes;
+  assert.deepEqual(lines(undefined, card([dining(10)])), ['Brilliant Dining Credit $10.00 / $25.00']);
+  assert.deepEqual(lines(card([dining(10)]), card([dining(25)])), ['Brilliant Dining Credit $10.00 → $25.00']);
+  assert.deepEqual(lines(card([dining(25)]), card([dining(25)])), []);
+  assert.deepEqual(lines(card([dining(25, '2026-10')]), card([dining(0)])), ['Brilliant Dining Credit $0.00 / $25.00'], 'a new month starts over');
 });

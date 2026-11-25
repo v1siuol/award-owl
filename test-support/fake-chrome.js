@@ -126,6 +126,7 @@ export const blockedOn = new Map(); // url -> fields readPage reports as covered
 export const panelsOn = new Map([[CHASE.overviewUrl, ['Sapphire Preferred (...2468), 36,842 pts']]]);
 export const partialOn = new Set(); // urls whose award list a passive read sees only in part ("Show more")
 export const leavesTo = new Map(); // url -> where the page sends the tab while it is read (readPage then answers nothing)
+export const hangsTo = new Map(); // url -> where the page sends the tab while it is read, Chrome never answering the read
 export const movesOn = new Map(); // url -> where the page moves the tab by itself a moment after loading (Bilt's settings)
 // url -> the links readPage's snapshotLinks finds there (Chase's cards, BoA's overview)
 export const linksOn = new Map([[boa.openUrl, [boaCardLink(BOA_CARD), boaCardLink(BOA_CARD)]]]);
@@ -228,6 +229,14 @@ globalThis.chrome = {
         Object.assign(tabs.get(target.tabId), { url: leavesTo.get(url), status: 'complete' });
         return [{ result: null }];
       }
+      if (hangsTo.has(url)) {
+        const tab = tabs.get(target.tabId);
+        setTimeout(() => {
+          Object.assign(tab, { url: hangsTo.get(url), status: 'complete' });
+          tabEvent(target.tabId, { status: 'loading', url: tab.url }, { ...tab });
+        }, 10);
+        return new Promise(() => {});
+      }
       openedOn.set(url, args[0].open?.length ?? 0);
       injections.push({ id: target.tabId, url, expectedPage: args[0].expectedPage, passive: args[0].passive, expand: args[0].expand,
         anchors: args[0].anchors?.map(({ id }) => id), readyText: args[0].ready?.text });
@@ -325,7 +334,7 @@ export async function reset({ programs = PROGRAMS.map(({ id }) => id) } = {}) {
   Object.assign(fake, FAKE_DEFAULTS, { nextTab });
   tabs.clear();
   tabs.set(USER_TAB.id, { ...USER_TAB });
-  for (const collection of [blockedOn, partialOn, leavesTo, movesOn, linksOn, metersOn, openedOn, slowPages, cleared, alarmSettings]) {
+  for (const collection of [blockedOn, partialOn, leavesTo, hangsTo, movesOn, linksOn, metersOn, openedOn, slowPages, cleared, alarmSettings]) {
     collection.clear();
   }
   panelsOn.clear();

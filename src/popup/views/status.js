@@ -38,7 +38,7 @@ export function statusView(s) {
   return h('section', { class: `status ${s.kind}`, role: 'status' },
     h('div', { class: 'status-head' },
       h('p', null, shownText(s.text)),
-      running ? null : h('button', { class: 'status-close', 'aria-label': '关闭', 'data-tip': '关闭', onclick: closeStatus }, '×')),
+      running ? null : h('button', { class: 'status-close', 'aria-label': '关闭', onclick: closeStatus }, '×')),
     running ? h('progress', { class: 'progress', max: 1, value: s.progress }) : null,
     s.details?.length ? h('ul', null, s.details.filter(Boolean).map(line)) : null,
     actions?.length

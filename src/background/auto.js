@@ -111,9 +111,11 @@ async function checkVisit(tabId, url) {
   // A program may say itself what a visit reads in place (programs.js visitInPlace: options for the
   // read, or null for a page that is not read there); a page it does not read in place is left to
   // a read in a background tab (onSiteVisit). Without it: an account page that needs nothing
-  // opened, of a program whose other pages need not know the member first.
+  // opened, of a program whose other pages need not know the member first, and that reads no other
+  // pages after it (followUp: BofA's and Discover's cards are read from the list, in a background tab).
   const inPlace = program.visitInPlace ? program.visitInPlace(url)
-    : program.isAccountPage(url) && !program.readOptions(url).open && !program.pages.some((page) => page.requiresOverviewMember) ? {} : null;
+    : program.isAccountPage(url) && !program.readOptions(url).open && !program.followUp &&
+      !program.pages.some((page) => page.requiresOverviewMember) ? {} : null;
   if (inPlace) await onAccountPageVisit(tabId, program, url, inPlace);
   else if (!program.visitInPlace) await onSiteVisit(tabId, program);
 }

@@ -94,7 +94,8 @@ test('Chase resumes on the account selector and saves every card with visit refr
     assert.equal(tabs.get(tabId).active, true);
     const resumed = session.dump().lastOneClick.results.find((r) => r.programId === 'chase');
     assert.equal(resumed.ok, true);
-    assert.deepEqual(resumed.changes, ['尾号 0075 读到积分余额 1,250', '尾号 6004 读到积分余额 0']);
+    assert.deepEqual(resumed.changes, ['Freedom Flex 尾号 0075 读到积分余额 1,250', 'Freedom Unlimited 尾号 6004 读到积分余额 0'],
+      'each line names its card');
     assert.equal(session.dump().lastOneClick.results.length, PROGRAMS.length);
     assert.ok(!notifications.some((item) => item.id === 'chase-captured'), 'the popup shows the result; no notification');
   } finally {
@@ -125,7 +126,7 @@ test('Chase login resume displays no changes or a single balance change in the p
 
   PAGES[url] = list.replace('36,842 pts', '37,342 pts');
   assert.equal((await read()).ok, true);
-  assert.deepEqual(details(), [{ name: CHASE.name, text: '尾号 2468 积分 +500（36,842 → 37,342）' }]);
+  assert.deepEqual(details(), [{ name: CHASE.name, text: 'Sapphire Preferred 尾号 2468 积分 +500（36,842 → 37,342）' }]);
   assert.match((await send({ type: 'debugLog' })).text, / login\.wait program=chase phase=ended reason=read changes=1$/m);
 });
 
@@ -156,10 +157,10 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
     assert.match(log, / run\.start program=chase source=login-resume foreground=true\n/, 'in front: Chase renders its card list slowly or never in the background');
     assert.match(log, / page program=chase page=quarterly ok=true /);
     const { details } = oneClickStatus(session.dump().lastOneClick);
-    assert.equal(details[0].items.length, 5);
-    assert.equal(details[0].items[3], '尾号 0075 积分 +100（1,250 → 1,350）');
-    assert.equal(details[0].items[4], '尾号 2468 新增 Chase Travel 酒店额度 $60.00（2027-07-28 重置）');
-    assert.match(log, / login\.wait program=chase phase=ended reason=read changes=5$/m, 'the resume count includes the card list, quarterly page and hotel credit');
+    assert.deepEqual(details[0].items.slice(3), ['Freedom Flex 尾号 0075 积分 +100（1,250 → 1,350）',
+      'Freedom Flex 尾号 0075 2026 Q4 季度 5% 返现 $40.00 / $75.00',
+      'Sapphire Preferred 尾号 2468 新增 Chase Travel 酒店额度 $60.00（2027-07-28 重置）'], 'the quarter and the hotel credit are said too');
+    assert.match(log, / login\.wait program=chase phase=ended reason=read changes=6$/m, 'the resume count includes the card list, quarterly page and hotel credit');
   } finally {
     await send({ type: 'cancelChaseLogin' });
     await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
@@ -256,7 +257,7 @@ test("Chase reads a Freedom Flex's quarterly progress on its own home, then choo
     const chase = Object.values(local.dump().records).filter((r) => r.program === CHASE.id);
     assert.deepEqual(chase.map((r) => r.chaseMissingSince ?? null), [null, null, null]);
     assert.equal(local.dump().records['chase:0075'].chaseCardName, 'Freedom Flex', 'the Flex home read, with no name, keeps the list\'s');
-    assert.equal(new Set(chase.map((r) => r.chaseGroupAt)).size, 1);
+    assert.equal(new Set(chase.map((r) => r.groupAt)).size, 1);
     assert.equal(openedOn.get(flexHome), 0, 'nothing opened on the Flex home');
     assert.match(fresh.log, / page program=chase page=quarterly ok=true /);
     assert.match(fresh.log, / page program=chase page=benefits ok=true /);
@@ -555,7 +556,7 @@ test('another Chase sign-in: the one signed in has to leave first, and the new s
     const other = ['chase:1111', 'chase:2222', 'chase:3333'];
     assert.ok(other.every((key) => records()[key]), 'the new sign-in has three cards');
     assert.ok(first.every((key) => records()[key] && !records()[key].chaseMissingSince), "the first sign-in's cards are untouched");
-    assert.notEqual(records()['chase:1111'].chaseGroupAt, records()['chase:2468'].chaseGroupAt);
+    assert.notEqual(records()['chase:1111'].groupAt, records()['chase:2468'].groupAt);
     const { details } = oneClickStatus(session.dump().lastOneClick);
     assert.equal(details[0].items[0], '已添加 Chase 账号（尾号 1111 等 3 张卡）');
   } finally {
@@ -612,7 +613,7 @@ test("a visit to a Chase card's home reads that card in the user's tab, and neve
     assert.equal(openedOn.get(flex.url), 0, 'the Choose account panel stays shut');
     assert.equal(records()['chase:0075'].points.balance, 1_400);
     assert.equal(records()['chase:0075'].chaseQuarterlyProgress.value, 12.34);
-    assert.equal(records()['chase:0075'].chaseGroupAt, before['chase:0075'].chaseGroupAt, 'it stays in its group');
+    assert.equal(records()['chase:0075'].groupAt, before['chase:0075'].groupAt, 'it stays in its group');
     for (const key of ['chase:2468', 'chase:6004']) {
       assert.deepEqual(records()[key], before[key], `${key} is untouched, and not taken for gone`);
     }
@@ -647,7 +648,7 @@ test('a card gone from the Chase list is marked when the list is saved, and back
     assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
     const gone = records()['chase:6004'];
     assert.equal(gone.chaseMissingSince, records()['chase:2468'].capturedAt);
-    assert.equal(gone.chaseGroupAt, records()['chase:2468'].chaseGroupAt, 'it stays with its sign-in');
+    assert.equal(gone.groupAt, records()['chase:2468'].groupAt, 'it stays with its sign-in');
     const { dashboard } = await send({ type: 'dashboard' });
     assert.equal(dashboard.accounts.find(({ accountKey }) => accountKey === 'chase:6004').stale, false);
     PAGES[page] = full;

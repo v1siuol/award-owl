@@ -1,3 +1,4 @@
+import { amexCreditName } from './amex.js';
 import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
 import { balanceChanges } from './balances.js';
 import { programById } from './programs.js';
@@ -78,6 +79,41 @@ function quarterlyCashbackChange(before, after) {
     : `${label} 返现 ${earned} / ${dollars(after.cap)}`;
 }
 
+const dollars = (amount) => creditAmount({ amount, currency: 'USD' });
+
+// A Freedom card's quarter on Chase (chaseQuarterlyProgress: cash earned, spending, or a percent),
+// when it is new or moved: "2026 Q4 季度 5% 返现 $12.34 / $75.00".
+function chaseQuarterChange(before, after) {
+  if (!after) return null;
+  const sameQuarter = before?.quarter === after.quarter && before.unit === after.unit;
+  if (sameQuarter && before.value === after.value) return null;
+  const label = `${after.quarter} 季度 5%`;
+  if (after.unit === 'percent') return `${label} ${sameQuarter ? `${before.value}% → ` : ''}${after.value}%`;
+  const [word, cap] = after.unit === 'cash' ? ['返现', 75] : ['消费', 1500];
+  return sameQuarter ? `${label} ${word} ${dollars(before.value)} → ${dollars(after.value)}` : `${label} ${word} ${dollars(after.value)} / ${dollars(cap)}`;
+}
+
+// A Sapphire Preferred's hotel credit (credits.chaseHotelCredit). What is left of it is an entry, so
+// the award lines say when some is left ("新增 Chase Travel 酒店额度 $60.00（2027-07-28 重置）"); this
+// says it when it is all used, which leaves no entry.
+function hotelCreditChange(before, after) {
+  if (!after || after.earned < after.max) return null;
+  if (before && before.earned === after.earned && before.max === after.max && before.renewsAt === after.renewsAt) return null;
+  return `Chase Travel 酒店额度已用完（${dollars(after.earned)} / ${dollars(after.max)}，${after.renewsAt} 重置）`;
+}
+
+// Amex's credits, each as read for its month: "Brilliant Dining Credit $10.00 / $25.00".
+function amexCreditChanges(before = [], after = []) {
+  return after.flatMap((credit) => {
+    const old = before.find((c) => c.name === credit.name);
+    if (old && old.month === credit.month && old.value === credit.value && old.max === credit.max) return [];
+    const name = amexCreditName(credit);
+    return old && old.month === credit.month && old.max === credit.max
+      ? [`${name} ${dollars(old.value)} → ${dollars(credit.value)}`]
+      : [`${name} ${dollars(credit.value)} / ${dollars(credit.max)}`];
+  });
+}
+
 export function captureChangeDetails(saved, today, settings) {
   const { before, after } = saved;
   const changes = [];
@@ -119,6 +155,11 @@ export function captureChangeDetails(saved, today, settings) {
   }
   const cashback = quarterlyCashbackChange(before?.discoverQuarterly, after.discoverQuarterly);
   if (cashback) changes.push(cashback);
+  const chaseQuarter = chaseQuarterChange(before?.chaseQuarterlyProgress, after.chaseQuarterlyProgress);
+  if (chaseQuarter) changes.push(chaseQuarter);
+  const hotelCredit = hotelCreditChange(before?.credits?.chaseHotelCredit, after.credits?.chaseHotelCredit);
+  if (hotelCredit) changes.push(hotelCredit);
+  changes.push(...amexCreditChanges(before?.amexCredits, after.amexCredits));
   // Tier progress the user does not track (record.progressOff) is not news.
   if (!after.progressOff) changes.push(...progressChanges(before, after));
 
@@ -130,6 +171,8 @@ export function captureChangeDetails(saved, today, settings) {
   const awardChanges = { added: 0, removed: 0 };
   for (const [kind, label, from, to] of [['added', '新增', oldAwards, newAwards], ['removed', '移除', newAwards, oldAwards]]) {
     for (const [id, award] of to) {
+      // A hotel credit used up is said as such (hotelCreditChange), not as an entry removed.
+      if (kind === 'removed' && hotelCredit && award.type === 'chase-hotel-credit') continue;
       if (!from.has(id)) {
         awardChanges[kind] += 1;
         changes.push(`${label} ${rewardLabel(award)}${award.expiresAt ? `（${award.expiresAt} ${award.deadlineLabel || '到期'}）` : ''}`);

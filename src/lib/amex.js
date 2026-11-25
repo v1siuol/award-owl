@@ -134,7 +134,5 @@ export const amex = {
   pages: [{ page: 'benefits', label: 'Card Benefits', url: benefitsUrl, matches: isBenefits }],
   signedIn: { selector: '#gnav_logout', text: '^log\\s*out$' },
   readOptions,
-  // A visit to the Benefits page reads what it shows, in place; other pages are not read.
-  visitInPlace: (url) => (isBenefits(url) ? {} : null),
   parse, tracksAwards: false, tracksPoints: false,
 };

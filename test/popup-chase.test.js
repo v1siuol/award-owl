@@ -26,7 +26,7 @@ const card = (ending, balance, extra = {}) => ({
   program: 'chase', programName: 'Chase Ultimate Rewards', accountKey: `chase:${ending}`,
   account: { memberSuffix: ending, tier: null, status: null },
   points: { balance, lastActivity: null, expiresAt: null, expiresInferred: false },
-  awards: [], sourcePage: 'overview', capturedAt: AT, chaseGroupAt: AT, ...extra,
+  awards: [], sourcePage: 'overview', capturedAt: AT, groupAt: AT, ...extra,
 });
 const records = Object.fromEntries([
   card('0075', 1_250, { chaseCardName: 'Freedom Flex', chaseQuarterlyCard: true,
@@ -44,12 +44,12 @@ function render({ masked = false } = {}) {
   const view = accountsView();
   // An element's text, a space between its parts (the popup lays them out side by side).
   const text = (node) => (node ? [...node.childNodes].map((child) => child.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ') : null);
-  const rows = [...view.querySelectorAll('.chase-cards > li')];
+  const rows = [...view.querySelectorAll('.group-cards > li')];
   return {
     view,
     total: view.textContent,
-    lines: rows.map((row) => text(row.querySelector('.chase-card-line'))),
-    names: rows.map((row) => text(row.querySelector('.chase-card-name'))),
+    lines: rows.map((row) => text(row.querySelector('.card-line'))),
+    names: rows.map((row) => text(row.querySelector('.card-line-name'))),
     quarters: rows.map((row) => text(row.querySelector('.flex-quarter'))),
     bars: rows.map((row) => row.querySelector('progress')),
   };
@@ -78,7 +78,7 @@ test('every Freedom card has its quarter: the progress read, 待同步 without o
 test("a Sapphire Preferred's hotel credit: what is used of the year's, the time left, 已用完 once all is, 待同步 past the year", () => {
   const sapphire = records['chase:2468'];
   const credit = (earned, renewsAt = '2027-07-28') => ({ chaseHotelCredit: { earned, max: 100, renewsAt, capturedAt: '2026-11-22T12:00:00.000Z', entries: [] } });
-  const row = () => render().view.querySelectorAll('.chase-cards > li')[2].querySelector('.credit-meter, .flex-quarter');
+  const row = () => render().view.querySelectorAll('.group-cards > li')[2].querySelector('.credit-meter, .flex-quarter');
   const text = (node) => node.textContent.replace(/\s+/g, ' ').trim();
   try {
     sapphire.credits = credit(40);
@@ -90,7 +90,7 @@ test("a Sapphire Preferred's hotel credit: what is used of the year's, the time 
     assert.ok(row().classList.contains('ok'));
     sapphire.credits = credit(100, '2026-11-01');
     assert.equal(text(row()), 'Chase Travel 酒店额度待同步', 'a new year: read again');
-    assert.doesNotMatch(text(render({ masked: true }).view.querySelectorAll('.chase-cards > li')[2]), /\$40|\$100\.00/);
+    assert.doesNotMatch(text(render({ masked: true }).view.querySelectorAll('.group-cards > li')[2]), /\$40|\$100\.00/);
   } finally {
     delete sapphire.credits;
     ui.masked = false;
@@ -102,4 +102,36 @@ test('hidden numbers hide balances and progress but keep the card names', () => 
   assert.doesNotMatch(`${total} ${lines.join(' ')} ${quarters.join(' ')}`, /36,842|1,250|12\.34|0075|2468/);
   assert.match(lines[2], /^Sapphire Preferred /);
   assert.equal(bars.filter(Boolean).length, 0);
+});
+
+// BofA and Discover: a sign-in's cards are one card too (programs.js groupsCards), each with its own
+// Cash Rewards on its line, their total on top, and its own quarter under it.
+test('the cards of one BofA or Discover sign-in are one card: the total of their cash, a line and quarter each', () => {
+  const bank = (program, ending, amount, extra = {}) => ({
+    program, programName: program === 'boa' ? 'BofA Customized Cash Rewards' : 'Discover', accountKey: `${program}:${ending}`,
+    account: { memberSuffix: ending }, awards: [], sourcePage: 'overview', capturedAt: AT, groupAt: AT, ...extra,
+    credits: { [program === 'boa' ? 'boaRewards' : 'discoverRewards']: { balance: { amount, currency: 'USD' }, capturedAt: AT } },
+  });
+  const banks = Object.fromEntries([
+    bank('boa', '1111', 12.5, { boaChoiceCategory: 'Online shopping', boaSpending: { spent: 800, cap: 2500, quarter: '2026 Q4', capturedAt: AT } }),
+    bank('boa', '2222', 7.5),
+    bank('discover', '4321', 20, { cardName: 'Discover it Cash Back', discoverQuarterlyCard: true }),
+    // Another Capital One sign-in: a card of its own.
+    bank('discover', '9999', 3, { groupAt: '2026-11-20T12:00:00.000Z', cardName: 'Discover it Cash Back' }),
+  ].map((record) => [record.accountKey, record]));
+  ui.dashboard = { ...buildDashboard(banks, normalizeSettings({ syncPrograms: ['boa', 'discover'] }), TODAY), today: TODAY };
+  ui.masked = false;
+  const cards = [...accountsView().querySelectorAll('article.account')];
+  assert.equal(cards.length, 3, 'BofA: one; Discover: one per sign-in');
+  const text = (node) => node.textContent.replace(/\s+/g, ' ').trim();
+  const [boa] = cards.filter((card) => card.dataset.key.startsWith('boa:'));
+  assert.match(text(boa.querySelector('.stats')), /Cash Rewards合计\s*\$20\.00/);
+  assert.deepEqual([...boa.querySelectorAll('.card-line')].map((line) => [line.querySelector('.card-line-number').textContent, line.querySelector('.card-line-figure').textContent]),
+    [['尾号 1111', '$12.50'], ['尾号 2222', '$7.50']]);
+  const [first, second] = boa.querySelectorAll('.group-cards > li');
+  assert.match(text(first), /3% 自选类别\s*Online shopping/);
+  assert.match(text(second), /Q4 合并消费\s*待同步/);
+  const discover = cards.find((card) => card.dataset.key === 'discover:4321');
+  assert.equal(discover.querySelector('.group-cards'), null, 'a sign-in of one card is a plain card');
+  assert.match(text(discover), /Q4 5%\s*待同步/);
 });

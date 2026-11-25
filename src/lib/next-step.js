@@ -38,10 +38,8 @@ const ISSUES = {
     action: { ...loginAction(p), label: '登录并抓取' },
   }),
   'blocked-by-dialog': () => ({ text: '上次被网页弹窗挡住了' }),
-  timeout: (p, a) => {
-    const page = a.lastTimeout?.detail && (p.pages.find(({ page: id }) => id === a.lastTimeout.page)?.label || a.lastTimeout.page);
-    return { text: `上次抓取超时${page ? `（${page}：${a.lastTimeout.detail}）` : ''}` };
-  },
+  // Where it stopped is in the debug log, not here.
+  timeout: () => ({ text: '上次抓取超时' }),
 };
 
 // status: the site's refresh status (dashboard.auto[program.id]).
@@ -137,8 +135,10 @@ export function nextStep({ dashboard, busy = false, notifyPromptDone = false }) 
       : stale.length === 1 ? `${names[0]} ${one.refreshAge} 天没更新`
         : `${who}需要刷新`;
     const detail = reason === 'no-awards' ? `券页还没读成功，到期汇总里还不包括${stale.length === 1 ? '它' : '它们'}的券` : undefined;
-    return { kind: 'stale', text, ...(detail && { detail }), reason, programs: [...new Set(stale.map((acc) => acc.program))],
-      action: { type: 'one-click', label: '全部刷新', prominent: true } };
+    // Only the sites it names: the popup's own button is the one that reads them all.
+    const programs = [...new Set(stale.map((acc) => acc.program))];
+    return { kind: 'stale', text, ...(detail && { detail }), reason, programs,
+      action: { type: 'one-click', label: '刷新', prominent: true, programIds: programs } };
   }
 
   // Notifications turned off in settings are an answer too.

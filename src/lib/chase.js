@@ -36,7 +36,7 @@ export const isChaseReadPage = (url) => isChaseAccountPage(url) || isChaseBenefi
 // Any page of the rewards site. A tab elsewhere (Chase's sign-in is on another host) is not.
 export const isChaseRewardsUrl = (url) => chasePath(url) != null;
 // Older captures already share a timestamp across the cards saved from one list.
-export const chaseAccountGroup = (record) => record.program === CHASE.id ? record.chaseGroupAt ?? record.capturedAt : null;
+export const chaseAccountGroup = (record) => record.program === CHASE.id ? record.groupAt ?? record.capturedAt : null;
 
 // Whether a stored group of cards (the cards saved from one list) is the sign-in of a list read:
 // more than half of the group's listed cards are on the list (a card gone from its list,
@@ -100,7 +100,7 @@ export function markMissingChaseCards(before, after, savedKeys, at) {
     for (const { accountKey } of cards) {
       const card = records[accountKey];
       if (saved.has(accountKey) || !card) continue;
-      records[accountKey] = { ...card, chaseGroupAt: at, chaseMissingSince: card.chaseMissingSince ?? at };
+      records[accountKey] = { ...card, groupAt: at, chaseMissingSince: card.chaseMissingSince ?? at };
     }
   }
   return records;
@@ -196,6 +196,10 @@ const cardLinks = {
   href: String.raw`^${CHASE_ORIGIN.replaceAll('.', '\\.')}/home\?AI=\d+$`,
 };
 
+// On home: the chooser's card links where it has them, and any link carrying an account index.
+// Its chooser has no link per card (radio buttons), so none is waited for.
+const homeLinks = { selector: `${cardLinks.selector}, a[href*="AI="]`, label: '.*', href: String.raw`[?&]AI=\d+`, wait: false };
+
 export function chaseReadOptions(url) {
   if (isChaseBenefitsPage(url)) return chaseBenefitsReadOptions();
   const path = chasePath(url);
@@ -206,6 +210,11 @@ export function chaseReadOptions(url) {
   if (path !== '/home') return { ...options, snapshotList: selectorList };
   return {
     ...options,
+    // Home's chooser lists the cards as radio buttons, without links: the other cards' account
+    // indexes come from the list Chase's own page asks for, and the card home shows has its index
+    // on its own links ("Redeem now"). See cardIndexes.
+    snapshotLinks: homeLinks,
+    snapshotJson: { id: 'otherAccounts', url: '/rest/common/other-accounts', fields: ['accountIndex', 'shortAccountNumber'] },
     snapshotMeter: quarterMeter,
     ready: { ...options.ready, selector: CHOOSE_ACCOUNT, selectorText: CHOOSER_BALANCE, shadowHost: NAV_HEADER },
     open: [{
@@ -392,7 +401,7 @@ export function parseChasePage({ url, html = '', textMatches = [], sectionMatche
     awards: [],
     sourcePage: 'overview',
     capturedAt,
-    chaseGroupAt: capturedAt,
+    groupAt: capturedAt,
     chaseQuarterlyCard: quarterlyCards.has(suffix),
     // Left out when the row shows none: the stored name stays (store.js mergeRecord).
     ...(names.get(suffix) && { chaseCardName: names.get(suffix) }),
@@ -401,6 +410,28 @@ export function parseChasePage({ url, html = '', textMatches = [], sectionMatche
   }));
   // activeCard: the card home shows (the selected one); none on the selector page.
   return { ok: true, records, activeCard: progressSuffix ?? null };
+}
+
+// Each card's account index a list read saw, as [ending, index]: from the list's own links ("Choose
+// Freedom Flex (...0075)" → /home?AI=…); on home, whose chooser has none, from Chase's list of the
+// other cards (json.otherAccounts) and, for the card home shows (activeCard), the one other index
+// its page's links carry. Used for this run only, never kept.
+function cardIndexes(read, activeCard) {
+  const indexes = [];
+  const add = (ending, index) => {
+    if (/^\d{4,5}$/.test(ending ?? '') && /^\d+$/.test(index ?? '') && !indexes.some(([known]) => known === ending)) indexes.push([ending, index]);
+  };
+  const unnamed = new Set();
+  for (const { label, href } of read?.links || []) {
+    const index = String(href).match(/[?&]AI=(\d+)/)?.[1];
+    const ending = String(label).match(new RegExp(MASKED_CARD, 'i'))?.[1];
+    if (ending) add(ending, index);
+    else if (index) unnamed.add(index);
+  }
+  for (const { shortAccountNumber, accountIndex } of read?.json?.otherAccounts || []) add(String(shortAccountNumber ?? ''), String(accountIndex ?? ''));
+  const rest = [...unnamed].filter((index) => !indexes.some(([, known]) => known === index));
+  if (activeCard && rest.length === 1) add(activeCard, rest[0]);
+  return indexes;
 }
 
 // What a run reads after a list read (programs.js followUp): the home of each card with quarterly
@@ -417,15 +448,15 @@ export function parseChasePage({ url, html = '', textMatches = [], sectionMatche
 // this read, with what earlier reads stored (their names and hotel credits); today: the local date.
 export function chaseQuarterlyReads({ read, parsed, saved = [], today = null }) {
   if (parsed?.cardOnly) return null;
-  const links = read?.links || [];
-  const endingOf = (label) => String(label).match(new RegExp(MASKED_CARD, 'i'))?.[1];
-  const linkOf = (suffix) => links.find(({ label }) => endingOf(label) && compatibleMemberSuffix(endingOf(label), suffix))?.href ?? null;
+  const indexes = cardIndexes(read, parsed?.activeCard);
+  const indexOf = (suffix) => indexes.find(([ending]) => compatibleMemberSuffix(ending, suffix))?.[1] ?? null;
+  const linkOf = (suffix) => (indexOf(suffix) ? `${CHASE_ORIGIN}/home?AI=${indexOf(suffix)}` : null);
   const quarterly = (parsed?.records || []).filter((record) => record.chaseQuarterlyCard && !record.chaseQuarterlyProgress)
     .map((record) => ({ url: linkOf(record.account.memberSuffix), card: record.account.memberSuffix })).filter(({ url }) => url);
   const benefits = saved.filter((record) => record.program === CHASE.id && listed(record) && hasHotelCredit(record.chaseCardName) &&
     hotelCreditDue(record.credits?.chaseHotelCredit, today))
     .map((record) => {
-      const index = linkOf(record.account.memberSuffix)?.match(/[?&]AI=(\d+)$/)?.[1];
+      const index = indexOf(record.account.memberSuffix);
       return index && { url: chaseBenefitsUrl(index), card: record.account.memberSuffix, page: 'benefits', open: true };
     }).filter(Boolean);
   if (!quarterly.length && !benefits.length) return null;

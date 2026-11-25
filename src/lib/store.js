@@ -2,9 +2,9 @@
 
 import { amexMonthEnd } from './amex.js';
 import { rewardEntries } from './awards.js';
-import { chaseAccountGroup, listed } from './chase.js';
+import { listed } from './chase.js';
 import { daysBetween, localDateOf } from './dates.js';
-import { canSyncProgram, lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
+import { accountGroup, canSyncProgram, lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, syncPrograms: [], notifications: true,
@@ -86,7 +86,8 @@ export function mergeRecord(prev, next) {
   const accountExpiryExempt = !hasShownExpiry && (nextPoints.expiryExempt ?? prevPoints.expiryExempt) === true;
   const expiryExempt = pointsExpiryExempt(programById(next.program), tier, { expiryExempt: accountExpiryExempt });
   const credits = { ...prev.credits };
-  const previousChaseGroup = chaseAccountGroup(prev);
+  // A card read by itself (a follow-up, a visit) keeps the group its list read gave it.
+  const previousGroup = programById(prev.program)?.groupsCards ? prev.groupAt ?? prev.capturedAt : null;
   for (const [kind, snapshot] of Object.entries(next.credits || {})) {
     credits[kind] = { ...credits[kind], ...snapshot };
   }
@@ -94,8 +95,7 @@ export function mergeRecord(prev, next) {
     ...prev,
     ...next,
     ...stamped(next, prev),
-    // A partial Chase refresh updates the balance while keeping the last known card group.
-    ...(previousChaseGroup && { chaseGroupAt: next.chaseGroupAt ?? previousChaseGroup }),
+    ...(previousGroup && { groupAt: next.groupAt ?? previousGroup }),
     account: {
       memberSuffix: next.account?.memberSuffix ?? prev.account?.memberSuffix ?? null,
       tier,
@@ -245,8 +245,7 @@ export const staleAccountsFor = (accounts) => accounts.filter((acc) => acc.stale
 export function accountGroupsForDisplay(accounts) {
   const groups = new Map();
   for (const account of accounts) {
-    const chaseGroup = chaseAccountGroup(account);
-    const key = chaseGroup ? `chase@${chaseGroup}` : account.accountKey;
+    const key = accountGroup(account) ?? account.accountKey;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(account);
   }

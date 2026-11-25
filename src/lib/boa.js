@@ -86,7 +86,8 @@ function parseOverview({ links, anchors, capturedAt }) {
       ? failure('no-card', '账户总览里没有 Customized Cash Rewards 卡。')
       : failure('no-data', '还没读到 BofA 账户总览，请确认已登录。');
   }
-  return { ok: true, records: [...cards.keys()].map((suffix) => recordOf(suffix, capturedAt, 'overview')) };
+  // groupAt: the cards of one sign-in, shown as one card (programs.js groupsCards).
+  return { ok: true, records: [...cards.keys()].map((suffix) => recordOf(suffix, capturedAt, 'overview', { groupAt: capturedAt })) };
 }
 
 // A card's Rewards page. followCard: the ending the overview listed for it, when a run reads it.
@@ -166,8 +167,6 @@ export const boa = {
   followUp: { page: 'rewards', label: 'Customized Cash Rewards', pick: boaRewardsReads, matches: isRewards, via: isRedirect, open: true },
   signedIn: { selector: signOut, text: '^log\\s*out$' },
   readOptions,
-  // A visit to a card's Rewards page reads what it shows, in place; other pages are not read.
-  visitInPlace: (url) => isRewards(url) ? {} : null,
-  parse, tracksAwards: false, tracksPoints: false,
+  parse, tracksAwards: false, tracksPoints: false, groupsCards: true,
   balances: [{ key: 'boaRewards', label: 'Cash Rewards', exportType: 'boa-cash-rewards', money: true }],
 };

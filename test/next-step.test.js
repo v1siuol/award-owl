@@ -56,8 +56,8 @@ test("a site's sign-in, dialog or timeout is on its card, not the top line", () 
   assert.equal(siteIssue(programById('hyatt'), { lastResult: 'ok' }), null);
   assert.equal(siteIssue(programById('hyatt'), undefined), null);
   assert.equal(siteIssue(programById('hyatt'), { lastResult: 'login-needed' }).text, '上次抓取时没登录');
-  assert.equal(siteIssue(programById('delta'), { lastResult: 'timeout', lastTimeout: { page: 'overview', detail: '等标签页加载完成时超时' } }).text,
-    '上次抓取超时（My SkyMiles：等标签页加载完成时超时）', 'and where a run timed out');
+  assert.equal(siteIssue(programById('delta'), { lastResult: 'timeout', lastTimeout: { page: 'overview' } }).text, '上次抓取超时',
+    'where it stopped is for the debug log');
 });
 
 test('then a missing permission for refresh on visit, a site never captured, and old data', () => {
@@ -79,8 +79,8 @@ test('then a missing permission for refresh on visit, a site never captured, and
   assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] } }).text, '2 个网站还没抓取');
 
   const stale = step({ accounts: [account('hyatt', { stale: true, refreshAge: 45 })] });
-  assert.deepEqual([stale.kind, stale.text, stale.action.label, stale.reason, stale.programs],
-    ['stale', 'World of Hyatt 45 天没更新', '全部刷新', 'old', ['hyatt']]);
+  assert.deepEqual([stale.kind, stale.text, stale.action.label, stale.reason, stale.programs, stale.action.programIds],
+    ['stale', 'World of Hyatt 45 天没更新', '刷新', 'old', ['hyatt'], ['hyatt']], 'its button reads only the sites it names');
 });
 
 test('stale names the sites, and says when their award page was never read', () => {
@@ -92,6 +92,7 @@ test('stale names the sites, and says when their award page was never read', () 
 
   const two = step({ settings, accounts: [account('hyatt', { stale: true, refreshAge: null }), account('marriott', { stale: true, refreshAge: 40 }), account('delta')] });
   assert.deepEqual([two.text, two.reason, two.detail], ['World of Hyatt、Marriott Bonvoy 需要刷新', 'mixed', undefined]);
+  assert.deepEqual(two.action.programIds, ['hyatt', 'marriott'], 'not Delta, which is up to date');
 
   const three = step({ settings, accounts: ['hyatt', 'marriott', 'delta'].map((p) => account(p, { stale: true, refreshAge: 40 })) });
   assert.deepEqual([three.text, three.reason], ['3 个账户需要刷新', 'old']);
@@ -149,7 +150,7 @@ test("with two accounts of a site, a card says when the site is signed in as the
 
 test('Chase: each sign-in is a group of cards, and a group card says which group is signed in', () => {
   const chase = programById('chase');
-  const card = (ending, group) => account('chase', { accountKey: `chase:${ending}`, account: { memberSuffix: ending.split('-')[0] }, chaseGroupAt: group });
+  const card = (ending, group) => account('chase', { accountKey: `chase:${ending}`, account: { memberSuffix: ending.split('-')[0] }, groupAt: group });
   const g1 = [card('0075', 'g1'), card('1111', 'g1')];
   const g2 = [card('0075-2', 'g2'), card('2222', 'g2'), card('3333', 'g2')];
   const accounts = [...g1, ...g2];

@@ -5,6 +5,7 @@ import { captureChangeDetails } from './capture-changes.js';
 import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
 import { loginAction } from './login-wait.js';
 import { memberText } from './mask.js';
+import { programById } from './programs.js';
 import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from './dialog-block.js';
 
 export const CAPTURE_TIMEOUT_ERROR = '抓取超时（1 分钟）。';
@@ -99,11 +100,13 @@ export const leftForSignIn = (tab) => isSignInUrl(tab.pendingUrl || tab.url);
 
 // The tab did not end up on the page a run opened. Either the site sent it back to an account
 // page because there is nothing to show (a note, and the run goes on), or it wants a sign-in.
-export function offPageStep(page, program, loadedUrl) {
+// signedOut: the page it went to, elsewhere on the site, shows no one signed in (Bilt, signed out,
+// sends its account pages to Neighborhood Benefits).
+export function offPageStep(page, program, loadedUrl, { signedOut = false } = {}) {
   if (page.returnsToAccount && program.isAccountPage(loadedUrl)) {
     return { step: { page: page.page, ok: true, warnings: [page.returnsToAccount] }, stop: false };
   }
-  const signIn = isSignInUrl(loadedUrl);
+  const signIn = isSignInUrl(loadedUrl) || signedOut;
   const error = signIn ? '新开的后台页面要求重新登录。' : '新开的后台页面跳转到了其他页面，请检查登录状态。';
   // For the debug log: what kind of page it went to (a hidden address: a host AwardOwl may not see).
   const landed = signIn ? 'sign-in' : !loadedUrl ? 'hidden' : program.isSiteUrl?.(loadedUrl) ? 'same-site' : 'other-site';
@@ -139,45 +142,17 @@ export function withOpenTabBalance(steps, currentPage, backup, program) {
 // --- Diagnostics ----------------------------------------------------------------------------
 // A run moves through phases per page: opening the tab, waiting for it to load, reading it
 // (readPage, which has its own stages), saving. Each step keeps how long those took, and a
-// timeout keeps where it stopped, so a slow site can be told apart from a page that never loads.
-
-const PHASES = {
-  opening: '打开页面', loading: '等标签页加载完成', reading: '读取页面', saving: '保存数据', 'open-tab': '从已打开的页面补读积分',
-};
-const READ_STAGES = {
-  ready: '等账户数据出现', settle: '等页面稳定', balance: '补读积分余额', open: '点开面板', expand: '展开列表',
-  lazy: '触发懒加载', html: '取页面内容', done: '已读完',
-};
-const seconds = (ms) => `${Math.max(0, Math.round(ms / 1000))} 秒`;
+// timeout keeps where it stopped (debug log), so a slow site can be told apart from a page that
+// never loads.
 
 // How long a finished page took: tab load, the read, and when the account data showed up in it.
 export function stepTiming({ loadMs = null, readMs = null }, diagnostics) {
   return { loadMs, readMs, dataAfterMs: diagnostics?.dataAfterMs ?? null, waitedMs: diagnostics?.waitedMs ?? null, ready: diagnostics?.ready ?? null };
 }
 
-// Where a run stopped when its time ran out, in words:
-// "等标签页加载完成时超时（这一步用了 48 秒，标签页还在加载）".
-// diag: { phase, phaseMs, tabStatus?, read? } where read is readPage's progress ({ stage, startedAt, stageAt, dataAt, signedOut }).
-export function timeoutDetail({ phase, phaseMs, tabStatus, read }) {
-  const notes = [];
-  if (phaseMs != null) notes.push(`这一步用了 ${seconds(phaseMs)}`);
-  if (phase === 'loading' && tabStatus === 'loading') notes.push('标签页还在加载');
-  if (phase === 'reading') {
-    if (!read) notes.push('读取脚本没有开始运行');
-    else {
-      notes.push(`停在「${READ_STAGES[read.stage] || read.stage}」`);
-      if (read.signedOut) notes.push('页面出现了登录框');
-      else if (read.dataAt != null) notes.push(`账户数据在读取开始后 ${seconds(read.dataAt - read.startedAt)}出现`);
-      else if (read.stage === 'ready') notes.push('账户数据还没出现');
-      if (tabStatus === 'loading') notes.push('标签页还在加载');
-    }
-  }
-  const where = `${PHASES[phase] || '准备'}时超时`;
-  return notes.length ? `${where}（${notes.join('，')}）` : where;
-}
-
 export function timeoutStep(page, diag) {
-  return { page, ok: false, reason: 'timeout', error: CAPTURE_TIMEOUT_ERROR, detail: timeoutDetail(diag), diagnostics: diag };
+  // diagnostics: where the run stopped, for the debug log's `timeout` line.
+  return { page, ok: false, reason: 'timeout', error: CAPTURE_TIMEOUT_ERROR, diagnostics: diag };
 }
 
 // One word for a run, and the step a site dialog blocked, if any.
@@ -202,7 +177,11 @@ export function runChanges(updates, today, settings) {
     removed += diff.removed;
     const lines = diff.changes;
     const member = saved.after.account?.memberSuffix;
-    return updates.size > 1 && member ? lines.map((line) => `${memberText(member)} ${line}`) : lines;
+    // With several accounts each line says whose: a card of a bank sign-in by its name too
+    // ("Sapphire Preferred 尾号 2468 …"), as its line in the popup names it.
+    const name = programById(saved.after.program)?.cardName?.(saved.after);
+    const who = member && [name, memberText(member)].filter(Boolean).join(' ');
+    return updates.size > 1 && who ? lines.map((line) => `${who} ${line}`) : lines;
   });
   return { changes, added, removed };
 }

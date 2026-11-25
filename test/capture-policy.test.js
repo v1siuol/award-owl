@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { balanceChanges, entriesCoverBalance, extraBalances } from '../src/lib/balances.js';
 import {
   awardsApplied, isSignInUrl, leftForSignIn, listsAwards, recordFound, CAPTURE_TIMEOUT_ERROR, capturedRecord, offPageStep, oneClickTitle, programSummary, runResult, stepTiming, syncDisabled,
-  timeoutDetail, timeoutStep, withOpenTabBalance,
+  timeoutStep, withOpenTabBalance,
 } from '../src/lib/capture-policy.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { dialogBlockMessage } from '../src/lib/dialog-block.js';
@@ -170,26 +170,12 @@ test('a finished page keeps how long loading and reading took', () => {
   assert.deepEqual(stepTiming({}, undefined), { loadMs: null, readMs: null, dataAfterMs: null, waitedMs: null, ready: null });
 });
 
-test('a timeout says where the run stopped', () => {
-  assert.equal(timeoutDetail({ phase: 'loading', phaseMs: 48_400, tabStatus: 'loading' }),
-    '等标签页加载完成时超时（这一步用了 48 秒，标签页还在加载）');
-  assert.equal(timeoutDetail({ phase: 'loading', phaseMs: 3000, tabStatus: 'complete' }), '等标签页加载完成时超时（这一步用了 3 秒）');
-  const read = { stage: 'open', startedAt: 1000, stageAt: 5000, dataAt: 2500, signedOut: false };
-  assert.equal(timeoutDetail({ phase: 'reading', phaseMs: 30_000, tabStatus: 'complete', read }),
-    '读取页面时超时（这一步用了 30 秒，停在「点开面板」，账户数据在读取开始后 2 秒出现）');
-  assert.equal(timeoutDetail({ phase: 'reading', phaseMs: 20_000, read: { ...read, stage: 'ready', dataAt: null } }),
-    '读取页面时超时（这一步用了 20 秒，停在「等账户数据出现」，账户数据还没出现）');
-  assert.equal(timeoutDetail({ phase: 'reading', phaseMs: 5000, read: { ...read, stage: 'ready', signedOut: true } }),
-    '读取页面时超时（这一步用了 5 秒，停在「等账户数据出现」，页面出现了登录框）');
-  assert.equal(timeoutDetail({ phase: 'reading', phaseMs: 5000, tabStatus: 'loading', read: null }),
-    '读取页面时超时（这一步用了 5 秒，读取脚本没有开始运行）');
-  assert.equal(timeoutDetail({ phase: null, phaseMs: null }), '准备时超时');
-
-  const step = timeoutStep('overview', { phase: 'loading', phaseMs: 48_000, tabStatus: 'loading' });
-  assert.deepEqual([step.reason, step.error, step.diagnostics.tabStatus], ['timeout', CAPTURE_TIMEOUT_ERROR, 'loading']);
-  const status = oneClickStatus({ ok: false, results: [{ programId: 'delta', programName: 'Delta Air Lines', ok: false, result: 'timeout',
-    text: `Delta Air Lines：${CAPTURE_TIMEOUT_ERROR}`, changes: [], steps: [step] }] });
-  assert.ok(status.details.includes(`　My SkyMiles：${step.detail}`), 'the popup names the page and where it stopped');
+test('a timeout tells the user only that it timed out; where it stopped is for the debug log', () => {
+  const step = timeoutStep('overview', { phase: 'reading', phaseMs: 57_000, tabStatus: 'complete', read: null });
+  assert.deepEqual([step.reason, step.error, step.diagnostics.phase], ['timeout', CAPTURE_TIMEOUT_ERROR, 'reading']);
+  const status = oneClickStatus({ ok: false, results: [{ programId: 'ihg', programName: 'IHG One Rewards', ok: false, result: 'timeout',
+    text: `IHG One Rewards：${CAPTURE_TIMEOUT_ERROR}`, changes: [], steps: [step] }] });
+  assert.deepEqual(status.details, [{ name: 'IHG One Rewards', text: CAPTURE_TIMEOUT_ERROR }]);
 });
 
 test('an award list a passive read saw only in part keeps the stored list, without blaming the site', () => {
