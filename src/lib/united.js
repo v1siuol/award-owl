@@ -1,3 +1,9 @@
+// United MileagePlus (My United, checked live November 2026): redeemable miles, the visible Premier
+// status, Wallet's Future Flight Credits and Travel Certificates (amount left and deadline), and the
+// current year's PQP / PQF, plus PlusPoints batches and United Club passes when the account shows
+// them. A run checks the member number on the overview before it opens TravelBank, whose total and
+// dated amounts become entries with reminders (united-credits.js).
+
 import { compatibleMemberSuffix, memberNumberOf, memberSuffixOf, preferMemberSuffix, withMemberNumber } from './member-suffix.js';
 import { htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
 import { readUnitedTravelBank, readUnitedWalletCredits, UNITED_TRAVEL_BANK_BALANCE_CLASS, UNITED_TRAVEL_BANK_TABLE_CLASS, UNITED_WALLET_CLASS } from './united-credits.js';

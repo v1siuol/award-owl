@@ -6,6 +6,9 @@
 //     Silver 10 nights, Gold 25, Platinum 50, Titanium 75, Ambassador 100 plus qualifying spend.
 //   Hilton Honors https://www.hilton.com/en/hilton-honors/member-benefits/
 //   IHG One Rewards https://www.ihg.com/onerewards/content/us/en/tier-benefits
+// No "to keep your tier" gap below the top: a co-brand card can hand out a tier (Marriott Brilliant
+// gives Platinum, Hyatt's card Discoverist), which then stays however few the nights. At the top it
+// is "保级 Globalist 还差 …" / "已够保级 …"; a lifetime top tier needs nothing.
 
 import { t } from './i18n.js';
 

@@ -1,3 +1,9 @@
+// Delta SkyMiles: redeemable miles, Medallion status and member ending from the account page; MQD from
+// My SkyMiles' MQD Earning Summary; Companion Certificates, eCredits and unused tickets from
+// Certificates, eCredits & Vouchers (amounts and deadlines; redemption codes and ticket numbers are
+// never kept). A list that did not load in full keeps the last one. A one-click run reads Delta in
+// a foreground tab (one at a time with Bilt and Chase); a visit reads it in a background tab.
+
 import { compatibleMemberSuffix, numericMemberNumber, numericMemberSuffix, preferMemberSuffix, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';

@@ -1,6 +1,8 @@
 // The automatic capture: when the user opens a supported site (settings.autoCapture, on by default).
 // The visit script (src/page/visit.js) tells the worker of each page loaded on those sites; it runs
 // only where a visit could be read, so the worker never wakes for the user's other tabs.
+// There is no timed refresh: these sites' sign-ins last hours to days, so a tab opened on a timer
+// mostly meets a sign-in page. The "该刷新了" reminder (reminders.js) asks the user instead.
 
 import { CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { listsAwards, programSummary, recordFound } from '../lib/capture-policy.js';

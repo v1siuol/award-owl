@@ -1,5 +1,8 @@
 // IHG One Rewards account management. The signed-in pages share the member header.
-// Free Nights also has a legacy layout with indexed certificate fields.
+// Free Nights also has a legacy layout with indexed certificate fields. A certificate that shows both a
+// book-by and a stay-by date is reminded by the earlier one; both windows are in its details (hover).
+// Tier progress (qualifying nights and points) is on Earning Summary: Silver counts nights only, Gold
+// and up nights or points.
 import { compatibleMemberSuffix, numericMemberNumber, numericMemberSuffix, preferMemberSuffix, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { addMonths, findDate, todayISO } from './dates.js';

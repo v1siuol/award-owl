@@ -1,3 +1,8 @@
+// American Airlines AAdvantage: from Account summary the redeemable miles, the expiry the page
+// shows, status, member ending and Loyalty Points; from Travel credit the Trip and Flight Credits
+// (amount and deadline; ticket and credit numbers are never kept). A list that did not load in
+// full keeps the last one.
+
 import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';

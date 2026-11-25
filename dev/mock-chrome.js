@@ -20,6 +20,10 @@
 //   &chasegone=1 (with all=1)         -> a Chase card (6004) is no longer on Chase's list
 //   &addread=1                        -> 「登录另一个」 reads an account new to AwardOwl after 1.5 s, which is added
 //   &lang=en / &lang=zh               -> the saved interface language (default: none, so the browser's)
+//   &theme=light / &theme=dark        -> the popup's appearance (as if picked in settings)
+//   &masked=1 / &masked=0             -> hide numbers on or off
+//   /dev/preview.html?sites=hyatt,united -> only these sites captured (like all=1)
+//   &asked=1                          -> the notification question already answered
 
 import { trackCapture } from '../src/lib/capture-changes.js';
 import { runChanges } from '../src/lib/capture-policy.js';
@@ -47,6 +51,10 @@ import { htmlElements, htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
 
 const params = new URLSearchParams(location.search);
+// The popup's own preferences, set before it loads (for screenshots: docs/images).
+if (params.get('theme')) localStorage.setItem('theme', params.get('theme'));
+if (params.get('masked')) localStorage.setItem('masked', params.get('masked') === '1' ? '1' : '0');
+if (params.get('asked') === '1') localStorage.setItem('notifyPromptDone', '1');
 const unitedOverview = await (await fetch('../test/fixtures/united-overview.html')).text();
 const unitedBenefits = await (await fetch('../test/fixtures/united-benefits.html')).text();
 const fixtures = {
@@ -108,9 +116,12 @@ if (params.get('empty') !== '1') {
   // unread=1: only the overview was read (as on a visit), so the award page never was.
   captureFixture(params.get('unread') === '1' ? HYATT.overviewUrl : HYATT.awardsUrl, new Date(Date.now() - 3 * 86400000).toISOString());
 }
-if (params.get('all') === '1') {
-  state.settings = normalizeSettings({ syncPrograms: PROGRAMS.map((program) => program.id) });
-  for (const program of PROGRAMS) {
+const onlySites = params.get('sites')?.split(',');
+if (params.get('all') === '1' || onlySites) {
+  const programs = onlySites ? PROGRAMS.filter((program) => onlySites.includes(program.id)) : PROGRAMS;
+  if (onlySites) state.records = {};
+  state.settings = normalizeSettings({ syncPrograms: programs.map((program) => program.id) });
+  for (const program of programs) {
     let overview;
     for (const { url, shouldVisit } of program.pages) {
       if (shouldVisit && !shouldVisit(overview)) continue;

@@ -1,3 +1,8 @@
+// Alaska Airlines Atmos Rewards: from Account Overview the redeemable points, status, member ending
+// and this year's Status Points; from Wallet the funds balance, travel credits, upgrade certificates
+// and discount / companion fares (redemption codes and payment cards are never kept). A list that
+// did not load in full keeps the last one.
+
 import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';

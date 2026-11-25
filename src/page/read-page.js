@@ -10,7 +10,9 @@
 //   2. clicks the buttons in `options.open` that reveal content only rendered on demand
 //      (Marriott's "Awards" panel) and waits for what they reveal;
 //   3. clicks "Show more / View all / Load more" style controls inside <main> until nothing new appears;
-//   4. scrolls to the bottom once to trigger lazy-loaded lists, then restores the scroll position;
+//   4. scrolls to the bottom once to trigger lazy-loaded lists, then restores the scroll position
+//      (a background tab draws nothing, so lazy loading that waits on IntersectionObserver never
+//      fires there; one listening to scroll does);
 //   5. returns the page snapshot, then closes the panels opened for this read.
 // A passive read (the user's own tab, read on a visit) does only 1 and 5: it clicks and scrolls
 // nothing, and reports a list it left unexpanded in `partial`.

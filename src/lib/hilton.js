@@ -1,6 +1,9 @@
 // My Account renders a preview under rewards-available. "See all" reveals the Current
 // rewards dialog. In November 2026, the tested account showed Total Points and omitted
-// the rewards section when it had no rewards.
+// the rewards section when it had no rewards. Points use the date the page states; otherwise the
+// latest confirmed qualifying activity + 24 months. Redemption codes are never kept or exported.
+// Tier progress: nights, stays and eligible spend from the overview (Diamond Reserve also needs the
+// spend on top of nights or stays).
 
 import { numericMemberNumber, numericMemberSuffix, withMemberNumber } from './member-suffix.js';
 import { finalizeAwards } from './awards.js';

@@ -72,6 +72,9 @@ import {
 } from './united.js';
 import { t } from './i18n.js';
 
+// Points: World of Hyatt terms, "Loss of Points" › (a) Inactivity: 24 months without earning or
+// redeeming. A free night redemption alone does not count; holding a Hyatt credit card keeps points
+// (AwardOwl can't tell whether the member has one, so it still infers and reminds).
 const hyatt = {
   id: HYATT.id,
   name: HYATT.name,
@@ -116,6 +119,7 @@ const hyatt = {
   get pointsNote() { return t('Hyatt 不显示积分过期日：连续 24 个月没有赚分或用分才清零。点卡片上的刷新图标会去 Account Activity 推算。'); },
 };
 
+// Points: 24 months without qualifying activity; Marriott shows the date itself (.points-subheader).
 const marriott = {
   id: MARRIOTT.id,
   name: MARRIOTT.name,
@@ -148,6 +152,8 @@ const marriott = {
   get inactivityRule() { return t('连续 24 个月没有积分活动（入住或用分），积分才会过期'); },
 };
 
+// Points: 24 months without qualifying activity (eligible stays, earning or buying points, donating
+// through Hilton's programs). https://www.hilton.com/en/hilton-honors/terms/
 const hilton = {
   id: HILTON.id,
   name: HILTON.name,
@@ -167,6 +173,8 @@ const hilton = {
   get pointsNote() { return t('连续 24 个月没有合格活动，积分才会过期。已显示的到期日优先，其次按账户页可确认的活动推算。'); },
 };
 
+// Points: never expire while elite; a Club member's after 12 months without earning or redeeming
+// (a credit card free night is not activity). https://www.ihg.com/content/us/en/customer-care/member-tc
 const ihg = {
   id: IHG.id,
   name: IHG.name,
@@ -193,6 +201,8 @@ const ihg = {
   get pointsNote() { return t('Club 会员连续 12 个月没有赚分或兑分，积分才会过期。精英会员在保有精英会籍期间积分不过期。'); },
 };
 
+// Miles never expire: https://ir.united.com/news-releases/news-release-details/united-airlines-announces-mileageplus-miles-never-expire
+// Credits that need a confirmation number or PIN are looked up at https://www.united.com/en/us/fly/travel/credit.html
 const united = {
   id: UNITED.id,
   name: UNITED.name,
@@ -227,6 +237,9 @@ const united = {
   ],
 };
 
+// SkyMiles never expire: https://www.delta.com/us/en/skymiles/program-resources/program-rules
+// Medallion (MQD, Dec 31): https://www.delta.com/us/en/skymiles/medallion-program/how-to-qualify
+// Companion Certificate (its deadline is for completing travel): https://www.delta.com/us/en/booking-information/companion-certificates
 const delta = {
   id: DELTA.id,
   name: DELTA.name,
@@ -249,6 +262,9 @@ const delta = {
   pointsNeverExpire: true,
 };
 
+// AAdvantage: miles expire after 24 months without activity; Loyalty Points qualify from March 1 to
+// the end of February. https://www.aa.com/pubcontent/en_US/aadvantage-program/answers-support/aadvantage-faq.html
+// Travel credits: https://www.aa.com/web/i18n/customer-service/payment-options/travel-credit.html
 const american = {
   id: AMERICAN.id,
   name: AMERICAN.name,
@@ -270,6 +286,8 @@ const american = {
   get pointsNote() { return t('AAdvantage 账户总览会显示最早的里程到期日。点卡片上的刷新图标更新。'); },
 };
 
+// Atmos Rewards status (Status Points, Dec 31): https://news.alaskaair.com/loyalty/atmos-rewards-2026-expanded-status-earning-bew-partnerships-and-exclusive-perks-announced/
+// Discount and companion fares: https://www.alaskaair.com/shared/tips/AboutDiscountCodes.aspx
 const alaska = {
   id: ALASKA.id,
   name: ALASKA.name,
@@ -289,6 +307,9 @@ const alaska = {
   balances: [{ key: 'alaskaWallet', get label() { return t('Wallet 可用余额'); }, get changeLabel() { return t('Wallet 余额'); }, exportType: 'alaska-wallet-balance', money: true }],
 };
 
+// Status: https://support.biltrewards.com/hc/en-us/articles/5536520671117-How-do-you-earn-Bilt-Elite-Status
+// Bilt Cash expires per amount, 12 months after the month it was earned (from October 2026), oldest
+// first; bilt.com shows only the total, so it is kept as a balance with no reminder (expiryNote).
 const bilt = {
   id: BILT.id,
   name: BILT.name,
@@ -344,6 +365,8 @@ const bilt = {
   get pointsNote() { return t('Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点卡片上的刷新图标会按最近的消费、转点和兑换推算。'); },
 };
 
+// Ultimate Rewards points don't expire while the account is open:
+// https://www.chase.com/personal/credit-cards/education/rewards-benefits/best-way-chase-points
 const chase = {
   id: CHASE.id,
   name: CHASE.name,
