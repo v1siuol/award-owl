@@ -173,15 +173,22 @@ const handlers = {
     await runChecks();
     return { ok: true, dashboard: await dashboardData() };
   },
-  // Track an account's tier progress or not (lib/store.js progressOff).
-  setProgressTracking: (msg) =>
+  // Show a part of an account's card or turn it off (lib/sections.js): the summary, the toolbar
+  // count and reminders follow at once.
+  setSectionShown: (msg) =>
     exclusive(async () => {
       const { records } = await loadState();
       const record = records[msg.accountKey];
       if (!record) return { ok: false, error: t('没有这条记录。') };
-      if (msg.on === true) delete record.progressOff;
-      else record.progressOff = true;
+      const section = String(msg.section || '').slice(0, 64);
+      if (!section) return { ok: false, error: t('没能保存。') };
+      const hidden = new Set(record.hidden || []);
+      if (msg.shown === true) hidden.delete(section);
+      else hidden.add(section);
+      if (hidden.size) record.hidden = [...hidden].sort();
+      else delete record.hidden;
       await chrome.storage.local.set({ records });
+      await runChecksUnlocked();
       return { ok: true };
     }),
   // Only the user deletes an account: a card's own record, or a Chase sign-in's cards (accountKeys).

@@ -10,6 +10,7 @@ import { CHASE, chaseCardKeys, chaseHomeCardKey, markMissingChaseCards } from '.
 import { todayISO } from '../lib/dates.js';
 import { stepSummary } from '../lib/dialog-block.js';
 import { PROGRAMS, canSyncProgram, programFor } from '../lib/programs.js';
+import { sectionShown } from '../lib/sections.js';
 import { signedInKeys } from '../lib/signed-in.js';
 import { applyCapture } from '../lib/store.js';
 import { isSignedIn, pageOutline, pageState, readPage, readProgress } from '../page/read-page.js';
@@ -419,7 +420,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
           break;
         }
         if (shouldVisit && !shouldVisit(accountRecord)) continue;
-        if (page.progressOnly && accountSaved?.progressOff) continue;
+        if (page.progressOnly && !sectionShown(accountSaved, 'progress')) continue;
         const overview = requiresOverviewMember ? memberRead : null;
         const overviewMember = overview?.record.account?.memberSuffix;
         if (requiresOverviewMember && !overviewMember) {

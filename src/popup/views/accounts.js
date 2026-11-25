@@ -5,7 +5,7 @@ import { applyOrder, moveKey, stepKey } from '../../lib/order.js';
 import { accountGroupsForDisplay } from '../../lib/store.js';
 import { h, hideTip } from '../dom.js';
 import { render, savedOrder, ui, writePref } from '../ui.js';
-import { accountView, groupView } from './account.js';
+import { accountView, canChooseSections, groupView, sectionsHintDue } from './account.js';
 import { t } from '../../lib/i18n.js';
 
 const shownGroups = () => accountGroupsForDisplay(applyOrder(ui.dashboard?.accounts || [], savedOrder()));
@@ -148,10 +148,13 @@ export function accountsView() {
   // Before the first capture the start card says what to do.
   if (!groups.length) return null;
   const movable = groups.length > 1;
+  // The one-time hint about choosing what a card shows goes on the first card that can.
+  const hintKey = sectionsHintDue() ? groups.find(canChooseSections)?.[0].accountKey : null;
   return h('section', { class: 'accounts' }, groups.map((group) => {
     const [first] = group;
     const key = first.accountKey;
     const handle = movable ? dragHandle(key) : null;
-    return group.length > 1 ? groupView(group, handle) : accountView(first, handle);
+    const hint = key === hintKey;
+    return group.length > 1 ? groupView(group, handle, { hint }) : accountView(first, handle, { hint });
   }));
 }

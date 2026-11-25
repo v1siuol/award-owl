@@ -734,23 +734,23 @@ test('an account page that goes on to the sign-in page while it is read: signed 
   assert.equal(status.details.filter((detail) => JSON.stringify(detail).includes('页面还没加载出内容')).length, 1);
 });
 
-test("an account whose tier progress is not tracked skips the page read only for it", async () => {
+test("an account whose tier progress is turned off skips the page read only for it", async () => {
   await readAll();
   const hyatt = () => Object.values(local.dump().records).find((r) => r.program === 'hyatt');
   const overviewReads = () => injections.filter(({ url }) => url === HYATT.overviewUrl).length;
   const key = hyatt().accountKey;
   try {
-    assert.equal((await send({ type: 'setProgressTracking', accountKey: key, on: false })).ok, true);
-    assert.equal(hyatt().progressOff, true);
+    assert.equal((await send({ type: 'setSectionShown', accountKey: key, section: 'progress', shown: false })).ok, true);
+    assert.deepEqual(hyatt().hidden, ['progress']);
     const before = overviewReads();
     const res = await send({ type: 'oneClick', programIds: ['hyatt'] });
     assert.deepEqual(res.results[0].steps.map(({ page }) => page), ['awards', 'activity'], 'Account Overview is not opened');
     assert.equal(overviewReads(), before);
-    assert.equal(hyatt().progressOff, true, 'and the choice survives the read');
+    assert.deepEqual(hyatt().hidden, ['progress'], 'and the choice survives the read');
   } finally {
-    await send({ type: 'setProgressTracking', accountKey: key, on: true });
+    await send({ type: 'setSectionShown', accountKey: key, section: 'progress', shown: true });
   }
-  assert.equal(hyatt().progressOff, undefined);
+  assert.equal(hyatt().hidden, undefined);
   const res = await send({ type: 'oneClick', programIds: ['hyatt'] });
   assert.deepEqual(res.results[0].steps.map(({ page }) => page), ['awards', 'activity', 'overview']);
 });

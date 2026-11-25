@@ -475,19 +475,84 @@ test("a URL under a program's host permission, any page of the site", async () =
   assert.equal(matchesOrigins('not a url', ['https://*.hyatt.com/*']), false);
 });
 
-test("an account's tier progress the user does not track stays stored, and is neither reported nor exported", () => {
+test("an account's tier progress the user turned off stays stored, and is neither reported nor exported", () => {
   const read = (records, nights, at) => applyCapture(records, [], record({ capturedAt: at, sourcePage: 'overview',
     tierProgress: { nights, basePoints: 1000, year: 2026 } }));
   let { records } = read({}, 3, '2026-09-01T12:00:00.000Z');
-  records['hyatt:789A'].progressOff = true;
+  records['hyatt:789A'].hidden = ['progress'];
   const next = read(records, 5, '2026-11-20T12:00:00.000Z');
   const after = next.records['hyatt:789A'];
-  assert.equal(after.progressOff, true, 'the choice stays with the account');
+  assert.deepEqual(after.hidden, ['progress'], 'the choice stays with the account');
   assert.equal(after.tierProgress.nights, 5, 'the progress is still kept');
   assert.equal(captureChanges(next.saved, TODAY, SETTINGS).some((line) => /房晚/.test(line)), false);
   assert.doesNotMatch(toCSV(next.records, TODAY), /tier-nights|nights/);
-  delete next.records['hyatt:789A'].progressOff;
+  delete next.records['hyatt:789A'].hidden;
   assert.match(toCSV(next.records, TODAY), /tier-nights,2026 5 nights/);
   const tracked = read(next.records, 7, '2026-11-21T12:00:00.000Z');
   assert.ok(captureChanges(tracked.saved, TODAY, SETTINGS).some((line) => /房晚 5 → 7/.test(line)));
+});
+
+test('a part of a card the user turned off leaves the summary, the toolbar count, reminders, the changes and the CSV, and is still kept', () => {
+  const award = { id: 'free-night|cat-1-4|2026-12-01|1', type: 'free-night', label: 'Free Night Award Category 1-4', category: 'Category 1-4',
+    expiresAt: '2026-12-01', details: [] };
+  const base = record({ points: { balance: 381, lastActivity: '2024-12-10', expiresAt: '2026-12-10', expiresInferred: false }, awards: [award] });
+  const records = (hidden) => ({ 'hyatt:789A': { ...base, ...(hidden && { hidden }) } });
+  const items = (hidden) => buildDashboard(records(hidden), SETTINGS, TODAY);
+  const due = (hidden) => dueReminders({ records: records(hidden), settings: SETTINGS, notified: {}, today: TODAY }).notifications.map(({ id }) => id.split('|')[0]);
+
+  assert.equal(items().expiringSoon, 2);
+  assert.deepEqual(due(), ['award', 'points']);
+  assert.equal(items(['awards']).expiringSoon, 1, 'the award is not counted');
+  assert.deepEqual(due(['awards']), ['points'], 'nor reminded');
+  assert.deepEqual(due(['points', 'awards']), []);
+  assert.equal(items(['points', 'awards']).expiringSoon, 0);
+  // The card still has it, to show while its parts are chosen.
+  assert.deepEqual(items(['awards']).accounts[0].awards.map(({ section }) => section), ['awards']);
+  assert.doesNotMatch(toCSV(records(['awards']), TODAY), /Free Night/);
+  assert.match(toCSV(records(), TODAY), /Free Night/);
+
+  // A read: what changed in a part turned off is not news, and the choice stays with the account.
+  const saved = { 'hyatt:789A': { ...base, awards: [], hidden: ['awards'] } };
+  const read = applyCapture(saved, [], record({ awards: [award] }));
+  assert.deepEqual(read.records['hyatt:789A'].hidden, ['awards']);
+  assert.equal(read.records['hyatt:789A'].awards.length, 1, 'the award is still kept');
+  assert.equal(captureChanges(read.saved, TODAY, SETTINGS).some((line) => /Free Night/.test(line)), false);
+});
+
+test("a balance turned off takes its dated entries with it: United's TravelBank", () => {
+  const united = { program: 'united', programName: 'United MileagePlus', accountKey: 'united:12345', account: { memberSuffix: '12345' },
+    awards: [], capturedAt: '2026-11-20T12:00:00.000Z',
+    credits: { travelBank: { balance: { amount: 22.45, currency: 'USD' }, capturedAt: '2026-11-20T12:00:00.000Z',
+      entries: [{ id: 'travel-bank|2026-12-05|1', type: 'travel-bank', label: 'TravelBank', amount: 22.45, currency: 'USD', expiresAt: '2026-12-05' }] } } };
+  const settings = normalizeSettings({ syncPrograms: ['united'] });
+  const dashboard = (hidden) => buildDashboard({ [united.accountKey]: { ...united, ...(hidden && { hidden }) } }, settings, TODAY);
+  assert.equal(dashboard().expiringSoon, 1);
+  assert.equal(dashboard(['travelBank']).expiringSoon, 0);
+  assert.equal(dashboard(['travelBank']).accounts[0].awards[0].section, 'travelBank');
+  assert.doesNotMatch(toCSV({ [united.accountKey]: { ...united, hidden: ['travelBank'] } }, TODAY), /TravelBank/);
+});
+
+test("credits with no balance of their own go with the card's list: United's travel credits and Club passes", () => {
+  const pass = { id: 'club-pass|2026-12-01|1', type: 'club-pass', label: 'United Club 单次通行证', quantity: 1, expiresAt: '2026-12-01' };
+  const united = { program: 'united', programName: 'United MileagePlus', accountKey: 'united:12345', account: { memberSuffix: '12345' },
+    awards: [], capturedAt: '2026-11-20T12:00:00.000Z', credits: { clubPasses: { entries: [pass], capturedAt: '2026-11-20T12:00:00.000Z' } } };
+  const settings = normalizeSettings({ syncPrograms: ['united'] });
+  const dashboard = (hidden) => buildDashboard({ [united.accountKey]: { ...united, ...(hidden && { hidden }) } }, settings, TODAY);
+  assert.equal(dashboard().accounts[0].awards[0].section, 'awards');
+  assert.equal(dashboard().expiringSoon, 1);
+  assert.equal(dashboard(['awards']).expiringSoon, 0);
+});
+
+test("Chase's hotel credit is a part of its own: turned off, its entry is neither counted nor reminded", () => {
+  const entry = { id: 'chase-hotel-credit|2026-12-10|1', type: 'chase-hotel-credit', label: 'Chase Travel 酒店额度', amount: 60, currency: 'USD', expiresAt: '2026-12-10' };
+  const csp = { program: 'chase', programName: 'Chase Ultimate Rewards', accountKey: 'chase:2468', account: { memberSuffix: '2468' }, awards: [],
+    chaseCardName: 'Sapphire Preferred', capturedAt: '2026-11-20T12:00:00.000Z',
+    credits: { chaseHotelCredit: { earned: 40, max: 100, renewsAt: '2026-12-10', entries: [entry], capturedAt: '2026-11-20T12:00:00.000Z' } } };
+  const settings = normalizeSettings({ syncPrograms: ['chase'] });
+  const records = (hidden) => ({ [csp.accountKey]: { ...csp, ...(hidden && { hidden }) } });
+  assert.equal(buildDashboard(records(), settings, TODAY).accounts[0].awards[0].section, 'chaseHotelCredit');
+  assert.equal(buildDashboard(records(), settings, TODAY).expiringSoon, 1);
+  assert.equal(buildDashboard(records(['chaseHotelCredit']), settings, TODAY).expiringSoon, 0);
+  assert.equal(buildDashboard(records(['awards']), settings, TODAY).expiringSoon, 1, 'not with the list any more');
+  assert.equal(dueReminders({ records: records(['chaseHotelCredit']), settings, notified: {}, today: TODAY }).notifications.length, 0);
 });

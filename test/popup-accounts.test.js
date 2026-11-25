@@ -217,7 +217,79 @@ test("a Chase sign-in has its own menu: another sign-in, or deleting its cards; 
   };
   assert.deepEqual(menu(keys.find((key) => key.startsWith('group@chase:'))), ['登录另一个账户', '删除这组卡']);
   assert.deepEqual(menu('chase:2468'), ['删除这条记录']);
-  assert.deepEqual(menu('hyatt:1111A'), ['登录另一个账户', '删除这条记录']);
+  assert.deepEqual(menu('hyatt:1111A'), ['调整显示内容', '登录另一个账户', '删除这条记录']);
   ui.openMenu = null;
   placeAccountMenu();
+});
+
+test("choosing what a card shows: a part turned off is gone, and in edit mode it stays in place, faded, with its switch", async () => {
+  const award = { id: 'free-night|x|2026-12-30|1', type: 'free-night', label: 'Free Night Award', expiresAt: '2026-12-30', details: [] };
+  const hyatt = account('hyatt', '1111A', { awards: [award], awardsCapturedAt: AT, hidden: ['awards'] });
+  ui.dashboard = { ...buildDashboard({ [hyatt.accountKey]: hyatt }, settings, TODAY), today: TODAY };
+  ui.masked = false;
+  localStorage.setItem('sectionsHint', 'seen');
+  const card = () => show(accountsView()).querySelector('article.account');
+
+  assert.equal(card().querySelector('.award'), null, 'the award list is off');
+  assert.equal(card().querySelector('input[data-section]'), null, 'no switches out of edit mode');
+
+  ui.editing = hyatt.accountKey;
+  const editing = card();
+  assert.ok(editing.classList.contains('editing'));
+  assert.ok(editing.querySelector('.award').classList.contains('section-off'), 'the award stays, faded');
+  const switches = Object.fromEntries([...editing.querySelectorAll('input[data-section]')].map((input) => [input.dataset.section.split('|')[1], input]));
+  assert.deepEqual(Object.keys(switches), ['points', 'awards']);
+  assert.equal(switches.awards.checked, false);
+  assert.ok(switches.awards.closest('.section').classList.contains('section-off'));
+  assert.equal(switches.points.disabled, true, 'the last part shown stays');
+  assert.equal(editing.querySelector('button.more'), null, 'the menu waits until 完成');
+  assert.match(text(editing.querySelector('.edit-note')), /到期也不再提醒/);
+  assert.ok(editing.querySelector('.acc-head button.edit-done'), '完成 where the … was');
+
+  sent.length = 0;
+  switches.awards.checked = true;
+  switches.awards.dispatchEvent(new window.Event('change'));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent[0], { type: 'setSectionShown', accountKey: hyatt.accountKey, section: 'awards', shown: true });
+
+  editing.querySelector('button.edit-done').click();
+  assert.equal(ui.editing, null);
+});
+
+test('the one-time hint goes on the first card with parts to choose from, and stays closed once closed', () => {
+  const marriott = account('marriott', '2222', { awardsCapturedAt: AT });
+  ui.dashboard = { ...buildDashboard({ ...records, [marriott.accountKey]: marriott }, settings, TODAY), today: TODAY };
+  ui.editing = null;
+  localStorage.removeItem('sectionsHint');
+  const hints = () => [...show(accountsView()).querySelectorAll('.section-hint')];
+  assert.equal(hints().length, 1);
+  assert.equal(hints()[0].closest('article').dataset.key, 'hyatt:1111A');
+  assert.match(text(hints()[0]), /关掉的项目到期不再提醒/);
+  hints()[0].querySelector('button').click();
+  assert.equal(hints().length, 0);
+  assert.equal(localStorage.getItem('sectionsHint'), 'seen');
+});
+
+test('while a card is edited the summary at the top stays as it was, so the card does not move; it catches up at 完成', async () => {
+  const { expirySummaryView } = await import('../src/popup/views/expiry-summary.js');
+  const award = { id: 'free-night|x|2026-12-01|1', type: 'free-night', label: 'Free Night Award', expiresAt: '2026-12-01', details: [] };
+  const hyatt = account('hyatt', '1111A', { awards: [award], awardsCapturedAt: AT });
+  const dashboard = (hidden) => ({ ...buildDashboard({ [hyatt.accountKey]: { ...hyatt, ...(hidden && { hidden }) } }, settings, TODAY), today: TODAY });
+  const title = () => text(expirySummaryView().querySelector('.group-title'));
+  ui.dashboard = dashboard();
+  ui.editing = null;
+  assert.equal(title(), '1 项快到期');
+
+  document.body.replaceChildren(accountsView());
+  ui.openMenu = hyatt.accountKey;
+  placeAccountMenu();
+  [...document.querySelectorAll('.account-menu button')].find((button) => text(button) === '调整显示内容').click();
+  assert.equal(ui.editing, hyatt.accountKey);
+
+  ui.dashboard = dashboard(['awards']); // the award list turned off, as the worker saves it
+  assert.equal(title(), '1 项快到期', 'unchanged while editing');
+  document.body.replaceChildren(accountsView());
+  document.querySelector('button.edit-done').click();
+  assert.equal(ui.editing, null);
+  assert.equal(title(), '60 天内没有到期');
 });

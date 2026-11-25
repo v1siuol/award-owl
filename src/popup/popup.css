@@ -517,6 +517,32 @@ body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }
 .award.expired { opacity: 0.55; }
 .award.expired .award-label { text-decoration: line-through; }
 
+/* Choosing what a card shows (account.js, edit mode): each part has a small switch at its top
+   right; a part turned off stays in its place, faded inside a dashed outline, its switch not. An
+   expired award, faded too, is told apart by its strike-through. */
+.account.editing .drag-handle { display: none; }
+.section { position: relative; }
+/* A row of the card or a wide box: the switch at its top right. A small box is too narrow to share its
+   label's line: the switch has a line of its own above it. */
+.account > .section, .group-cards .section, .stats > div.wide.section > dt { padding-right: 40px; }
+/* z-index: a faded sibling (opacity) is painted as a layer of its own, over the switch before it, and
+   would take its clicks: the switch could be turned off but never back on. */
+.section-switch { position: absolute; top: -1px; right: 0; display: flex; z-index: 1; }
+.stats > div.wide.section > .section-switch { top: 13px; }
+.stats > div.section:not(.wide) > .section-switch { position: static; justify-content: flex-end; margin-bottom: 4px; }
+.section-switch input[type="checkbox"] { width: 30px; height: 18px; }
+.section-switch input[type="checkbox"]::after { width: 14px; height: 14px; }
+.section-switch input[type="checkbox"]:checked::after { transform: translateX(12px); }
+.section-off { outline: 1px dashed var(--faint); outline-offset: 3px; border-radius: 6px; }
+.section-off > :not(.section-switch), .award.section-off { opacity: 0.4; }
+.award.section-off { outline: 0; }
+/* 完成, where the card's "…" was: about as wide, so the head keeps its place. */
+button.edit-done { flex: none; margin-right: -6px; padding: 4px 6px; font-size: 13px; font-weight: 600; }
+.section-hint { display: flex; align-items: flex-start; gap: 6px; }
+.section-hint span { flex: 1; min-width: 0; }
+.section-hint button { margin: -3px -6px -3px 0; padding: 2px 4px; color: var(--muted); }
+.section-hint button svg { width: 13px; height: 13px; }
+
 /* The "…" menu: floats under its button, over the page. */
 .account-menu {
   position: fixed; z-index: 20; min-width: 140px; padding: 4px; border-radius: 10px;

@@ -223,6 +223,7 @@ export async function clearAll(scope = null) {
     if (!res?.ok) throw new Error(res?.error || t('清空失败。'));
     // The cards' order is kept by the popup itself, as account keys (member endings): gone too.
     writePref('accountOrder', '[]');
+    writePref('sectionsHint', '');
     report('ok', t('已清空。'), scope);
   });
 }
@@ -235,10 +236,10 @@ export async function deleteAccounts(accountKeys) {
   });
 }
 
-// Track this account's tier progress or not (lib/store.js progressOff).
-export async function setProgressTracking(accountKey, on) {
+// Show a part of an account's card or turn it off (lib/sections.js).
+export async function setSectionShown(accountKey, section, shown) {
   await attempt(null, async () => {
-    const res = await send({ type: 'setProgressTracking', accountKey, on });
+    const res = await send({ type: 'setSectionShown', accountKey, section, shown });
     if (!res?.ok) throw new Error(res?.error || t('没能保存。'));
   });
 }

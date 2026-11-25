@@ -2,6 +2,7 @@ import { amexCreditName } from './amex.js';
 import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
 import { balanceChanges } from './balances.js';
 import { programById } from './programs.js';
+import { shownRecord } from './sections.js';
 import { expiryIsFar } from './expiry.js';
 import { tierDeadline, tierGapText } from './tiers.js';
 import { premierDeadline, premierGapText } from './united-benefits.js';
@@ -118,7 +119,9 @@ function amexCreditChanges(before = [], after = []) {
 }
 
 export function captureChangeDetails(saved, today, settings) {
-  const { before, after } = saved;
+  // The parts of the card the user turned off are not news (lib/sections.js).
+  const after = shownRecord(saved.after);
+  const before = shownRecord(saved.before, saved.after.hidden);
   const changes = [];
   const program = programById(after.program);
   const balanceLabel = program?.balanceLabel || t('积分');
@@ -164,8 +167,7 @@ export function captureChangeDetails(saved, today, settings) {
   const hotelCredit = hotelCreditChange(before?.credits?.chaseHotelCredit, after.credits?.chaseHotelCredit);
   if (hotelCredit) changes.push(hotelCredit);
   changes.push(...amexCreditChanges(before?.amexCredits, after.amexCredits));
-  // Tier progress the user does not track (record.progressOff) is not news.
-  if (!after.progressOff) changes.push(...progressChanges(before, after));
+  changes.push(...progressChanges(before, after));
 
   const activeAwards = (record) => new Map(rewardEntries(record)
     .filter((award) => !award.expiresAt || award.expiresAt >= today)

@@ -10,6 +10,7 @@ import { discoverToActivate } from './discover.js';
 import { daysBetween, localDateOf, spanText } from './dates.js';
 import { memberText } from './mask.js';
 import { canSyncProgram, lastRefreshAt, programById } from './programs.js';
+import { shownRecord } from './sections.js';
 import { sameAccount } from './signed-in.js';
 import { listed } from './chase.js';
 import { listText, sentences, t } from './i18n.js';
@@ -39,7 +40,8 @@ export function dueReminders({ records, settings, notified, today, auto = {} }) 
     notifications.push({ id: key, title, message });
   };
 
-  for (const r of Object.values(records || {})) {
+  // The parts of a card the user turned off are not reminded (lib/sections.js).
+  for (const r of Object.values(records || {}).map((record) => shownRecord(record))) {
     if (!canSyncProgram(settings, r.program)) continue;
     const program = programById(r.program);
     const who = r.account?.memberSuffix ? ` ${memberText(r.account.memberSuffix)}` : '';

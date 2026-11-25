@@ -6,6 +6,7 @@ import { listed } from './chase.js';
 import { daysBetween, localDateOf } from './dates.js';
 import { withMemberNumber } from './member-suffix.js';
 import { accountGroup, canSyncProgram, lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
+import { sectionEntries, sectionShown, shownRecord } from './sections.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, syncPrograms: [], notifications: true,
@@ -58,9 +59,8 @@ export function staleAge(timestamp, today, staleDays) {
   return age >= staleDays ? age : null;
 }
 
-// record.progressOff: the user does not track this account's tier progress (its card's menu). The
-// progress stays stored, but is not shown, reported or exported, and pages read only for it are
-// skipped (programs.js progressOnly). Kept across reads.
+// record.hidden: the parts of the account's card the user turned off (lib/sections.js). Kept across
+// reads.
 export function mergeRecord(prev, next) {
   const tookAwards = next.sourcePage === 'awards';
   if (!prev) {
@@ -149,9 +149,9 @@ export function applyCapture(records, history, record, overview, { another = fal
     shortRead.program === record.program && all[shortKey]?.capturedAt === shortRead.capturedAt;
   let previous = before;
   // A record found under the shorter ending is that account, read earlier in this same run: the
-  // user's choices for it (progressOff) come along.
+  // user's choices for it (hidden) come along.
   const shortRecord = promote ? all[shortKey] : null;
-  const progressOff = before?.progressOff ?? shortRecord?.progressOff;
+  const hidden = before?.hidden ?? shortRecord?.hidden;
   if (promote) {
     // The two pages belong to this refresh tab. Transfer only what it actually read,
     // since a record from an earlier run with the short ending could belong to another account.
@@ -162,7 +162,7 @@ export function applyCapture(records, history, record, overview, { another = fal
     history = history?.map((entry) => entry.accountKey === shortKey && entry.capturedAt === shortRead.capturedAt
       ? { ...entry, accountKey: key } : entry);
   }
-  const merged = mergeRecord(previous, { ...record, accountKey: key, ...(progressOff && { progressOff }) });
+  const merged = mergeRecord(previous, { ...record, accountKey: key, ...(hidden?.length && { hidden }) });
   if (from !== key) delete all[from];
   all[key] = merged;
   const entry = {
@@ -193,11 +193,12 @@ export function urgencyOf(daysLeft) {
 const rank = (a) => (a.urgency === 'expired' ? 2 : a.urgency === 'unknown' ? 1 : 0);
 
 // Everything across accounts that has not expired yet and has a date: awards and credits, and
-// points that do expire. Soonest first.
+// points that do expire. Soonest first. Parts of a card the user turned off are left out.
 function datedItems(accounts) {
   const all = [];
   for (const acc of accounts) {
-    const items = [...acc.awards.filter(({ daysLeft }) => daysLeft != null && daysLeft >= 0), ...acc.monthEndCredits];
+    const items = [...acc.awards.filter(({ daysLeft, section }) => daysLeft != null && daysLeft >= 0 && sectionShown(acc, section)),
+      ...acc.monthEndCredits];
     const { points, pointsDaysLeft } = acc;
     const program = programById(acc.program);
     if (pointsDaysLeft != null && pointsDaysLeft >= 0 && (points.balance == null || points.balance > 0) &&
@@ -264,7 +265,9 @@ export function buildDashboard(records, settings, today) {
   const accounts = saved
     .filter((record) => canSyncProgram(settings, record.program))
     .map((r) => {
-      const awards = rewardEntries(r)
+      // Every entry, a hidden part's too (the card shows it while its parts are being chosen); the
+      // summary and the count leave those out (datedItems).
+      const awards = sectionEntries(r)
         .map((a) => {
           const daysLeft = a.expiresAt ? daysBetween(today, a.expiresAt) : null;
           return { ...a, daysLeft, urgency: urgencyOf(daysLeft) };
@@ -272,7 +275,8 @@ export function buildDashboard(records, settings, today) {
         .sort((a, b) => rank(a) - rank(b) || String(a.expiresAt).localeCompare(String(b.expiresAt)));
       // Monthly credits not used up, in their month's last days (amexMonthEnd): in the summary and
       // the toolbar count then, and only then. One not read this month is only in the reminder.
-      const monthEnd = amexMonthEnd(r, today);
+      const shown = shownRecord(r);
+      const monthEnd = amexMonthEnd(shown, today);
       const monthEndCredits = (monthEnd?.unused || []).map(({ name, amount }) => ({
         id: null, type: 'amex-credit', label: name, amount, currency: 'USD',
         expiresAt: monthEnd.deadline, daysLeft: monthEnd.left, urgency: urgencyOf(monthEnd.left),
@@ -286,7 +290,7 @@ export function buildDashboard(records, settings, today) {
         refreshAge,
         // A Chase card gone from its list (chase.js markMissingChaseCards) can't be read again.
         stale: listed(r) && (refreshAge == null || refreshAge >= settings.staleDays),
-        pointsDaysLeft: r.points?.expiresAt ? daysBetween(today, r.points.expiresAt) : null,
+        pointsDaysLeft: shown.points?.expiresAt ? daysBetween(today, shown.points.expiresAt) : null,
       };
     })
     .sort((a, b) => a.accountKey.localeCompare(b.accountKey));

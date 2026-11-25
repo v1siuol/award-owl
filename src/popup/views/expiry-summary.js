@@ -55,7 +55,8 @@ function nextNote(next) {
 }
 
 export function expirySummaryView() {
-  const accounts = ui.dashboard?.accounts;
+  // While a card is edited, what it showed then (views/account.js startEdit).
+  const accounts = (ui.editing && ui.summaryAccounts) || ui.dashboard?.accounts;
   // Nothing to sum up before the first capture.
   if (!accounts?.length) return null;
   const upcoming = upcomingExpirationsFor(accounts);

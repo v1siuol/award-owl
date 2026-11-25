@@ -80,7 +80,11 @@ The top of the popup sums up what expires in the next 60 days: awards, credits a
 
 ### Tier progress at a glance
 
-Each account shows this year's qualifying progress as bars with a tick per tier, the time left in the qualifying year, and the gap to the next tier: *"To Explorist: 18 nights, or 46,900 Base Points to go"*. Side-by-side cards are alternatives (**or**); bars stacked in one card must all be met (**+**), like United's PQP + PQF. If you aren't chasing status, turn it off per account from the card's **…** menu.
+Each account shows this year's qualifying progress as bars with a tick per tier, the time left in the qualifying year, and the gap to the next tier: *"To Explorist: 18 nights, or 46,900 Base Points to go"*. Side-by-side cards are alternatives (**or**); bars stacked in one card must all be met (**+**), like United's PQP + PQF. If you aren't chasing status, turn it off for that account (see below).
+
+### Show only what you care about
+
+A card's **… › Choose what to show** gives each part of the card a switch: points, each balance, status progress, a quarter's progress, the award list. What you turn off stays in its place, faded, until you click **Done**; then it's off the card, the summary, the toolbar count, reminders and the CSV export. It's still read and kept, so turning it back on shows it at once. Everything is shown until you turn it off. A Chase, BofA or Discover sign-in's cards are chosen together from the group's **…**, each card on its own: a Freedom Flex's 5% bar, a Sapphire Preferred's hotel credit.
 
 <table>
   <tr>

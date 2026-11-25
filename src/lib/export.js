@@ -2,6 +2,7 @@ import { creditAmount, rewardEntries, rewardLabel } from './awards.js';
 import { extraBalances } from './balances.js';
 import { daysBetween } from './dates.js';
 import { memberText } from './mask.js';
+import { shownRecord } from './sections.js';
 
 const HEADER = [
   'program', 'account', 'tier', 'points', 'points_expires', 'points_expiry_inferred',
@@ -18,7 +19,8 @@ export function csvCell(value) {
 
 export function toCSV(records, today) {
   const rows = [HEADER];
-  for (const r of Object.values(records || {})) {
+  // The parts of a card the user turned off are left out (lib/sections.js).
+  for (const r of Object.values(records || {}).map((record) => shownRecord(record))) {
     const account = [
       r.programName,
       r.account?.memberSuffix ? memberText(r.account.memberSuffix) : '',
@@ -29,8 +31,7 @@ export function toCSV(records, today) {
     ];
     const awards = rewardEntries(r);
     const balances = extraBalances(r);
-    // Tier progress the user does not track (record.progressOff) is left out.
-    const progress = !r.progressOff && r.premierProgress;
+    const progress = r.premierProgress;
     for (const b of balances) {
       rows.push([...account, b.exportType, `${b.label} ${b.money ? creditAmount(b.balance) : b.balance}`, '', '', '', b.credit.capturedAt]);
     }
@@ -38,7 +39,7 @@ export function toCSV(records, today) {
       rows.push([...account, 'premier-progress', `${progress.year ? `${progress.year} ` : ''}${progress.pqp} PQP / ${progress.pqf} PQF`,
         '', '', '', r.capturedAt]);
     }
-    const tierProgress = !r.progressOff && r.tierProgress;
+    const tierProgress = r.tierProgress;
     if (tierProgress) {
       const { year, nights, basePoints, qualifyingPoints, stays, eligibleSpend, mqd, loyaltyPoints, statusPoints, capturedAt } = tierProgress;
       const metrics = [nights != null && `${nights} nights`, basePoints != null && `${basePoints} base points`,

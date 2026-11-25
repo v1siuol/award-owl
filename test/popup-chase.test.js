@@ -135,3 +135,60 @@ test('the cards of one BofA or Discover sign-in are one card: the total of their
   assert.equal(discover.querySelector('.group-cards'), null, 'a sign-in of one card is a plain card');
   assert.match(text(discover), /Q4 5%\s*待同步/);
 });
+
+test("a sign-in's cards choose what they show together, from the group's menu: each card its own rows", async () => {
+  const { placeAccountMenu } = await import('../src/popup/views/account.js');
+  const saved = structuredClone(records);
+  records['chase:0075'].hidden = ['quarterly'];
+  records['chase:2468'].hidden = ['chaseHotelCredit'];
+  try {
+    const line = (view, ending) => [...view.querySelectorAll('.group-cards > li')].find((row) => row.textContent.includes(ending));
+    let { view } = render();
+    assert.equal(line(view, '0075').querySelector('.flex-quarter'), null, "CFF's 5% is off");
+    assert.doesNotMatch(line(view, '2468').textContent, /酒店额度/, "CSP's hotel credit is off");
+    assert.ok(line(view, '6004').querySelector('.flex-quarter'), 'another card keeps its own');
+
+    const groupKey = view.querySelector('[data-account-menu^="group@"]').dataset.accountMenu;
+    document.body.replaceChildren(view);
+    ui.openMenu = groupKey;
+    placeAccountMenu();
+    assert.deepEqual([...document.querySelectorAll('.account-menu button')].map((b) => b.textContent), ['调整显示内容', '登录另一个账户', '删除这组卡']);
+    ui.openMenu = null;
+    placeAccountMenu();
+
+    ui.editing = groupKey;
+    ({ view } = render());
+    assert.ok(view.querySelector('article').classList.contains('editing'));
+    assert.equal(view.querySelector('[data-account-menu]'), null, 'no menus while editing');
+    const switches = [...view.querySelectorAll('input[data-section]')].map((input) => [input.dataset.section, input.checked, input.disabled]);
+    assert.deepEqual(switches, [
+      ['chase:0075|quarterly', false, false], ['chase:2468|chaseHotelCredit', false, false],
+      ['chase:6004|quarterly', true, false], ['chase:7777|quarterly', true, false],
+    ], 'one per row, the gone card none; any of them can be off');
+    assert.ok(line(view, '0075').querySelector('.flex-quarter.section-off'), 'a row turned off stays, faded');
+    assert.match(line(view, '2468').querySelector('input').getAttribute('aria-label'), /Sapphire Preferred Chase Travel 酒店额度/);
+    assert.ok(view.querySelector('.edit-note'));
+    assert.ok(view.querySelector('.acc-head button.edit-done'), '完成 where the group\'s … was');
+  } finally {
+    ui.editing = null;
+    for (const key of Object.keys(records)) records[key] = saved[key];
+  }
+});
+
+test('a sign-in with only a Sapphire Preferred shows its hotel credit as a row, not again in a list, and can turn it off', () => {
+  const csp = card('2468', 36_842, { chaseCardName: 'Sapphire Preferred', credits: { chaseHotelCredit: { earned: 40, max: 100, renewsAt: '2027-07-28',
+    capturedAt: AT, entries: [{ id: 'chase-hotel-credit|2027-07-28|1', type: 'chase-hotel-credit', label: 'Chase Travel 酒店额度', amount: 60, currency: 'USD', expiresAt: '2027-07-28' }] } } });
+  const view = (hidden) => {
+    ui.dashboard = { ...buildDashboard({ [csp.accountKey]: { ...csp, ...(hidden && { hidden }) } }, normalizeSettings({ syncPrograms: ['chase'] }), TODAY), today: TODAY };
+    return accountsView();
+  };
+  assert.match(view().querySelector('.credit-meter').textContent, /Chase Travel 酒店额度/);
+  assert.equal(view().querySelector('.award'), null);
+  assert.equal(view(['chaseHotelCredit']).querySelector('.credit-meter'), null);
+  ui.editing = csp.accountKey;
+  try {
+    assert.deepEqual([...view().querySelectorAll('input[data-section]')].map((input) => input.dataset.section), ['chase:2468|points', 'chase:2468|chaseHotelCredit']);
+  } finally {
+    ui.editing = null;
+  }
+});

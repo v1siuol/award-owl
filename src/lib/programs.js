@@ -9,7 +9,7 @@ import { boa } from './boa.js';
 //              returnsToAccount (a note when the site sends the tab back to
 //              an account page because this page has nothing to show), progressOnly (the page
 //              is read only for tier progress: skipped for an account whose progress the user
-//              does not track, record.progressOff), via(url) (an address the site may send the
+//              turned off, sections.js), via(url) (an address the site may send the
 //              tab to first, and leaves for the page by itself: the run waits a few seconds for
 //              the tab to move on before it reads).
 // followUp:    { page, label, pick({ read, parsed }), matches?, via?, open? }: pages a run reads after its first, in its
@@ -31,6 +31,8 @@ import { boa } from './boa.js';
 //                 { text, tip } under a non-zero balance whose expiry the site does not show
 //                 ({ key, label, changeLabel?, exportType, money?, entriesCoverBalance? }).
 // tracksPoints:   false for cards that only track quarterly cashback, with no points box.
+// creditParts:    keys under record.credits that are not balances but a part of the card the user
+//                 can turn off on its own (sections.js): Chase's hotel credit.
 // openTabBalance: read the points balance from an account page the user already has open when
 //                 the background tab could not ({ note, replacesWarning }).
 // preferOpenTab: for a single-page program, try an already open account page first.
@@ -396,6 +398,7 @@ const chase = {
   preferOpenTab: true,
   groupsCards: true,
   cardName: (record) => record.chaseCardName ?? null,
+  creditParts: ['chaseHotelCredit'],
   tracksAwards: false,
   pointsNeverExpire: true,
   get pointsNeverExpireLabel() { return t('账户正常开放期间不过期'); },

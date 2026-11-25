@@ -25,6 +25,8 @@ export const ui = {
   pageOutline: null, // the current page's structure while it is shown in settings (views/settings.js)
   outlineHelp: null, // { note?, pages?, grant? }: where to look for it, from the same request
   openMenu: null, // account key whose "…" menu is open
+  editing: null, // account key whose card is in edit mode, choosing its parts (views/account.js)
+  summaryAccounts: null, // while a card is edited: the accounts the summary at the top keeps showing
   statusOpen: {}, // program name -> whether the user unfolded its changes in the result box
   notice: null, // { scope, kind, text }: feedback shown under the settings group it belongs to
   notifyCheck: null, // { scope, stage, os?, error? }: the notification check in progress (views/notifications.js)

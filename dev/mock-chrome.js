@@ -338,9 +338,13 @@ const handlers = {
     for (const key of msg.accountKeys) delete state.records[key];
     return { ok: true };
   },
-  setProgressTracking: (msg) => {
+  setSectionShown: (msg) => {
     const record = state.records[msg.accountKey];
-    if (record) record.progressOff = msg.on === true ? undefined : true;
+    if (!record) return { ok: false };
+    const hidden = new Set(record.hidden || []);
+    if (msg.shown === true) hidden.delete(msg.section);
+    else hidden.add(msg.section);
+    record.hidden = hidden.size ? [...hidden].sort() : undefined;
     return { ok: true };
   },
   // The preview has no Chase tab to wait on: it only checks what the worker checks first.
