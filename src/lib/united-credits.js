@@ -1,5 +1,6 @@
 import { findDate } from './dates.js';
 import { htmlToLines, htmlWithinClass } from './text.js';
+import { t } from './i18n.js';
 
 export const UNITED_WALLET_CLASS = 'Wallet-TravelCredit-styles__travelCreditContainer--';
 export const UNITED_TRAVEL_BANK_BALANCE_CLASS = 'MyAccountTravelBank-BalanceSummary-styles__todayBalance--';
@@ -36,7 +37,7 @@ function parseExpiry(lines) {
     if (!m) continue;
     const expiresAt = findDate(line.slice(m.index + m[0].length)) || findDate(lines[index + 1]);
     if (!expiresAt) continue;
-    const deadlineLabel = /^travel/i.test(m[1]) ? '出发截止' : /^book/i.test(m[1]) ? '预订截止' : '到期';
+    const deadlineLabel = /^travel/i.test(m[1]) ? '出发截止' : /^book/i.test(m[1]) ? '预订截止' : '到期'; // t() where shown
     return { expiresAt, deadlineLabel };
   }
   return null;

@@ -205,7 +205,8 @@ function datedItems(accounts) {
       items.push({
         id: null,
         type: 'points',
-        label: program?.balanceLabel || '积分',
+        // In Chinese: the worker builds this, the popup shows it in its own language (awards.js rewardParts).
+        label: program?.balanceWord || '积分',
         balance: points.balance,
         expiresAt: points.expiresAt,
         expiresInferred: points.expiresInferred,

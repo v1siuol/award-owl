@@ -17,6 +17,7 @@ import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffi
 import { classifyAward, awardCategory, finalizeAwards, firstInteger } from './awards.js';
 import { addMonths, findDate, lastDateIn } from './dates.js';
 import { htmlToLines, stripNonContent } from './text.js';
+import { t } from './i18n.js';
 
 export { classifyAward, awardCategory };
 
@@ -283,7 +284,7 @@ function withoutQuery(url) {
  */
 export function parseHyattPage({ html, url = '', title = '', capturedAt = new Date().toISOString(), today }) {
   const day = today || capturedAt.slice(0, 10);
-  if (!html || !String(html).trim()) return { ok: false, error: '页面是空的，等它加载完再试。' };
+  if (!html || !String(html).trim()) return { ok: false, error: t('页面是空的，等它加载完再试。') };
 
   const locators = extractLocators(html);
   const lines = htmlToLines(html);
@@ -332,21 +333,21 @@ export function parseHyattPage({ html, url = '', title = '', capturedAt = new Da
   };
 
   if (!awards.length && points.balance == null && !account.tier) {
-    return { ok: false, error: '没识别到任何账户信息。确认已经登录、页面加载完了，再试一次。', diagnostics };
+    return { ok: false, error: t('没识别到任何账户信息。确认已经登录、页面加载完了，再试一次。'), diagnostics };
   }
 
   const warnings = [];
-  if (onAwardsPage && !awards.length && !noAwards) warnings.push('My Awards 页面上没识别到券：可能列表还没加载完，或者 Hyatt 改了页面结构。');
-  if (strategy === 'text') warnings.push('页面里没有预期的 data-locator 结构，改用文字兜底解析，请核对结果。');
-  if (onActivityPage && !activityCards) warnings.push('Account Activity 页面上没找到活动记录卡片，改用文字兜底推算，请核对积分过期日。');
-  if (onActivityPage && !lastActivity) warnings.push('没在 Account Activity 页面上找到赚分或用分的记录，推算不了积分过期日。');
+  if (onAwardsPage && !awards.length && !noAwards) warnings.push(t('My Awards 页面上没识别到券：可能列表还没加载完，或者 Hyatt 改了页面结构。'));
+  if (strategy === 'text') warnings.push(t('页面里没有预期的 data-locator 结构，改用文字兜底解析，请核对结果。'));
+  if (onActivityPage && !activityCards) warnings.push(t('Account Activity 页面上没找到活动记录卡片，改用文字兜底推算，请核对积分过期日。'));
+  if (onActivityPage && !lastActivity) warnings.push(t('没在 Account Activity 页面上找到赚分或用分的记录，推算不了积分过期日。'));
   if (points.expiresAt && points.expiresAt < day && points.balance > 0) {
-    warnings.push(`推算出的积分过期日 ${points.expiresAt} 已经过了，但账户里还有积分，推算可能不对。`);
+    warnings.push(t('推算出的积分过期日 {date} 已经过了，但账户里还有积分，推算可能不对。', { date: points.expiresAt }));
   }
-  if (onOverviewPage && !tierProgress) warnings.push('Account Overview 页面上没读到今年的房晚。');
-  if (!onAwardsPage && !onActivityPage && !onOverviewPage) warnings.push('这个页面不是 My Awards、Account Activity 或 Account Overview，只更新了会籍和积分。');
-  if (points.balance == null) warnings.push('没读到积分余额。');
-  if (!account.memberSuffix) warnings.push('没读到会员号；如果你管理多个 Hyatt 账号，它们会被记到同一条记录里。');
+  if (onOverviewPage && !tierProgress) warnings.push(t('Account Overview 页面上没读到今年的房晚。'));
+  if (!onAwardsPage && !onActivityPage && !onOverviewPage) warnings.push(t('这个页面不是 My Awards、Account Activity 或 Account Overview，只更新了会籍和积分。'));
+  if (points.balance == null) warnings.push(t('没读到积分余额。'));
+  if (!account.memberSuffix) warnings.push(t('没读到会员号；如果你管理多个 Hyatt 账号，它们会被记到同一条记录里。'));
 
   return {
     ok: true,

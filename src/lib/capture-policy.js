@@ -8,11 +8,13 @@ import { memberText } from './mask.js';
 import { agoText } from './next-step.js';
 import { programById } from './programs.js';
 import { blockedFields, stepSummary, unblockStep, withoutBlockedAwards } from './dialog-block.js';
+import { sentences, t } from './i18n.js';
 
+// As written in Chinese (tests compare with it): t() it where it is shown.
 export const CAPTURE_TIMEOUT_ERROR = '抓取超时（1 分钟）。';
 
 export function syncDisabled(program) {
-  return { ok: false, reason: 'not-selected', error: `请先选择同步 ${program.name}。` };
+  return { ok: false, reason: 'not-selected', error: t('请先选择同步 {name}。', { name: program.name }) };
 }
 
 // What readPage returned and the parse, turned into the record to save or the reason not to.
@@ -29,7 +31,7 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
   const onAccountPage = program.pages.some(({ matches }) => matches(read.url));
   const blocked = blockedFields(read.blocked, parsed, onAccountPage);
   if (!parsed.ok) {
-    const error = onAccountPage ? parsed.error : '这个页面上没有积分和券的信息。点插件右上角的刷新图标，插件会自己去账户页面读。';
+    const error = onAccountPage ? parsed.error : t('这个页面上没有积分和券的信息。点插件右上角的刷新图标，插件会自己去账户页面读。');
     return { ...parsed, error, blocked, reason: onAccountPage ? parsed.reason || 'no-data' : 'not-account-page', diagnostics };
   }
   let record = withoutBlockedAwards({ ...parsed.record, captureSource: source }, [...blocked, ...partial]);
@@ -42,9 +44,9 @@ export function capturedRecord({ program, read, parsed, source, readOnly = false
   }
   // Never replace a saved award list with an empty one from a page that had not finished rendering.
   if (record.sourcePage === 'awards' && !record.awards.length && !read.ready) {
-    return { ok: false, reason: 'no-data', error: '券列表还没加载出来，等页面加载完再试。', diagnostics };
+    return { ok: false, reason: 'no-data', error: t('券列表还没加载出来，等页面加载完再试。'), diagnostics };
   }
-  if (!onAccountPage) return { ok: false, reason: 'not-account-page', error: '不在账户页面。' };
+  if (!onAccountPage) return { ok: false, reason: 'not-account-page', error: t('不在账户页面。') };
   return { ok: true, record, blocked, diagnostics, ...(partial.length && { partial }) };
 }
 
@@ -108,20 +110,20 @@ export function offPageStep(page, program, loadedUrl, { signedOut = false } = {}
     return { step: { page: page.page, ok: true, warnings: [page.returnsToAccount] }, stop: false };
   }
   const signIn = isSignInUrl(loadedUrl) || signedOut;
-  const error = signIn ? '新开的后台页面要求重新登录。' : '新开的后台页面跳转到了其他页面，请检查登录状态。';
+  const error = signIn ? t('新开的后台页面要求重新登录。') : t('新开的后台页面跳转到了其他页面，请检查登录状态。');
   // For the debug log: what kind of page it went to (a hidden address: a host AwardOwl may not see).
   const landed = signIn ? 'sign-in' : !loadedUrl ? 'hidden' : program.isSiteUrl?.(loadedUrl) ? 'same-site' : 'other-site';
   if (program.id === 'discover' && page.page === 'quarterly' && landed === 'same-site') {
-    return { step: { page: page.page, ok: false, reason: 'page-redirect', error: '未能读取 Discover 季度返现页，请打开奖励页后重试。', landed }, stop: true };
+    return { step: { page: page.page, ok: false, reason: 'page-redirect', error: t('未能读取 Discover 季度返现页，请打开奖励页后重试。'), landed }, stop: true };
   }
   // BoA sends a card's Rewards address it can't show back to the accounts overview, signed in.
   if (program.id === 'boa' && page.page === 'rewards' && landed === 'same-site') {
-    return { step: { page: page.page, ok: false, reason: 'page-redirect', error: 'BofA 没有打开这张卡的 Rewards 页，转回了账户总览。', landed }, stop: true };
+    return { step: { page: page.page, ok: false, reason: 'page-redirect', error: t('BofA 没有打开这张卡的 Rewards 页，转回了账户总览。'), landed }, stop: true };
   }
   if (program.id === 'bilt' && !signIn) {
     const error = page.page === 'profile'
-      ? '未能打开 Bilt 个人信息页核对会员号，本次未同步。'
-      : `未能打开 Bilt 的 ${page.label} 页面。`;
+      ? t('未能打开 Bilt 个人信息页核对会员号，本次未同步。')
+      : t('未能打开 Bilt 的 {page} 页面。', { page: page.label });
     return { step: { page: page.page, ok: false, reason: 'page-redirect', error, landed }, stop: true };
   }
   return { step: { page: page.page, ok: false, reason: 'login-needed', error, landed }, stop: true };
@@ -153,7 +155,7 @@ export function stepTiming({ loadMs = null, readMs = null }, diagnostics) {
 
 export function timeoutStep(page, diag) {
   // diagnostics: where the run stopped, for the debug log's `timeout` line.
-  return { page, ok: false, reason: 'timeout', error: CAPTURE_TIMEOUT_ERROR, diagnostics: diag };
+  return { page, ok: false, reason: 'timeout', error: t(CAPTURE_TIMEOUT_ERROR), diagnostics: diag };
 }
 
 // One word for a run, and the step a site dialog blocked, if any.
@@ -195,46 +197,47 @@ export function programSummary(program, res) {
   const blocker = steps.find(({ reason }) => reason === 'blocked-by-dialog');
   const first = steps[0];
   if (program.id === CHASE.id && (result === 'login-needed' || first?.reason === 'balance-unavailable')) {
-    return { ...base, ok: false, skipped: true, text: 'Chase 尚未显示可用积分。在官网登录后会自动继续。', action: CHASE_LOGIN_ACTION };
+    return { ...base, ok: false, skipped: true, text: t('Chase 尚未显示可用积分。在官网登录后会自动继续。'), action: CHASE_LOGIN_ACTION };
   }
   if (program.id === CHASE.id && first?.reason === 'card-list-incomplete') {
-    return { ...base, ok: false, text: first.error, action: { label: '打开 Chase 账户列表', url: CHASE.selectorUrl } };
+    return { ...base, ok: false, text: first.error, action: { label: t('打开 Chase 账户列表'), url: CHASE.selectorUrl } };
   }
-  const login = loginAction(program, `登录 ${program.site}`);
+  const login = loginAction(program, t('登录 {site}', { site: program.site }));
   if (result === 'login-needed') {
     return {
       ...base,
       ok: false,
       skipped: true,
-      text: `${program.name}：没登录，已跳过。登录 ${program.site} 后再点刷新。`,
+      text: t('{name}：没登录，已跳过。登录 {site} 后再点刷新。', { name: program.name, site: program.site }),
       action: login,
     };
   }
   if (blocker) {
-    const summary = [result === 'timeout' && CAPTURE_TIMEOUT_ERROR, blocker.error, ...changes].filter(Boolean).join(' · ');
-    return { ...base, ok: Boolean(first?.ok), text: `${program.name}：${summary}`,
-      action: { label: `打开 ${program.name} 账户页`, url: program.pages.find(({ page }) => page === blocker.page)?.url || program.openUrl } };
+    const summary = [result === 'timeout' && t(CAPTURE_TIMEOUT_ERROR), blocker.error, ...changes].filter(Boolean).join(' · ');
+    return { ...base, ok: Boolean(first?.ok), text: t('{name}：{text}', { name: program.name, text: summary }),
+      action: { label: t('打开 {name} 账户页', { name: program.name }), url: program.pages.find(({ page }) => page === blocker.page)?.url || program.openUrl } };
   }
   if (result === 'timeout') {
-    return { ...base, ok: Boolean(first?.ok), text: `${program.name}：${CAPTURE_TIMEOUT_ERROR}${changes.join(' · ')}` };
+    return { ...base, ok: Boolean(first?.ok), text: t('{name}：{text}', { name: program.name, text: sentences([t(CAPTURE_TIMEOUT_ERROR), changes.join(' · ')]) }) };
   }
   if (!first?.ok) {
-    return { ...base, ok: false, text: `${program.name}：抓取失败${first?.error ? `：${first.error}` : '。'}` };
+    return { ...base, ok: false, text: first?.error ? t('{name}：抓取失败：{error}', { name: program.name, error: first.error })
+      : t('{name}：抓取失败。', { name: program.name }) };
   }
   const needsLogin = steps.some((step) => step.reason === 'login-needed');
-  return { ...base, ok: true, ...(needsLogin && { action: login }), text: `${program.name}：${changes.join(' · ') || '本次无变化'}` };
+  return { ...base, ok: true, ...(needsLogin && { action: login }), text: t('{name}：{text}', { name: program.name, text: changes.join(' · ') || t('本次无变化') }) };
 }
 
 // A site a run of every site passed over, read in full a moment ago (schedule.js freshRead): at is
 // when its oldest piece was read.
 export function freshSummary(program, at, now = Date.now()) {
   return { programId: program.id, programName: program.name, result: 'fresh', fresh: true, ok: true, steps: [], changes: [],
-    text: `${program.name}：${agoText(at, now)}读全过，这次没再读` };
+    text: t('{name}：{ago}读全过，这次没再读', { name: program.name, ago: agoText(at, now) }) };
 }
 
 // The one-click notification title, shown when no popup is open to show the result.
 export function oneClickTitle(results) {
-  if (results.some((r) => r.changes.length)) return 'AwardOwl：已更新';
-  if (results.some((r) => r.result === 'timeout')) return 'AwardOwl：抓取超时';
-  return results.some((r) => r.ok) ? 'AwardOwl：抓取完成' : 'AwardOwl：没抓到';
+  if (results.some((r) => r.changes.length)) return t('AwardOwl：已更新');
+  if (results.some((r) => r.result === 'timeout')) return t('AwardOwl：抓取超时');
+  return results.some((r) => r.ok) ? t('AwardOwl：抓取完成') : t('AwardOwl：没抓到');
 }

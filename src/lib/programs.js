@@ -70,6 +70,7 @@ import {
   UNITED, UNITED_SIGNED_IN_SELECTOR, isUnitedAccountPage, isUnitedPlusPointsPage, isUnitedTravelBankPage,
   isUnitedUrl, needsPlusPointsPage, parseUnitedPage, unitedReadOptions,
 } from './united.js';
+import { t } from './i18n.js';
 
 const hyatt = {
   id: HYATT.id,
@@ -110,9 +111,9 @@ const hyatt = {
     .map((name) => ({ id: name.toLowerCase(), selector: `[data-locator="${name}"]` }))
     .concat({ id: 'activity-card', selector: '[data-js="past-activity-card"]' }),
   parse: parseHyattPage,
-  inferredNote: (lastActivity) => `最后一次赚分或用分 ${lastActivity} + 24 个月。只用免房券、0 积分的入住不算。`,
-  inactivityRule: '连续 24 个月没有赚分或用分，积分才会过期',
-  pointsNote: 'Hyatt 不显示积分过期日：连续 24 个月没有赚分或用分才清零。点卡片上的刷新图标会去 Account Activity 推算。',
+  inferredNote: (date) => t('最后一次赚分或用分 {date} + 24 个月。只用免房券、0 积分的入住不算。', { date }),
+  get inactivityRule() { return t('连续 24 个月没有赚分或用分，积分才会过期'); },
+  get pointsNote() { return t('Hyatt 不显示积分过期日：连续 24 个月没有赚分或用分才清零。点卡片上的刷新图标会去 Account Activity 推算。'); },
 };
 
 const marriott = {
@@ -142,9 +143,9 @@ const marriott = {
     { id: 'ribbon', selector: '[data-testid^="membersnapshotribbon"]' },
   ],
   parse: parseMarriottPage,
-  openTabBalance: { note: '本次积分来自你已打开的 Marriott 账户页。', replacesWarning: MARRIOTT_BALANCE_MISSING },
-  pointsNote: 'Marriott 的 My Account 页面会直接显示积分过期日；点卡片上的刷新图标读一次。',
-  inactivityRule: '连续 24 个月没有积分活动（入住或用分），积分才会过期',
+  openTabBalance: { get note() { return t('本次积分来自你已打开的 Marriott 账户页。'); }, get replacesWarning() { return t(MARRIOTT_BALANCE_MISSING); } },
+  get pointsNote() { return t('Marriott 的 My Account 页面会直接显示积分过期日；点卡片上的刷新图标读一次。'); },
+  get inactivityRule() { return t('连续 24 个月没有积分活动（入住或用分），积分才会过期'); },
 };
 
 const hilton = {
@@ -161,9 +162,9 @@ const hilton = {
   anchors: [['member', 'memberInfoBlock'], ['points', 'honorsPointsBlock'], ['tier-tracker', 'newTierTrackerWrap'],
     ['rewards', 'rewards-available']].map(([id, testId]) => ({ id, selector: `[data-testid="${testId}"]` })),
   parse: parseHiltonPage,
-  inferredNote: (lastActivity) => `最近一次可确认的合格活动 ${lastActivity} + 24 个月。`,
-  inactivityRule: '连续 24 个月没有合格活动，积分才会过期',
-  pointsNote: '连续 24 个月没有合格活动，积分才会过期。已显示的到期日优先，其次按账户页可确认的活动推算。',
+  inferredNote: (date) => t('最近一次可确认的合格活动 {date} + 24 个月。', { date }),
+  get inactivityRule() { return t('连续 24 个月没有合格活动，积分才会过期'); },
+  get pointsNote() { return t('连续 24 个月没有合格活动，积分才会过期。已显示的到期日优先，其次按账户页可确认的活动推算。'); },
 };
 
 const ihg = {
@@ -186,10 +187,10 @@ const ihg = {
   signedIn: ihgSignedIn,
   parse: parseIhgPage,
   pointsNeverExpire: isIhgElite,
-  pointsNeverExpireLabel: '精英会籍期间不过期',
-  inferredNote: (lastActivity) => `Club 会员最近一次赚分或兑分 ${lastActivity} + 12 个月。使用信用卡免房券不计入。`,
-  inactivityRule: 'Club 会员连续 12 个月没有赚分或兑分，积分才会过期',
-  pointsNote: 'Club 会员连续 12 个月没有赚分或兑分，积分才会过期。精英会员在保有精英会籍期间积分不过期。',
+  get pointsNeverExpireLabel() { return t('精英会籍期间不过期'); },
+  inferredNote: (date) => t('Club 会员最近一次赚分或兑分 {date} + 12 个月。使用信用卡免房券不计入。', { date }),
+  get inactivityRule() { return t('Club 会员连续 12 个月没有赚分或兑分，积分才会过期'); },
+  get pointsNote() { return t('Club 会员连续 12 个月没有赚分或兑分，积分才会过期。精英会员在保有精英会籍期间积分不过期。'); },
 };
 
 const united = {
@@ -206,7 +207,7 @@ const united = {
       requiresOverviewMember: true },
     { page: 'plus-points', label: 'PlusPoints', url: UNITED.plusPointsUrl, matches: isUnitedPlusPointsPage,
       requiresOverviewMember: true, shouldVisit: needsPlusPointsPage,
-      returnsToAccount: 'United 未显示此账户的 PlusPoints 明细。' },
+      get returnsToAccount() { return t('United 未显示此账户的 PlusPoints 明细。'); } },
   ],
   readOptions: unitedReadOptions,
   // Account pages can be refreshed directly. The homepage requires a confirmed signed-in header.
@@ -216,10 +217,11 @@ const united = {
     .map(([id, cls]) => ({ id, selector: `[class*="${cls}"]` })),
   parse: parseUnitedPage,
   tracksAwards: false,
-  balanceLabel: '里程',
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
   pointsNeverExpire: true,
   balances: [
-    { key: 'travelBank', label: 'TravelBank 总余额', changeLabel: 'TravelBank 余额', exportType: 'travel-bank-balance',
+    { key: 'travelBank', get label() { return t('TravelBank 总余额'); }, get changeLabel() { return t('TravelBank 余额'); }, exportType: 'travel-bank-balance',
       money: true, entriesCoverBalance: true },
     { key: 'plusPoints', label: 'PlusPoints', exportType: 'plus-points-balance' },
   ],
@@ -242,7 +244,8 @@ const delta = {
   parse: parseDeltaPage,
   // Delta's certificate wallet can stay unrendered in an inactive tab.
   foregroundRead: true,
-  balanceLabel: '里程',
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
   pointsNeverExpire: true,
 };
 
@@ -261,9 +264,10 @@ const american = {
   readOptions: americanReadOptions,
   signedIn: americanSignedIn,
   parse: parseAmericanPage,
-  balanceLabel: '里程',
-  inactivityRule: '连续 24 个月没有赚里程或用里程，里程才会过期',
-  pointsNote: 'AAdvantage 账户总览会显示最早的里程到期日。点卡片上的刷新图标更新。',
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
+  get inactivityRule() { return t('连续 24 个月没有赚里程或用里程，里程才会过期'); },
+  get pointsNote() { return t('AAdvantage 账户总览会显示最早的里程到期日。点卡片上的刷新图标更新。'); },
 };
 
 const alaska = {
@@ -282,7 +286,7 @@ const alaska = {
   signedIn: alaskaSignedIn,
   parse: parseAlaskaPage,
   pointsNeverExpire: true,
-  balances: [{ key: 'alaskaWallet', label: 'Wallet 可用余额', changeLabel: 'Wallet 余额', exportType: 'alaska-wallet-balance', money: true }],
+  balances: [{ key: 'alaskaWallet', get label() { return t('Wallet 可用余额'); }, get changeLabel() { return t('Wallet 余额'); }, exportType: 'alaska-wallet-balance', money: true }],
 };
 
 const bilt = {
@@ -332,12 +336,12 @@ const bilt = {
   // Bilt Cash expires batch by batch, but bilt.com shows only the total: the card says where the
   // dates are (expiryNote) instead of reminding of none.
   balances: [{ key: 'biltCash', label: 'Bilt Cash', exportType: 'bilt-cash-balance', money: true, expiryNote: {
-    text: '到期日在 App 里',
-    tip: 'Bilt Cash 每笔在获得后第 12 个月的月底到期。bilt.com 网页只显示总额，不列每笔的到期日（Bilt App 的 Wallet 里有），所以插件不提醒 Bilt Cash 到期，请在 App 里查看。',
+    get text() { return t('到期日在 App 里'); },
+    get tip() { return t('Bilt Cash 每笔在获得后第 12 个月的月底到期。bilt.com 网页只显示总额，不列每笔的到期日（Bilt App 的 Wallet 里有），所以插件不提醒 Bilt Cash 到期，请在 App 里查看。'); },
   } }],
-  inferredNote: (lastActivity) => `最近一次账户活动 ${lastActivity} + 18 个月。只算交房租、Bilt 卡消费、兑换或转出积分、Bilt 抽奖；合作方送的积分不算。`,
-  inactivityRule: '连续 18 个月没有账户活动（交房租、Bilt 卡消费、兑换或转出积分），积分才会过期',
-  pointsNote: 'Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点卡片上的刷新图标会按最近的消费、转点和兑换推算。',
+  inferredNote: (date) => t('最近一次账户活动 {date} + 18 个月。只算交房租、Bilt 卡消费、兑换或转出积分、Bilt 抽奖；合作方送的积分不算。', { date }),
+  get inactivityRule() { return t('连续 18 个月没有账户活动（交房租、Bilt 卡消费、兑换或转出积分），积分才会过期'); },
+  get pointsNote() { return t('Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点卡片上的刷新图标会按最近的消费、转点和兑换推算。'); },
 };
 
 const chase = {
@@ -353,8 +357,8 @@ const chase = {
   // program's pages as account pages).
   pages: [{ page: 'overview', label: 'Ultimate Rewards', url: CHASE.selectorUrl, matches: isChaseReadPage }],
   // more: the other kind of page it picks, each Sapphire Preferred's benefits (its hotel credit).
-  followUp: { page: 'quarterly', label: 'Freedom 季度进度', pick: chaseQuarterlyReads,
-    more: [{ page: 'benefits', label: 'Sapphire 酒店额度' }] },
+  followUp: { page: 'quarterly', get label() { return t('Freedom 季度进度'); }, pick: chaseQuarterlyReads,
+    more: [{ page: 'benefits', get label() { return t('Sapphire 酒店额度'); } }] },
   // In a background tab Chase's own components (mds-*, the card list among them) render late or
   // not at all (November 2026): the selector page's list took 11 seconds or never showed, and on
   // home the Choose account panel stayed empty, while the page's balance and quarterly tracker did
@@ -371,7 +375,7 @@ const chase = {
   cardName: (record) => record.chaseCardName ?? null,
   tracksAwards: false,
   pointsNeverExpire: true,
-  pointsNeverExpireLabel: '账户正常开放期间不过期',
+  get pointsNeverExpireLabel() { return t('账户正常开放期间不过期'); },
 };
 
 const isDiscoverAccountPage = (url) => isDiscoverOverview(url) || isDiscoverQuarterly(url);

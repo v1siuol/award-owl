@@ -1,5 +1,6 @@
 import { findDate } from './dates.js';
 import { htmlToLines, htmlWithinClass } from './text.js';
+import { t } from './i18n.js';
 
 export const PREMIER_PROGRESS_CLASS = 'PremierProgress__premierProgress--';
 export const PREMIER_YEAR_CLASS = 'PremierProgress__earnedIn--';
@@ -38,8 +39,8 @@ export function premierTicks(year) {
   return {
     pqp: premierTiers.map((t) => ({ at: year === 2027 ? (t.pqp2027 ?? t.pqp) : t.pqp, name: t.name })),
     combo: year === 2026 ? {
-      pqp: premierTiers.map((t) => ({ at: t.combo.pqp, name: `${t.name}（同时要 ${t.combo.pqf} PQF）` })),
-      pqf: premierTiers.map((t) => ({ at: t.combo.pqf, name: `${t.name}（同时要 ${n(t.combo.pqp)} PQP）` })),
+      pqp: premierTiers.map((tier) => ({ at: tier.combo.pqp, name: t('{name}（同时要 {amount}）', { name: tier.name, amount: `${tier.combo.pqf} PQF` }) })),
+      pqf: premierTiers.map((tier) => ({ at: tier.combo.pqf, name: t('{name}（同时要 {amount}）', { name: tier.name, amount: `${n(tier.combo.pqp)} PQP` }) })),
     } : null,
   };
 }
@@ -72,10 +73,14 @@ export function premierGapText(progress, currentTier) {
   const n = (v) => v.toLocaleString('en-US');
   const comboParts = next.combo ? [next.combo.pqp && `${n(next.combo.pqp)} PQP`, next.combo.pqf && `${n(next.combo.pqf)} PQF`].filter(Boolean) : null;
   const reached = next.pqp === 0 || (comboParts && !comboParts.length);
-  const segments = next.segmentsLeft ? `还要飞 ${next.segmentsLeft} 段 United 航班（最少 ${next.minimumSegments} 段）` : '';
-  if (reached) return segments ? `已够 ${next.name} 的 PQP，${segments}` : `已够 ${next.name}，等 United 更新会籍`;
-  const combo = comboParts ? `，或${next.combo.pqp ? ' ' : '再拿 '}${comboParts.join(' + ')}` : '';
-  return `升 ${next.name} 还差 ${n(next.pqp)} PQP${combo}${segments ? `；${segments}` : ''}`;
+  const segments = next.segmentsLeft
+    ? t('还要飞 {n} 段 United 航班（最少 {min} 段）', { n: next.segmentsLeft, min: next.minimumSegments }) : '';
+  if (reached) {
+    return segments ? t('已够 {name} 的 PQP，{segments}', { name: next.name, segments }) : t('已够 {name}，等 {site} 更新会籍', { name: next.name, site: 'United' });
+  }
+  const combo = comboParts ? (next.combo.pqp ? t('，或 {parts}', { parts: comboParts.join(' + ') }) : t('，或再拿 {parts}', { parts: comboParts.join(' + ') })) : '';
+  const gap = t('升 {name} 还差 {gap}', { name: next.name, gap: `${n(next.pqp)} PQP${combo}` });
+  return segments ? t('{gap}；{more}', { gap, more: segments }) : gap;
 }
 
 export function readPremierProgress(source) {

@@ -11,6 +11,7 @@ import { brandIcon } from './brand.js';
 import { spanText } from '../../lib/dates.js';
 import { badgeText, shownAccount, shownNumber, shownReward, ui } from '../ui.js';
 import { revealAccount } from './accounts.js';
+import { t } from '../../lib/i18n.js';
 
 // "TravelBank $22.45", with the value masked in hide-numbers mode.
 function itemName(item) {
@@ -24,12 +25,13 @@ function itemName(item) {
 function itemRow({ item, count, accountKey, programName, memberSuffix, program }, showMember) {
   const { name, value } = itemName(item);
   const who = showMember && memberSuffix ? shownAccount(accountKey, memberSuffix) : null;
-  const date = `${item.deadlineLabel || '到期'} ${item.expiresAt}${item.expiresInferred ? '（推算）' : ''}`;
+  const date = `${t(item.deadlineLabel || '到期')} ${item.expiresAt}${item.expiresInferred ? t('（推算）') : ''}`;
   return h('li', null,
     h('button', {
       type: 'button', class: `list-row expiry-summary-item ${item.urgency}`,
       'data-award-program': item.type !== 'points' ? program : null,
-      'aria-label': `${name}${value ? ` ${value}` : ''}${count > 1 ? `，${count} 项` : ''}，${programName}，${date}，${badgeText(item)}。查看账户`,
+      'aria-label': t('{what}，{program}，{date}，{left}。查看账户', { what: `${name}${value ? ` ${value}` : ''}${count > 1 ? t('，{n} 项', { n: count }) : ''}`,
+        program: programName, date, left: badgeText(item) }),
       onclick: () => revealAccount(accountKey, item.id),
     },
     brandIcon(program, 24),
@@ -38,7 +40,7 @@ function itemRow({ item, count, accountKey, programName, memberSuffix, program }
         value ? h('b', { class: 'award-value' }, ` ${value}`) : null,
         count > 1 ? h('span', { class: 'count' }, ` ×${count}`) : null,
         who ? h('span', { class: 'muted' }, ` ${who}`) : null),
-      item.deadlineLabel ? h('span', { class: 'expiry-summary-meta' }, item.deadlineLabel) : null,
+      item.deadlineLabel ? h('span', { class: 'expiry-summary-meta' }, t(item.deadlineLabel)) : null,
     ),
     h('span', { class: 'badge' }, badgeText(item))));
 }
@@ -49,7 +51,7 @@ function nextNote(next) {
   const { name } = itemName(next.item);
   const left = spanText(ui.dashboard?.today, next.item.expiresAt);
   return h('p', { class: 'group-note', 'data-award-program': next.item.type !== 'points' ? next.program : null },
-    `下一项：${name}${left ? `，${left}后${next.item.deadlineLabel || '到期'}` : ''}`);
+    left ? t('下一项：{name}，{span}后{what}', { name, span: left, what: t(next.item.deadlineLabel || '到期') }) : t('下一项：{name}', { name }));
 }
 
 export function expirySummaryView() {
@@ -60,7 +62,7 @@ export function expirySummaryView() {
   const total = upcomingCount(upcoming);
   // With old data an empty list proves nothing, so say nothing (the status line names the account).
   if (!total && staleAccountsFor(accounts).length) return null;
-  const title = total ? `${total} 项快到期` : `${UPCOMING_EXPIRY_DAYS} 天内没有到期`;
+  const title = total ? t('{n} 项快到期', { n: total }) : t('{n} 天内没有到期', { n: UPCOMING_EXPIRY_DAYS });
   const programs = accounts.map((acc) => acc.program);
   const shared = (key) => programs.filter((p) => key.startsWith(`${p}:`)).length > 1;
   return group({

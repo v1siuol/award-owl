@@ -27,6 +27,7 @@ import { logEvent } from './debug.js';
 import { showTab } from './tabs.js';
 import { notifyLoginFailed } from './notify.js';
 import { exclusive, hasHostPermission, loadSettings, loadState, saveResumedResult } from './state.js';
+import { listText, t } from '../lib/i18n.js';
 
 export { LOGIN_WAIT_ALARM };
 const ARM_KEY = 'loginArmedAt';
@@ -44,8 +45,8 @@ const sameWait = (a, b) => a?.tabId === b?.tabId && a?.expiresAt === b?.expiresA
 
 // Why the program can't be read now, in the user's words, or null when it can.
 async function blocker(program) {
-  if (!canSyncProgram(await loadSettings(), program.id)) return `请先在「设置 › 网站」开启 ${program.name}。`;
-  if (!(await hasHostPermission(program.origins))) return `请授予读取 ${program.site} 的权限。`;
+  if (!canSyncProgram(await loadSettings(), program.id)) return t('请先在「设置 › 网站」开启 {name}。', { name: program.name });
+  if (!(await hasHostPermission(program.origins))) return t('请授予读取 {site} 的权限。', { site: program.site });
   return null;
 }
 
@@ -75,7 +76,7 @@ const sameTarget = (a, b) => (a.expect ? sameAccount(a.expect, b.expect) : !b.ex
 export async function startLogin(programId, currentPage = false, expect = null, another = false) {
   await disarmLogin();
   const program = programById(programId);
-  if (!program) return { ok: false, error: '不支持这个网站。' };
+  if (!program) return { ok: false, error: t('不支持这个网站。') };
   if (program.id === CHASE.id) return startChaseLogin(currentPage, expect, another);
   const result = await exclusive(async () => {
     const reason = await blocker(program);
@@ -205,7 +206,7 @@ export async function resumeLogins(tabId = null) {
 export async function readLoginNow(programId) {
   const program = programById(programId);
   const wait = (await loadWaits())[programId];
-  if (!program || !liveWait(wait) || reading.has(programId)) return { ok: false, error: '没有在等这个网站的登录。' };
+  if (!program || !liveWait(wait) || reading.has(programId)) return { ok: false, error: t('没有在等这个网站的登录。') };
   reading.add(programId);
   try {
     await readAfterLogin(program, wait);
@@ -234,7 +235,7 @@ async function readAfterLogin(program, wait) {
   }
   // Signed in to add another account, and it is new to AwardOwl: the result box says it was added.
   const added = wait.another ? (res.created || []).filter((key) => res.accounts?.includes(key)) : [];
-  const changes = added.length ? [`已添加账户 ${added.map((key) => memberText(key.split(':')[1])).join('、')}`, ...res.changes] : res.changes;
+  const changes = added.length ? [t('已添加账户 {who}', { who: listText(added.map((key) => memberText(key.split(':')[1]))) }), ...res.changes] : res.changes;
   const summary = programSummary(program, { ...res, changes });
   // The result goes to the popup only (the last result box), not to a notification: the user is
   // the one who just signed in, and the popup tells them when they look.

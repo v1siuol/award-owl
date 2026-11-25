@@ -12,6 +12,7 @@ import { logEvent } from './debug.js';
 import { notifyOneClick } from './notify.js';
 import { dashboardData, hasHostPermission, loadSettings, loadState, setProgress } from './state.js';
 import { closeOrphanTabs } from './tabs.js';
+import { t } from '../lib/i18n.js';
 
 const ARM_KEY = 'oneClickArmedAt';
 const ARM_FOR_MS = 2 * 60 * 1000;
@@ -100,11 +101,11 @@ async function runOneClick(programIds, skipFresh) {
   const ids = wanted.map((program) => program.id);
   if (!wanted.length) {
     logEvent('capture.dispatch', { programs: ids, reason: 'no-selection' });
-    return { ok: false, result: 'no-selection', results: [], message: '请先选择要同步的项目。' };
+    return { ok: false, result: 'no-selection', results: [], message: t('请先选择要同步的项目。') };
   }
   if (!(await hasHostPermission(wanted.flatMap((program) => program.origins)))) {
     logEvent('capture.dispatch', { programs: ids, reason: 'no-permission' });
-    return { ok: false, result: 'no-permission', results: [], message: '请授予所选项目的网站读取权限。' };
+    return { ok: false, result: 'no-permission', results: [], message: t('请授予所选项目的网站读取权限。') };
   }
   await recovered;
   const fresh = await freshSites(wanted, skipFresh);
@@ -117,7 +118,7 @@ async function runOneClick(programIds, skipFresh) {
   if (!fromPopup) logEvent('capture.dispatch', { programs: ids, reason: 'start' });
   let handedBack = false; // a read in front closed the popup and brought the user back
   const total = programs.length;
-  const statuses = new Map(programs.map((program) => [program.id, { text: `${program.name}：准备抓取` }]));
+  const statuses = new Map(programs.map((program) => [program.id, { text: t('{name}：准备抓取', { name: program.name }) }]));
   let progressWrites = Promise.resolve();
   function reportProgress() {
     const sites = [...statuses.values()];
@@ -135,7 +136,7 @@ async function runOneClick(programIds, skipFresh) {
   if (programs.length) try {
     results = await Promise.all(programs.map(async (program) => {
       const onPage = (label) => {
-        statuses.set(program.id, { text: `${program.name}：正在读 ${label}` });
+        statuses.set(program.id, { text: t('{name}：正在读 {page}', { name: program.name, page: label }) });
         reportProgress();
       };
       // Sites read in front take turns (readAccountPages queues them, with any other run's).

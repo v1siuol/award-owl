@@ -10,6 +10,7 @@ import { notificationFields } from '../lib/debug-log.js';
 import { buildDashboard } from '../lib/store.js';
 import { logChange, logEvent } from './debug.js';
 import { exclusive, loadSettings, loadState } from './state.js';
+import { sentences, t } from '../lib/i18n.js';
 
 const ICON_URL = () => chrome.runtime.getURL('icons/icon-128.png');
 // Each notification goes in the debug log by kind and site (never its text): handed to Chrome, or
@@ -54,15 +55,15 @@ export const runChecks = () => exclusive(runChecksUnlocked);
 
 // Where the run stopped is in the debug log (its `timeout` line), not in the notification.
 export function notifyCaptureTimeout(program) {
-  notify(`capture-timeout|${program.id}`, program.name, CAPTURE_TIMEOUT_ERROR);
+  notify(`capture-timeout|${program.id}`, program.name, t(CAPTURE_TIMEOUT_ERROR));
 }
 
 export const notifyDialogBlock = (program, step) => notify(`dialog-blocked|${program.id}:${step.page}`,
-  `${program.name}：网页弹窗挡住了抓取`, `${step.error} 点这里打开账户页，处理弹窗后再抓一次。`);
+  t('{name}：网页弹窗挡住了抓取', { name: program.name }), sentences([step.error, t('点这里打开账户页，处理弹窗后再抓一次。')]));
 
 
 // A sign-in started from a permission grant, after the popup had closed, could not start.
-export const notifyLoginFailed = (program, error) => notify(`login-failed|${program.id}`, `AwardOwl：没能继续读取 ${program.name}`, error);
+export const notifyLoginFailed = (program, error) => notify(`login-failed|${program.id}`, t('AwardOwl：没能继续读取 {name}', { name: program.name }), error);
 
 export const notifyOneClick = (title, message) => notify('one-click', title, message);
 
@@ -79,7 +80,7 @@ export async function sendTestNotification() {
   if (level !== 'granted') return { ok: true, level, os };
   const shown = await chrome.notifications.getAll().catch(() => ({}));
   await Promise.all(Object.keys(shown).filter((id) => id.startsWith(TEST_ID)).map((id) => chrome.notifications.clear(id)));
-  await show(`${TEST_ID}${crypto.randomUUID()}`, 'AwardOwl 测试通知', '看到这条，说明到期提醒能正常弹出。', 1);
+  await show(`${TEST_ID}${crypto.randomUUID()}`, t('AwardOwl 测试通知'), t('看到这条，说明到期提醒能正常弹出。'), 1);
   return { ok: true, level, os };
 }
 

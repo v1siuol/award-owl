@@ -6,6 +6,7 @@
 // flow, background/chase-login.js, and its own key).
 
 import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
+import { t } from './i18n.js';
 
 export const LOGIN_WAIT_KEY = 'loginWaits';
 export const LOGIN_WAIT_ALARM = 'login-wait';
@@ -24,7 +25,7 @@ export function liveWaits(waits, now = Date.now()) {
 
 // The button for a program whose sign-in expired: AwardOwl opens the site and reads it once the
 // user has signed in.
-export function loginAction(program, label = '去登录') {
+export function loginAction(program, label = t('去登录')) {
   if (program.id === CHASE.id) return CHASE_LOGIN_ACTION;
-  return { type: 'login', programId: program.id, label, detail: `打开 ${program.site}，登录后会自动读取。` };
+  return { type: 'login', programId: program.id, label, detail: t('打开 {site}，登录后会自动读取。', { site: program.site }) };
 }

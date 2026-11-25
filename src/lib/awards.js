@@ -1,5 +1,7 @@
 // Award helpers shared by every program's parser.
 
+import { t } from './i18n.js';
+
 export function classifyAward(label) {
   const s = String(label || '').toLowerCase();
   if (/suite upgrade|nightly upgrade|suite night/.test(s)) return 'suite-upgrade';
@@ -70,12 +72,12 @@ export const pointsCount = (award) => award.quantity !== undefined && award.type
 // An award's name and, for credits and counted items, its value ("$22.45", "40 点"). A masked export
 // blanks a batch of points (quantity: null): "••• 点".
 export function rewardParts(award) {
-  if (award.amount != null) return { name: award.label, value: creditAmount(award) };
+  if (award.amount != null) return { name: t(award.label), value: creditAmount(award) };
   if (award.quantity != null || pointsCount(award)) {
-    const unit = award.type === 'club-pass' ? '张' : '点';
-    return { name: award.label, value: `${award.quantity == null ? '•••' : award.quantity.toLocaleString('en-US')} ${unit}` };
+    const n = award.quantity == null ? '•••' : award.quantity.toLocaleString('en-US');
+    return { name: t(award.label), value: award.type === 'club-pass' ? t('{n} 张', { n, count: award.quantity }) : t('{n} 点', { n }) };
   }
-  return { name: award.label, value: null };
+  return { name: t(award.label), value: null };
 }
 
 export function rewardLabel(award) {

@@ -38,6 +38,7 @@ import { addMonths, findDate } from './dates.js';
 import { memberSuffixOf } from './member-suffix.js';
 import { tierTicks } from './tiers.js';
 import { htmlToLines, stripNonContent } from './text.js';
+import { t } from './i18n.js';
 
 export const BILT = {
   id: 'bilt',
@@ -199,7 +200,7 @@ function parseProfilePage({ textMatches = [], url, title, capturedAt }) {
   const number = textMatches.map((text) => String(text).match(/member id\s+(\d{6,})/i)?.[1]).find(Boolean);
   if (!number) {
     return { ok: false, reason: 'no-member',
-      error: '没读到 Bilt 的 Member ID（Account settings › Personal information）。确认已经登录 bilt.com、页面加载完了，再试一次。' };
+      error: t('没读到 Bilt 的 Member ID（Account settings › Personal information）。确认已经登录 bilt.com、页面加载完了，再试一次。') };
   }
   const memberSuffix = memberSuffixOf(number);
   return {
@@ -232,7 +233,7 @@ function parseProfilePage({ textMatches = [], url, title, capturedAt }) {
 export function parseBiltPage({ html, textMatches, url = '', title = '', capturedAt = new Date().toISOString(), today, ready, waitedMs,
   overviewMember = null }) {
   if (isBiltProfilePage(url)) return parseProfilePage({ textMatches, url, title, capturedAt });
-  if (!html || !String(html).trim()) return { ok: false, error: '页面是空的，等它加载完再试。' };
+  if (!html || !String(html).trim()) return { ok: false, error: t('页面是空的，等它加载完再试。') };
   const source = stripNonContent(html);
   const day = today || capturedAt.slice(0, 10);
 
@@ -256,24 +257,25 @@ export function parseBiltPage({ html, textMatches, url = '', title = '', capture
   // The activity list is enough on its own: its points rows only show when signed in.
   const activityListed = onActivity && lines.some((l) => /^[+\-−]\s?\d[\d,]* pts?$/i.test(l));
   // What the page had when it was read, for the messages below.
-  const seen = `等了 ${Math.round((waitedMs || 0) / 1000)} 秒，页头积分${balance == null ? '没有' : '有'}，活动行${activityListed ? '有' : '没有'}`;
+  const seen = t('等了 {s} 秒，页头积分{points}，活动行{rows}', { s: Math.round((waitedMs || 0) / 1000),
+    points: balance == null ? t('没有') : t('有'), rows: activityListed ? t('有') : t('没有') });
   // Rewards Activity is the second page, after Wallet has confirmed the account: if its list never
   // rendered, keep the stored activity date instead of failing the whole capture.
   if (balance == null && !tier && !activityListed && !onActivity && !tierProgress) {
-    return { ok: false, error: '没识别到 Bilt 账户信息。确认已经登录 bilt.com、页面加载完了，再试一次。' };
+    return { ok: false, error: t('没识别到 Bilt 账户信息。确认已经登录 bilt.com、页面加载完了，再试一次。') };
   }
 
   const warnings = [];
-  if (balance == null && !onActivity) warnings.push('没读到 Bilt 积分余额。');
-  if (activityListed && !lastActivity) warnings.push('最近 14 天没有算作账户活动的积分记录（用卡消费、交房租、兑换或转出积分），积分过期日沿用上次的推算。');
-  if (onActivity && !activityListed) warnings.push(`Rewards Activity 页面没加载出活动记录（${seen}），积分过期日沿用上次的推算。`);
-  if (cashUnsure) warnings.push('Bilt Cash 一直显示 $0.00，像是没加载完，保留上次的余额。如果你的 Bilt Cash 确实是 $0，可以忽略这条。');
-  else if (onWallet && !cash) warnings.push('Wallet 页面上没读到 Bilt Cash 余额。');
+  if (balance == null && !onActivity) warnings.push(t('没读到 Bilt 积分余额。'));
+  if (activityListed && !lastActivity) warnings.push(t('最近 14 天没有算作账户活动的积分记录（用卡消费、交房租、兑换或转出积分），积分过期日沿用上次的推算。'));
+  if (onActivity && !activityListed) warnings.push(t('Rewards Activity 页面没加载出活动记录（{seen}），积分过期日沿用上次的推算。', { seen }));
+  if (cashUnsure) warnings.push(t('Bilt Cash 一直显示 $0.00，像是没加载完，保留上次的余额。如果你的 Bilt Cash 确实是 $0，可以忽略这条。'));
+  else if (onWallet && !cash) warnings.push(t('Wallet 页面上没读到 Bilt Cash 余额。'));
   if (card.panel && !card.latest) {
-    warnings.push(`Wallet 上没看到 Bilt 卡最近的消费（等了 ${Math.round((waitedMs || 0) / 1000)} 秒），积分过期日沿用上次的推算。后台刷新时 Bilt 不加载交易记录，点 Bilt 卡片上的刷新图标会在前台读。`);
+    warnings.push(t('Wallet 上没看到 Bilt 卡最近的消费（等了 {s} 秒），积分过期日沿用上次的推算。后台刷新时 Bilt 不加载交易记录，点 Bilt 卡片上的刷新图标会在前台读。', { s: Math.round((waitedMs || 0) / 1000) }));
   }
-  if (onStatus && !tierProgress) warnings.push('Status Tracker 没读到今年的会籍进度。');
-  if (!onWallet && !onActivity && !onStatus) warnings.push('这个页面不是 Bilt 的 Wallet 或 Rewards Activity，只更新了等级和积分。');
+  if (onStatus && !tierProgress) warnings.push(t('Status Tracker 没读到今年的会籍进度。'));
+  if (!onWallet && !onActivity && !onStatus) warnings.push(t('这个页面不是 Bilt 的 Wallet 或 Rewards Activity，只更新了等级和积分。'));
   const memberSuffix = overviewMember || null;
 
   return {

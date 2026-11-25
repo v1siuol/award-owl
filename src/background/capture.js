@@ -20,6 +20,7 @@ import {
   CaptureTimeout, checkCaptureDeadline, closeInactiveTab, isRefreshTab, normalWindowId, trackRefreshTab, waitForTabLoad,
   waitPastWaypoint, withCaptureTimeout,
 } from './tabs.js';
+import { orText, t } from '../lib/i18n.js';
 
 const pageOf = (url) => {
   try {
@@ -91,8 +92,7 @@ async function captureOnce(tabId, source, deadline,
   const program = programFor(tab.url);
   if (expectedProgram && program?.id !== expectedProgram) return { ok: false, reason: 'not-account-page' };
   if (!program) {
-    const sites = PROGRAMS.map((p) => p.site).join(' 或 ');
-    return { ok: false, reason: 'not-supported', error: `当前标签页不是 ${sites}。` };
+    return { ok: false, reason: 'not-supported', error: t('当前标签页不是 {sites}。', { sites: orText(PROGRAMS.map((p) => p.site)) }) };
   }
   const settings = await loadSettings();
   checkCaptureDeadline(deadline);
@@ -126,7 +126,7 @@ async function captureOnce(tabId, source, deadline,
     if (!answer.left) Object.assign(reached, { program, url: tab.url });
   } catch (err) {
     checkCaptureDeadline(deadline);
-    return { ok: false, reason: 'inject-failed', error: `读不到页面内容（${err.message}）。刷新页面后重新点开插件再试。` };
+    return { ok: false, reason: 'inject-failed', error: t('读不到页面内容（{error}）。刷新页面后重新点开插件再试。', { error: err.message }) };
   } finally {
     watch.stop();
   }
@@ -138,9 +138,9 @@ async function captureOnce(tabId, source, deadline,
   if (read == null) {
     const left = await whereTabWent(tabId, options.expectedPage, deadline);
     checkCaptureDeadline(deadline);
-    if (left) return { ok: false, reason: 'left-page', error: '读取时页面跳到了别的页面。', landedUrl: left.url };
+    if (left) return { ok: false, reason: 'left-page', error: t('读取时页面跳到了别的页面。'), landedUrl: left.url };
   }
-  if (!read?.html && !read?.textMatches) return { ok: false, reason: 'empty', error: '页面还没加载出内容，稍等再试。' };
+  if (!read?.html && !read?.textMatches) return { ok: false, reason: 'empty', error: t('页面还没加载出内容，稍等再试。') };
 
   const parsed = program.parse({ ...read, capturedAt: new Date().toISOString(), today: todayISO(), overviewMember, overviewTier, settings,
     ...(followCard && { followCard }), ...(cardHome && { cardHome }) });
@@ -163,7 +163,8 @@ async function captureOnce(tabId, source, deadline,
     const stored = Object.values(records).filter((r) => r.program === program.id && (another || r.account?.memberSuffix));
     if (stored.length > (another ? 0 : 1) && results.some(({ record }) => !record.account?.memberSuffix)) {
       return { ok: false, reason: 'member-unknown',
-        error: `没读到 ${program.name} 的会员号，分不清是${another ? '不是另一个账户' : '哪个账户'}，这次没有保存。` };
+        error: another ? t('没读到 {name} 的会员号，分不清是不是另一个账户，这次没有保存。', { name: program.name })
+          : t('没读到 {name} 的会员号，分不清是哪个账户，这次没有保存。', { name: program.name }) };
     }
     const saves = [];
     // Chase cards of another sign-in with the same ending keep their own records (chaseCardKeys).
@@ -171,7 +172,7 @@ async function captureOnce(tabId, source, deadline,
     // A card's home read in place (chase.js parseCardHome) updates a card already stored, and only one.
     if (parsed.cardHome) {
       const key = chaseHomeCardKey(records, incoming[0].account.memberSuffix, state.auto[CHASE.id]?.signedInAccounts);
-      if (!key) return { ok: false, reason: 'card-unknown', error: '这张卡还不在已存的卡片里，或分不清是哪个 Chase 账号的：先读一次 Chase 账户列表。' };
+      if (!key) return { ok: false, reason: 'card-unknown', error: t('这张卡还不在已存的卡片里，或分不清是哪个 Chase 账号的：先读一次 Chase 账户列表。') };
       incoming = [{ ...incoming[0], accountKey: key, account: { ...incoming[0].account, memberSuffix: records[key].account.memberSuffix } }];
     }
     for (const record of incoming) {
@@ -369,7 +370,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
             ({ id } = await chrome.tabs.create({ url, active: true, ...(current && { windowId: current.windowId }) }));
           } else {
             const windowId = await normalWindowId();
-            if (windowId == null) throw new Error('没有打开的 Chrome 窗口，无法打开后台标签页。');
+            if (windowId == null) throw new Error(t('没有打开的 Chrome 窗口，无法打开后台标签页。'));
             ({ id } = await chrome.tabs.create({ url, active: false, windowId }));
           }
           // Tab creation can finish after the timeout handler has run.
@@ -422,7 +423,7 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
         const overview = requiresOverviewMember ? memberRead : null;
         const overviewMember = overview?.record.account?.memberSuffix;
         if (requiresOverviewMember && !overviewMember) {
-          steps.push({ page: page.page, ok: false, reason: 'missing-member', error: `未核对到 ${program.name} 会员号。` });
+          steps.push({ page: page.page, ok: false, reason: 'missing-member', error: t('未核对到 {name} 会员号。', { name: program.name }) });
           continue;
         }
         onPage?.(label);

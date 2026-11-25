@@ -7,13 +7,14 @@
 
 import { pointsCount } from './awards.js';
 import { normalizeMemberAccount } from './member-suffix.js';
+import { t } from './i18n.js';
 
 export const MASK = '•••';
 export const MEMBER_MASK = '•••••';
 
 // How a member or card number is shown: its visible ending, with a label so it cannot read as a count
 // next to a balance. Masking finds member numbers by this prefix.
-export const memberText = (suffix) => `尾号 ${suffix}`;
+export const memberText = (suffix) => t('尾号 {suffix}', { suffix });
 
 // A money amount with its currency sign kept: "$•••", "CA$•••".
 export const maskMoney = (formatted) => String(formatted).replace(/\d[\d,]*(?:\.\d+)?/, MASK);
@@ -21,7 +22,8 @@ export const maskMoney = (formatted) => String(formatted).replace(/\d[\d,]*(?:\.
 // Lines that report a balance ("读到积分余额 87,250", "积分 +1,000（381 → 1,381）", "PlusPoints 40 → 80").
 // Tier progress (PQP, nights) and counted awards ("United Club 单次通行证 1 张") stay, as on the cards;
 // a dated batch of points ("新增 PlusPoints 40 点") is a balance.
-const BALANCE_LINE = /余额|(?:^|：)\s*(?:尾号 •••••\s+)?(?:积分|里程|PlusPoints)\s/;
+// The same in English: "Read points balance 87,250", "Points +1,000 (381 → 1,381)".
+const BALANCE_LINE = /余额|[Bb]alance|(?:^|：|: )\s*(?:(?:尾号|ending) •••••\s+)?(?:积分|里程|Points|Miles|PlusPoints)\s/;
 // Numbers that are not part of a date or time ("2026-12-10", "12:00").
 const NUMBER = /(?<![\d\-:/.])[+\-−]?\d[\d,]*(?:\.\d+)?(?![\d\-:/])/g;
 
@@ -30,8 +32,8 @@ const NUMBER = /(?<![\d\-:/.])[+\-−]?\d[\d,]*(?:\.\d+)?(?![\d\-:/])/g;
 export function maskText(text) {
   const s = String(text)
     .replace(/(?:[A-Z]{0,3}\$|[€£])\s?\d[\d,]*(?:\.\d+)?/g, (m) => maskMoney(m))
-    .replace(/尾号 [A-Z0-9]{4,5}\b/gi, memberText(MEMBER_MASK))
-    .replace(/(?<![\d.])\d[\d,]* 点/g, `${MASK} 点`);
+    .replace(/(尾号|ending) [A-Z0-9]{4,5}\b/gi, (m, word) => `${word} ${MEMBER_MASK}`)
+    .replace(/(?<![\d.])\d[\d,]* (点|pts)/g, (m, unit) => `${MASK} ${unit}`);
   return s.split(' · ').map((part) => BALANCE_LINE.test(part)
     ? part.replace(NUMBER, (m) => (/^[+\-−]/.test(m) ? `${m[0]}${MASK}` : MASK))
     : part).join(' · ');

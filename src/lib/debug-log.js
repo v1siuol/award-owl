@@ -9,6 +9,7 @@
 
 import { PROGRAMS } from './programs.js';
 import { FIELDS } from './read-options.js';
+import { t } from './i18n.js';
 
 export const LOG_LIMIT = 2000;
 export const LOG_DAYS = 7;
@@ -257,12 +258,12 @@ export const outlineEntries = (pages) => Object.values(pages || {})
 export function outlinesText(pages) {
   const entries = outlineEntries(pages);
   if (!entries.length) return '';
-  return [`读过的页面结构（不含文字内容，每页只留最近一次）：${entries.length} 页`, ...entries.map((entry) => {
+  return [t('读过的页面结构（不含文字内容，每页只留最近一次）：{n} 页', { n: entries.length }), ...entries.map((entry) => {
     const [first, ...rest] = entry.outline.split('\n');
     const address = /^https?:\/\//.test(first);
-    const facts = [entry.program, page(entry.page), address && sitePath(first), entry.ok === true ? '读到了' : code(entry.reason) || '没读到',
+    const facts = [entry.program, page(entry.page), address && sitePath(first), entry.ok === true ? t('读到了') : code(entry.reason) || t('没读到'),
       code(entry.source),
-      Number.isFinite(entry.at) && timeText(entry.at), VISIBILITY[entry.visibility],
+      Number.isFinite(entry.at) && timeText(entry.at), VISIBILITY[entry.visibility] && t(VISIBILITY[entry.visibility]),
       code(entry.readyState) && `readyState ${entry.readyState}`].filter(Boolean);
     return `== ${facts.join(' · ')}\n${(address ? rest : [first, ...rest]).join('\n')}`;
   })].join('\n\n');
@@ -273,10 +274,11 @@ export function outlinesText(pages) {
 export function formatLog(events, rawEnv, outlines = {}) {
   const env = cleanEnv(rawEnv);
   const lines = [
-    'AwardOwl 调试日志（不含会员号、余额、券和网址）',
-    `插件 ${env.version ?? '?'} · Chrome ${env.chrome ?? '?'} · ${env.os ?? '?'}`,
-    `同步项目：${env.programs.join(', ') || '无'} · 访问时刷新：${env.autoCapture ? '开' : '关'} · 系统通知：${env.notifications ? '开' : '关'}`,
-    events.length ? `共 ${events.length} 条，${timeText(events[0].at)} 起` : '还没有记录。',
+    t('AwardOwl 调试日志（不含会员号、余额、券和网址）'),
+    t('插件 {version} · Chrome {chrome} · {os}', { version: env.version ?? '?', chrome: env.chrome ?? '?', os: env.os ?? '?' }),
+    t('同步项目：{programs} · 访问时刷新：{auto} · 系统通知：{notify}', { programs: env.programs.join(', ') || t('无'),
+      auto: env.autoCapture ? t('开') : t('关'), notify: env.notifications ? t('开') : t('关') }),
+    events.length ? t('共 {n} 条，{from} 起', { n: events.length, from: timeText(events[0].at) }) : t('还没有记录。'),
   ];
   for (const { at, type, ...rest } of events) {
     // Re-checked on the way out, in case stored data was written by something else.

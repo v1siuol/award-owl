@@ -11,6 +11,7 @@ import { biltStatusNotes, nextTierName, tierDeadline, tierGapText, tierPaths, ti
 import { nextPremierTier, premierDeadline, premierGapText, premierTicks } from '../../lib/united-benefits.js';
 import { h } from '../dom.js';
 import { fmtNumber, shownText, ui } from '../ui.js';
+import { t } from '../../lib/i18n.js';
 
 const tierKey = (name) => String(name || '').toLowerCase().replace(/[®™℠]/g, '').replace(/^lifetime\s+/, '').replace(/\s+/g, ' ').trim();
 function meter(value, unit, ticks, { current, next: nextTier } = {}, short = fmtNumber, display = fmtNumber) {
@@ -18,15 +19,16 @@ function meter(value, unit, ticks, { current, next: nextTier } = {}, short = fmt
   const max = ticks[ticks.length - 1].at;
   const share = Math.min(100, Math.max(0, (value / max) * 100));
   const pct = (n) => `${Math.min(100, Math.max(0, (n / max) * 100))}%`;
-  const heldUpTo = ticks.findIndex((t) => tierKey(t.name).startsWith(tierKey(current)) && tierKey(current));
-  const next = (nextTier && ticks.find((t) => t.name.startsWith(nextTier))) || ticks.find((t, i) => value < t.at && i > heldUpTo);
-  const state = (t, i) => (value >= t.at ? ' reached' : i === heldUpTo ? ' held' : t === next ? ' next' : '');
-  const hint = (t, i) => `${t.name} ${display(t.at)}${state(t, i) === ' held' ? ' · 当前等级' : state(t, i) === ' next' ? ' · 下一档' : ''}`;
+  const heldUpTo = ticks.findIndex((tick) => tierKey(tick.name).startsWith(tierKey(current)) && tierKey(current));
+  const next = (nextTier && ticks.find((tick) => tick.name.startsWith(nextTier))) || ticks.find((tick, i) => value < tick.at && i > heldUpTo);
+  const state = (tick, i) => (value >= tick.at ? ' reached' : i === heldUpTo ? ' held' : tick === next ? ' next' : '');
+  const hint = (tick, i) => `${tick.name} ${display(tick.at)}${state(tick, i) === ' held' ? t(' · 当前等级') : state(tick, i) === ' next' ? t(' · 下一档') : ''}`;
   // Keep the value label inside the bar's width at either end.
   const align = share < 25 ? 'start' : share > 75 ? 'end' : 'middle';
   return h('div', {
     class: 'meter', role: 'img',
-    'aria-label': `${display(value)} ${unit}，${next && value < next.at ? `下一档 ${next.name} ${display(next.at)}` : '没有更高一档'}`,
+    'aria-label': t('{value}，{next}', { value: `${display(value)} ${unit}`,
+      next: next && value < next.at ? t('下一档 {name} {at}', { name: next.name, at: display(next.at) }) : t('没有更高一档') }),
   },
     h('div', { class: 'meter-value' }, h('span', { class: `at-${align}`, style: `left: ${share}%` }, `${display(value)} ${unit}`)),
     h('div', { class: 'meter-track' },
@@ -56,8 +58,9 @@ function deadlineView(deadline) {
   if (!deadline) return null;
   const today = ui.dashboard?.today;
   const left = today ? daysBetween(today, deadline) : null;
-  const text = left == null || left < 0 ? `${deadline} 截止` : left === 0 ? '今天截止' : `剩 ${spanText(today, deadline)}`;
-  return h('span', { class: 'metric-deadline', 'data-tip': left > 0 ? `${deadline} 截止` : null }, text);
+  const by = t('{date} 截止', { date: deadline });
+  const text = left == null || left < 0 ? by : left === 0 ? t('今天截止') : t('剩 {span}', { span: spanText(today, deadline) });
+  return h('span', { class: 'metric-deadline', 'data-tip': left > 0 ? by : null }, text);
 }
 
 // Qualifying progress: the title and time left, a bar per measure, and the gap to the next tier.
@@ -72,10 +75,10 @@ export function premierProgressMetric(progress, tier, mark = null) {
   const tiers = { current: tier, next: nextPremierTier(progress, tier)?.name };
   // Without ticks (an unknown year) the bars can't be drawn, so keep the numbers.
   if (!ticks) {
-    return progressBox(`${progress.year ? `${progress.year} 年` : ''}会籍进度`,
+    return progressBox(progress.year ? t('{year} 年会籍进度', { year: progress.year }) : t('会籍进度'),
       [h('dd', null, `${fmtNumber(progress.pqp)} PQP / ${fmtNumber(progress.pqf)} PQF`)], premierGapText(progress, tier), premierDeadline(progress), mark);
   }
-  return progressBox(`${progress.year} 年会籍进度`,
+  return progressBox(t('{year} 年会籍进度', { year: progress.year }),
     [meter(progress.pqp, 'PQP', ticks.pqp, tiers, thousands),
       ticks.combo && [meter(progress.pqp, 'PQP', ticks.combo.pqp, tiers, thousands), meter(progress.pqf, 'PQF', ticks.combo.pqf, tiers)]],
     premierGapText(progress, tier), premierDeadline(progress), mark);
@@ -87,23 +90,23 @@ export function tierProgressMetric(acc, mark = null) {
   if (!progress) return null;
   const { program, account } = acc;
   const tiers = { current: account?.tier, next: nextTierName(program, account?.tier) };
-  const units = { nights: '晚', basePoints: '基础积分', qualifyingPoints: '合格积分', stays: '次入住', eligibleSpend: '合格消费',
+  const units = { nights: t('晚'), basePoints: t('基础积分'), qualifyingPoints: t('合格积分'), stays: t('次入住'), eligibleSpend: t('合格消费'),
     mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points' };
   const dollars = (value) => `$${fmtNumber(value)}`;
   // Measures in dollars (eligible spend, Delta's MQD) are money: hidden with the other amounts.
   const money = (key) => key === 'eligibleSpend' || key === 'mqd';
   const bar = (key) => {
     if (money(key) && ui.masked && progress[key] != null) {
-      return h('p', { class: 'metric-note' }, key === 'mqd' ? 'MQD 已隐藏' : '合格消费已隐藏');
+      return h('p', { class: 'metric-note' }, key === 'mqd' ? t('MQD 已隐藏') : t('合格消费已隐藏'));
     }
     const short = money(key) ? (value) => `$${thousands(value)}` : thousands;
     const display = money(key) ? dollars : fmtNumber;
     return meter(progress[key], units[key], tierTicks(program, key), tiers, short, display);
   };
   const paths = tierPaths(program, account?.tier).filter((path) => path.some((key) => progress[key] != null))
-    .map((path) => path.map((key) => bar(key) || h('p', { class: 'metric-note' }, `${key === 'nights' ? '房晚' : units[key]}待同步`)));
+    .map((path) => path.map((key) => bar(key) || h('p', { class: 'metric-note' }, t('{what}待同步', { what: key === 'nights' ? t('房晚') : units[key] }))));
   const meters = paths.length ? paths : Object.keys(units).map(bar).filter(Boolean);
   const gap = tierGapText(program, progress, account?.tier);
   const notes = program === 'bilt' ? [...biltStatusNotes(progress, account?.tier), gap] : [gap];
-  return progressBox(`${progress.year} 年会籍进度`, meters, notes.filter(Boolean).map((note) => shownText(note)), tierDeadline(progress), mark);
+  return progressBox(t('{year} 年会籍进度', { year: progress.year }), meters, notes.filter(Boolean).map((note) => shownText(note)), tierDeadline(progress), mark);
 }

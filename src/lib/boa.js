@@ -1,5 +1,6 @@
 import { localDateOf, quarterOf } from './dates.js';
 import { htmlElements, htmlToLines } from './text.js';
+import { t } from './i18n.js';
 
 // Bank of America's Customized Cash Rewards cards (checked live, November 2026).
 //
@@ -80,11 +81,11 @@ const recordOf = (memberSuffix, capturedAt, sourcePage, extra = {}) => ({
 // run reads next (boaRewardsReads).
 function parseOverview({ links, anchors, capturedAt }) {
   const { cards, ambiguous } = overviewCards(links);
-  if (ambiguous) return failure('ambiguous-card', '有两张 Customized Cash Rewards 卡尾号相同，分不清，本次未保存。');
+  if (ambiguous) return failure('ambiguous-card', t('有两张 Customized Cash Rewards 卡尾号相同，分不清，本次未保存。'));
   if (!cards.size) {
     return anchors?.['signed-in']
-      ? failure('no-card', '账户总览里没有 Customized Cash Rewards 卡。')
-      : failure('no-data', '还没读到 BofA 账户总览，请确认已登录。');
+      ? failure('no-card', t('账户总览里没有 Customized Cash Rewards 卡。'))
+      : failure('no-data', t('还没读到 BofA 账户总览，请确认已登录。'));
   }
   // groupAt: the cards of one sign-in, shown as one card (programs.js groupsCards).
   return { ok: true, records: [...cards.keys()].map((suffix) => recordOf(suffix, capturedAt, 'overview', { groupAt: capturedAt })) };
@@ -97,9 +98,9 @@ function parseRewards({ html = '', sections = {}, capturedAt, followCard }) {
     const suffix = htmlToLines(contents).join(' ').match(card)?.[1] || contents.match(/aria-label="([^"]+)"/i)?.[1].match(card)?.[1];
     if (suffix) endings.add(suffix);
   }
-  if (endings.size !== 1) return failure('no-card', '请打开一张 Customized Cash Rewards 卡的 Rewards 页。');
+  if (endings.size !== 1) return failure('no-card', t('请打开一张 Customized Cash Rewards 卡的 Rewards 页。'));
   const [memberSuffix] = endings;
-  if (followCard && memberSuffix !== followCard) return failure('card-mismatch', '打开的 Rewards 页不是账户总览里的那张卡，本次未保存。');
+  if (followCard && memberSuffix !== followCard) return failure('card-mismatch', t('打开的 Rewards 页不是账户总览里的那张卡，本次未保存。'));
   const choice = sections.choice?.replace(/^Choice category\s*:?\s*/i, '').split(/\s*(?:Change category|Category details|Selection history)\b/i)[0].trim();
   const category = choice && choice.length <= 100 ? choice : null;
   const panels = [...htmlElements(html, /^<dialog\b|\srole="(?:alert)?dialog"|\saria-modal="true"/i)]
@@ -111,9 +112,9 @@ function parseRewards({ html = '', sections = {}, capturedAt, followCard }) {
   const progress = amounts && day && dollars(amounts[2]) > 0
     ? { spent: dollars(amounts[1]), cap: dollars(amounts[2]), quarter: quarterOf(day), capturedAt } : null;
   const balance = sections.rewards?.match(new RegExp(money));
-  if (!category && !progress && !balance) return failure('no-data', '这张卡的奖励信息尚未加载。');
+  if (!category && !progress && !balance) return failure('no-data', t('这张卡的奖励信息尚未加载。'));
   return { ok: true, record: recordOf(memberSuffix, capturedAt, 'rewards', {
-    ...(!progress && { warnings: ['尚未读到本季消费进度，上次读到的进度会保留。'] }),
+    ...(!progress && { warnings: [t('尚未读到本季消费进度，上次读到的进度会保留。')] }),
     ...(category && { boaChoiceCategory: category }), ...(progress && { boaSpending: progress }),
     ...(balance && { credits: { boaRewards: { balance: { amount: dollars(balance[1]), currency: 'USD' }, capturedAt } } }),
   }) };
@@ -122,7 +123,7 @@ function parseRewards({ html = '', sections = {}, capturedAt, followCard }) {
 function parse({ url, capturedAt = new Date().toISOString(), ...read }) {
   if (isOverview(url)) return parseOverview({ ...read, capturedAt });
   if (isRewards(url)) return parseRewards({ ...read, capturedAt });
-  return failure('not-account-page', '请打开 BofA 的账户总览或一张 Customized Cash Rewards 卡的 Rewards 页。');
+  return failure('not-account-page', t('请打开 BofA 的账户总览或一张 Customized Cash Rewards 卡的 Rewards 页。'));
 }
 
 // The run's follow-up (programs.js followUp): each card's Rewards page, by the overview's link.

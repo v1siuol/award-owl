@@ -6,6 +6,7 @@ import { accountGroupsForDisplay } from '../../lib/store.js';
 import { h, hideTip } from '../dom.js';
 import { render, savedOrder, ui, writePref } from '../ui.js';
 import { accountView, groupView } from './account.js';
+import { t } from '../../lib/i18n.js';
 
 const shownGroups = () => accountGroupsForDisplay(applyOrder(ui.dashboard?.accounts || [], savedOrder()));
 const shownKeys = () => shownGroups().map(([first]) => first.accountKey);
@@ -108,7 +109,7 @@ function onDragKey(event) {
 
 function dragHandle(key) {
   return h('button', {
-    type: 'button', class: 'drag-handle', 'aria-label': '调整顺序：拖动，或按上下方向键',
+    type: 'button', class: 'drag-handle', 'aria-label': t('调整顺序：拖动，或按上下方向键'),
     onpointerdown: (event) => {
       if (event.button !== 0 || drag) return;
       const handle = event.currentTarget;

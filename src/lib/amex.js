@@ -1,5 +1,6 @@
 import { daysBetween, localDateOf } from './dates.js';
 import { decodeEntities, htmlElements, htmlToLines } from './text.js';
+import { t } from './i18n.js';
 
 // American Express card benefits (checked live, November 2026, on a Marriott Bonvoy Brilliant).
 //
@@ -77,16 +78,16 @@ function credit(html, today, capturedAt) {
 }
 
 function parse({ url, html = '', capturedAt = new Date().toISOString(), today, checks }) {
-  if (!isBenefits(url)) return failure('not-account-page', '请打开 Amex 的 Rewards & Benefits › Benefits 页。');
-  if (checks?.signedOut) return failure('login-needed', '请先登录 American Express。');
+  if (!isBenefits(url)) return failure('not-account-page', t('请打开 Amex 的 Rewards & Benefits › Benefits 页。'));
+  if (checks?.signedOut) return failure('login-needed', t('请先登录 American Express。'));
   const day = today ?? localDateOf(capturedAt);
   const switcher = contents(html, /\sdata-testid="simple_switcher_selected_option_display"/i);
   const memberSuffix = flatText(contents(switcher, /\sdata-testid="simple_switcher_display_number_val"/i)).match(/(\d{4,5})$/)?.[1];
-  if (!memberSuffix) return failure('missing-member', '没读到 Amex 卡尾号，本次未保存。');
+  if (!memberSuffix) return failure('missing-member', t('没读到 Amex 卡尾号，本次未保存。'));
   const cardName = flatText(contents(switcher, /\sdata-testid="simple_switcher_display_name"/i));
   const credits = [...htmlElements(html, /\sdata-testid="tracker-component"/i)]
     .map(({ html: tile }) => credit(tile, day, capturedAt)).filter(Boolean);
-  if (!credits.length) return failure('no-data', '这张 Amex 卡的 Benefits 页还没显示额度进度（Benefits Activity）。');
+  if (!credits.length) return failure('no-data', t('这张 Amex 卡的 Benefits 页还没显示额度进度（Benefits Activity）。'));
   const short = cardName && amexShortName(cardName);
   return { ok: true, record: {
     program: 'amex', programName: short ? `Amex ${short}` : 'American Express', accountKey: `amex:${memberSuffix}`,

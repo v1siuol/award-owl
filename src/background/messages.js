@@ -15,6 +15,7 @@ import { clearLog, logChange, logEvent, readLog, readPageOutlines } from './debu
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
 import { clearStorage, dashboardData, exclusive, hasHostPermission, loadSettings, loadState, updateSettings } from './state.js';
+import { languageLoaded, languageSettled as settledLanguage, t } from '../lib/i18n.js';
 
 const SETTING_KEYS = ['reminderDays', 'staleDays', 'autoCapture', 'notifications'];
 // An account key from the popup ("hyatt:6789A"), or null.
@@ -22,7 +23,7 @@ const expectedAccount = (msg) => (typeof msg.expect === 'string' && /^[a-z]+:[\w
 
 async function exportData(format, masked = false) {
   const { records: stored } = await loadState();
-  if (!Object.keys(stored).length) return { ok: false, error: '还没有数据可以导出。' };
+  if (!Object.keys(stored).length) return { ok: false, error: t('还没有数据可以导出。') };
   // "Hide numbers" mode in the popup: an export meant for sharing, without member numbers or amounts.
   const records = masked ? maskRecords(stored) : stored;
   const today = todayISO();
@@ -68,22 +69,22 @@ async function outlineOfCurrentPage() {
     for (const p of synced) if (!(await hasHostPermission(p.origins))) missing.push(p.id);
     if (tab && tab.url == null && missing.length) {
       return { ok: false, grant: missing,
-        error: '插件看不到这个标签页是哪个网站：还没有读取这些网站的权限。授予权限后，再点一次「查看当前页面结构」。' };
+        error: t('插件看不到这个标签页是哪个网站：还没有读取这些网站的权限。授予权限后，再点一次「查看当前页面结构」。') };
     }
     // A sign-in page is usually on another host of the site (Chase's secure.chase.com): it cannot
     // be read, and would not help either; the structure that matters is the signed-in page.
     return { ok: false, pages: readPages(synced),
-      error: '当前标签页不是插件读取的网站。网站要你登录的话，先登录，等页面显示出账户数据，再在那一页点开插件（登录页读不了，也用不上）。下面是插件读取的页面。' };
+      error: t('当前标签页不是插件读取的网站。网站要你登录的话，先登录，等页面显示出账户数据，再在那一页点开插件（登录页读不了，也用不上）。下面是插件读取的页面。') };
   }
   const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pageOutline }).catch(() => []);
   const outline = injection?.result;
-  if (typeof outline !== 'string') return { ok: false, error: '读不到这个页面的结构，刷新页面后再试。' };
-  const title = `AwardOwl 页面结构（不含文字内容） · ${program.id} · 版本 ${chrome.runtime.getManifest().version}`;
+  if (typeof outline !== 'string') return { ok: false, error: t('读不到这个页面的结构，刷新页面后再试。') };
+  const title = t('AwardOwl 页面结构（不含文字内容） · {program} · 版本 {version}', { program: program.id, version: chrome.runtime.getManifest().version });
   const onReadPage = program.pages.some(({ matches }) => matches(tab.url));
   return {
     ok: true, program: program.id, text: `${title}\n${outline}`,
     ...(!onReadPage && {
-      note: `这一页不是插件读取的页面。${program.name} 读的是下面几页；数据不对时，登录后到出问题的那一页再复制。`,
+      note: t('这一页不是插件读取的页面。{name} 读的是下面几页；数据不对时，登录后到出问题的那一页再复制。', { name: program.name }),
       pages: readPages([program]),
     }),
   };
@@ -177,7 +178,7 @@ const handlers = {
     exclusive(async () => {
       const { records } = await loadState();
       const record = records[msg.accountKey];
-      if (!record) return { ok: false, error: '没有这条记录。' };
+      if (!record) return { ok: false, error: t('没有这条记录。') };
       if (msg.on === true) delete record.progressOff;
       else record.progressOff = true;
       await chrome.storage.local.set({ records });
@@ -234,13 +235,13 @@ export function onMessage(msg, sender, sendResponse) {
   if (sender.id !== chrome.runtime.id) return false;
   // From a page (the visit script): a visit, nothing else; the reading goes on after the answer.
   if (sender.tab) {
-    if (msg?.type === 'pageVisit' && sender.frameId === 0) onPageVisit(sender.tab).catch(() => {});
+    if (msg?.type === 'pageVisit' && sender.frameId === 0) languageLoaded().then(() => onPageVisit(sender.tab)).catch(() => {});
     sendResponse({ ok: true });
     return false;
   }
   const handler = handlers[msg?.type];
   if (!handler) return false;
-  handler(msg).then(sendResponse, (err) => {
+  (settledLanguage() ? handler(msg) : languageLoaded().then(() => handler(msg))).then(sendResponse, (err) => {
     logEvent('error', { where: 'message', request: msg.type, message: err?.message || String(err) });
     sendResponse({ ok: false, error: err?.message || String(err) });
   });

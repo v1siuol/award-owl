@@ -15,6 +15,7 @@ import { captureCurrentPage, outlineFields, readAccountPages } from './capture.j
 import { showTab } from './tabs.js';
 import { logEvent } from './debug.js';
 import { exclusive, hasHostPermission, loadSettings, loadState, saveResumedResult, updateAuto } from './state.js';
+import { sentences, t } from '../lib/i18n.js';
 
 export { CHASE_LOGIN_ALARM };
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
@@ -25,8 +26,8 @@ const valid = (pending) => pending?.status === 'waiting' && pending.expiresAt > 
 const sameAttempt = (pending, current) => current?.tabId === pending.tabId && current.expiresAt === pending.expiresAt;
 // Why Chase can't be read now, in the user's words, or null when it can.
 async function blocker() {
-  if (!canSyncProgram(await loadSettings(), CHASE.id)) return `请先在「设置 › 网站」开启 ${CHASE.name}。`;
-  if (!(await hasHostPermission(CHASE.origins))) return '请授予读取 ultimaterewardspoints.chase.com 的权限。';
+  if (!canSyncProgram(await loadSettings(), CHASE.id)) return t('请先在「设置 › 网站」开启 {name}。', { name: CHASE.name });
+  if (!(await hasHostPermission(CHASE.origins))) return t('请授予读取 ultimaterewardspoints.chase.com 的权限。');
   return null;
 }
 const eligible = async () => (await blocker()) == null;
@@ -57,7 +58,7 @@ export async function startChaseLogin(currentPage = false, expect = null, anothe
     }
     let [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (!isChaseAccountPage(tab?.url)) {
-      if (currentPage) return { ok: false, error: '请先切到 Chase Ultimate Rewards 的账户列表或积分首页。' };
+      if (currentPage) return { ok: false, error: t('请先切到 Chase Ultimate Rewards 的账户列表或积分首页。') };
       // Start at the official rewards address so Chase can return the user here after signing in.
       tab = await chrome.tabs.create({ url: CHASE.selectorUrl, active: true });
     }
@@ -92,14 +93,14 @@ export async function startChaseLogin(currentPage = false, expect = null, anothe
   const cancelled = !read?.ok && !sameAttempt(result.pending, await loginState());
   logEvent('run.end', { program: CHASE.id, ms: Date.now() - startedAt,
     result: cancelled ? 'cancelled' : read === 'late' ? 'timeout' : read?.ok ? 'ok' : read?.reason || 'not-ready' });
-  if (cancelled) return { ok: false, cancelled: true, error: '已取消等待。' };
+  if (cancelled) return { ok: false, cancelled: true, error: t('已取消等待。') };
   if (read === 'late') {
-    return { ok: false, error: '读取超过 1 分钟还没完成。请刷新 Chase 页面再试；还是不行的话，请在「设置 › 诊断信息」复制调试日志发给开发者。' };
+    return { ok: false, error: t('读取超过 1 分钟还没完成。请刷新 Chase 页面再试；还是不行的话，请在「设置 › 诊断信息」复制调试日志发给开发者。') };
   }
   if (read?.otherAccount) return { ok: false, error: read.error };
   if (read?.ok) return { ok: true };
-  const why = read ? read.error || '这一页没读到可用积分。' : '页面还在加载，稍等再点一次。';
-  return { ok: false, error: read ? `${why} 如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。` : why };
+  const why = read ? read.error || t('这一页没读到可用积分。') : t('页面还在加载，稍等再点一次。');
+  return { ok: false, error: read ? sentences([why, t('如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。')]) : why };
 }
 
 // tabId: only the wait in that tab (it was closed); without one the user called the wait off.
@@ -133,7 +134,7 @@ export async function noteChaseLeft(tabId, url) {
 // New Chase cards by their keys ("chase:0075-2"), in words: "尾号 0075 等 3 张卡".
 function chaseCardsText(keys) {
   const ending = keys[0].split(':')[1]?.split('-')[0];
-  return `${memberText(ending)}${keys.length > 1 ? ` 等 ${keys.length} 张卡` : ''}`;
+  return keys.length > 1 ? t('{member} 等 {n} 张卡', { member: memberText(ending), n: keys.length }) : memberText(ending);
 }
 
 // The read of a waiting tab going on, one at a time: { pending, promise }.
@@ -203,11 +204,11 @@ function readPending(pending) {
         }
       });
       const ending = result.accounts?.[0]?.split(':')[1]?.split('-')[0];
-      const which = ending ? `（${memberText(ending)} 等）` : '';
+      const which = ending ? t('（{member} 等）', { member: memberText(ending) }) : '';
       return { ...result, ok: false, otherAccount: true, reason: 'other-account',
         error: pending.another
-          ? `读到的还是原来登录的 Chase 账号${which}，已更新它的卡片。要添加另一个账号，在 Chase 官网退出后换个账号登录，会自动读取。`
-          : `读到的是另一个 Chase 账号${which}，已保存到它的卡片。在 Chase 官网退出、换成要更新的账号登录后会自动读取。` };
+          ? t('读到的还是原来登录的 Chase 账号{which}，已更新它的卡片。要添加另一个账号，在 Chase 官网退出后换个账号登录，会自动读取。', { which })
+          : t('读到的是另一个 Chase 账号{which}，已保存到它的卡片。在 Chase 官网退出、换成要更新的账号登录后会自动读取。', { which }) };
     }
     if (result.ok) {
       const program = programById(CHASE.id);
@@ -227,7 +228,7 @@ function readPending(pending) {
         const warnings = result.record.warnings || [];
         // Signed in to add another Chase sign-in, and every card read is new: that sign-in was added.
         if (pending.another && result.created?.length && result.accounts?.every((key) => result.created.includes(key))) {
-          changes.unshift(`已添加 Chase 账号（${chaseCardsText(result.created)}）`);
+          changes.unshift(t('已添加 Chase 账号（{cards}）', { cards: chaseCardsText(result.created) }));
         }
         const steps = [{ page: 'overview', ok: true, warnings }];
         const summary = programSummary(program, { result: 'ok', steps, changes });

@@ -2,6 +2,7 @@ import { compatibleMemberSuffix, numericMemberNumber, numericMemberSuffix, prefe
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
+import { t } from './i18n.js';
 
 const SITE = 'https://www.delta.com';
 export const DELTA = {
@@ -168,7 +169,7 @@ function awardsFrom(source) {
 
 export function parseDeltaPage({ html, url, capturedAt = new Date().toISOString(), today = todayISO(), overviewMember }) {
   const onCertificates = isDeltaCertificates(url);
-  if (!onCertificates && !isDeltaOverview(url)) return { ok: false, reason: 'not-account-page', error: '请打开 Delta 的 SkyMiles 账户页。' };
+  if (!onCertificates && !isDeltaOverview(url)) return { ok: false, reason: 'not-account-page', error: t('请打开 Delta 的 SkyMiles 账户页。') };
   const source = stripNonContent(html);
   const lines = htmlToLines(source);
   const banner = htmlWithinClass(source, 'skymiles-medallion-banner__details__container');
@@ -179,19 +180,19 @@ export function parseDeltaPage({ html, url, capturedAt = new Date().toISOString(
   const account = fromBanner ? { ...fromBanner, tier: fromBanner.tier ?? accountFrom(lines).tier } : accountFrom(lines);
   const tierProgress = onCertificates ? null : progressFrom(source, lines, today);
   if (overviewMember && account.memberSuffix && !compatibleMemberSuffix(overviewMember, account.memberSuffix)) {
-    return { ok: false, reason: 'member-mismatch', error: 'Delta 页面上的会员号与本次抓取的账户不同，已跳过。' };
+    return { ok: false, reason: 'member-mismatch', error: t('Delta 页面上的会员号与本次抓取的账户不同，已跳过。') };
   }
   const memberSuffix = preferMemberSuffix(account.memberSuffix, overviewMember);
   if (!memberSuffix || (!account.memberSuffix && account.balance == null && !tierProgress)) {
     return /<input\b[^>]*\btype=["']password["']/i.test(source)
-      ? { ok: false, reason: 'login-needed', error: 'Delta 要求重新登录。' }
-      : { ok: false, reason: 'missing-account-data', error: '没读到 Delta 账户数据，请确认页面已加载。' };
+      ? { ok: false, reason: 'login-needed', error: t('Delta 要求重新登录。') }
+      : { ok: false, reason: 'missing-account-data', error: t('没读到 Delta 账户数据，请确认页面已加载。') };
   }
   const awards = onCertificates ? awardsFrom(source) : null;
   const warnings = [];
-  if (!onCertificates && account.balance == null) warnings.push('没读到 Delta 里程余额。');
-  if (onCertificates && !awards) warnings.push('没读到完整的 Delta 证书列表，保留上次的数据。');
-  if (!onCertificates && !tierProgress) warnings.push('没读到 Delta MQD 进度。');
+  if (!onCertificates && account.balance == null) warnings.push(t('没读到 Delta 里程余额。'));
+  if (onCertificates && !awards) warnings.push(t('没读到完整的 Delta 证书列表，保留上次的数据。'));
+  if (!onCertificates && !tierProgress) warnings.push(t('没读到 Delta MQD 进度。'));
   const { origin, pathname } = new URL(url);
   return { ok: true, record: {
     program: DELTA.id,

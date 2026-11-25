@@ -2,6 +2,7 @@ import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffi
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
+import { t } from './i18n.js';
 
 const SITE = 'https://www.aa.com';
 const PROFILE = '/aadvantage-program/profile/';
@@ -118,24 +119,24 @@ function readTravelCredits(html) {
 
 export function parseAmericanPage({ html, url, capturedAt = new Date().toISOString(), today = todayISO(), overviewMember }) {
   const onCredits = isAmericanTravelCredits(url);
-  if (!onCredits && !isAmericanOverview(url)) return { ok: false, reason: 'not-account-page', error: '请打开 AAdvantage 账户总览。' };
+  if (!onCredits && !isAmericanOverview(url)) return { ok: false, reason: 'not-account-page', error: t('请打开 AAdvantage 账户总览。') };
   const source = stripNonContent(html);
   const main = htmlElements(source, /^<main\b/i).next().value?.contents || source;
   const { account, points } = readAccount(main);
   if (!account.memberSuffix) {
     return /<input\b[^>]*\btype=["']password["']/i.test(source)
-      ? { ok: false, reason: 'login-needed', error: 'American Airlines 要求重新登录。' }
-      : { ok: false, reason: 'missing-account-data', error: '没读到 AAdvantage 会员号，请确认账户页已加载。' };
+      ? { ok: false, reason: 'login-needed', error: t('American Airlines 要求重新登录。') }
+      : { ok: false, reason: 'missing-account-data', error: t('没读到 AAdvantage 会员号，请确认账户页已加载。') };
   }
   if (overviewMember && account.memberSuffix !== overviewMember) {
-    return { ok: false, reason: 'member-mismatch', error: 'American Airlines 页面上的会员号与本次抓取的账户不同。' };
+    return { ok: false, reason: 'member-mismatch', error: t('American Airlines 页面上的会员号与本次抓取的账户不同。') };
   }
   const tierProgress = onCredits ? null : readProgress(main, today);
   const awards = onCredits ? readTravelCredits(main) : null;
   const warnings = [];
-  if (!onCredits && points.balance == null) warnings.push('没读到 AAdvantage 里程余额。');
-  if (!onCredits && !tierProgress) warnings.push('没读到本资格年度的 Loyalty Points。');
-  if (onCredits && !awards) warnings.push('没读到完整的 American Airlines 旅行额度列表，保留上次的数据。');
+  if (!onCredits && points.balance == null) warnings.push(t('没读到 AAdvantage 里程余额。'));
+  if (!onCredits && !tierProgress) warnings.push(t('没读到本资格年度的 Loyalty Points。'));
+  if (onCredits && !awards) warnings.push(t('没读到完整的 American Airlines 旅行额度列表，保留上次的数据。'));
   const { origin, pathname } = new URL(url);
   return { ok: true, record: {
     program: AMERICAN.id,

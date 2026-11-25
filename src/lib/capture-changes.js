@@ -5,10 +5,13 @@ import { programById } from './programs.js';
 import { expiryIsFar } from './expiry.js';
 import { tierDeadline, tierGapText } from './tiers.js';
 import { premierDeadline, premierGapText } from './united-benefits.js';
+import { t } from './i18n.js';
 
 const formatPoints = (balance) => balance.toLocaleString('en-US');
+// "（2027-07-28 到期）", "（2027-07-28 重置）": the date, then what happens then.
+const deadlineNote = (award) => t('（{date} {what}）', { date: award.expiresAt, what: t(award.deadlineLabel || '到期') });
 const expiryText = (points) =>
-  points?.expiryExempt ? '不过期' : points?.expiresAt ? `${points.expiresAt}${points.expiresInferred ? '（推算）' : ''}` : null;
+  points?.expiryExempt ? t('不过期') : points?.expiresAt ? `${points.expiresAt}${points.expiresInferred ? t('（推算）') : ''}` : null;
 
 // Keep the original baseline when a program updates the same account across multiple pages.
 export function trackCapture(updates, { before, after, replacedKey }) {
@@ -34,8 +37,8 @@ function progressChanges(before, after) {
   const tierProgress = after.tierProgress;
   if (tierProgress) {
     const previous = before?.tierProgress?.year === tierProgress.year ? before.tierProgress : null;
-    const labels = { nights: `${tierProgress.year} 年房晚`, basePoints: '基础积分', qualifyingPoints: '合格积分',
-      stays: '入住次数', eligibleSpend: '合格消费', mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points' };
+    const labels = { nights: t('{year} 年房晚', { year: tierProgress.year }), basePoints: t('基础积分'), qualifyingPoints: t('合格积分'),
+      stays: t('入住次数'), eligibleSpend: t('合格消费'), mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points' };
     const changesToProgress = Object.entries(labels).flatMap(([key, label]) => {
       const value = tierProgress[key];
       const old = previous?.[key];
@@ -50,7 +53,7 @@ function progressChanges(before, after) {
       const gap = tierGapText(after.program, tierProgress, after.account?.tier);
       if (gap) {
         const deadline = tierDeadline(tierProgress);
-        changes.push(`${gap}（${deadline} 截止）`);
+        changes.push(t('{gap}（{date} 截止）', { gap, date: deadline }));
       }
     }
   }
@@ -58,7 +61,7 @@ function progressChanges(before, after) {
   const progress = after.premierProgress;
   if (progress && (progress.pqp !== before?.premierProgress?.pqp || progress.pqf !== before?.premierProgress?.pqf)) {
     const gap = premierGapText(progress, after.account?.tier);
-    if (gap) changes.push(`${gap}（${premierDeadline(progress)} 截止）`);
+    if (gap) changes.push(t('{gap}（{date} 截止）', { gap, date: premierDeadline(progress) }));
   }
   return changes;
 }
@@ -69,14 +72,14 @@ function quarterlyCashbackChange(before, after) {
   if (!after) return null;
   const sameQuarter = before?.quarter === after.quarter;
   if (sameQuarter && before.status === after.status && before.earned === after.earned && before.cap === after.cap) return null;
-  const label = `${after.quarter} 季度 5%`;
-  if (after.status === 'inactive') return `${label} 待激活`;
-  if (after.status === 'ineligible') return `${label} 不适用`;
+  const label = t('{quarter} 季度 5%', { quarter: after.quarter });
+  if (after.status === 'inactive') return `${label} ${t('待激活')}`;
+  if (after.status === 'ineligible') return `${label} ${t('不适用')}`;
   const dollars = (amount) => creditAmount({ amount, currency: 'USD' });
   const earned = dollars(after.earned);
   return sameQuarter && before.status === 'active' && before.earned !== after.earned
-    ? `${label} 返现 ${dollars(before.earned)} → ${earned}`
-    : `${label} 返现 ${earned} / ${dollars(after.cap)}`;
+    ? `${label} ${t('返现')} ${dollars(before.earned)} → ${earned}`
+    : `${label} ${t('返现')} ${earned} / ${dollars(after.cap)}`;
 }
 
 const dollars = (amount) => creditAmount({ amount, currency: 'USD' });
@@ -87,9 +90,9 @@ function chaseQuarterChange(before, after) {
   if (!after) return null;
   const sameQuarter = before?.quarter === after.quarter && before.unit === after.unit;
   if (sameQuarter && before.value === after.value) return null;
-  const label = `${after.quarter} 季度 5%`;
+  const label = t('{quarter} 季度 5%', { quarter: after.quarter });
   if (after.unit === 'percent') return `${label} ${sameQuarter ? `${before.value}% → ` : ''}${after.value}%`;
-  const [word, cap] = after.unit === 'cash' ? ['返现', 75] : ['消费', 1500];
+  const [word, cap] = after.unit === 'cash' ? [t('返现'), 75] : [t('消费'), 1500];
   return sameQuarter ? `${label} ${word} ${dollars(before.value)} → ${dollars(after.value)}` : `${label} ${word} ${dollars(after.value)} / ${dollars(cap)}`;
 }
 
@@ -99,7 +102,7 @@ function chaseQuarterChange(before, after) {
 function hotelCreditChange(before, after) {
   if (!after || after.earned < after.max) return null;
   if (before && before.earned === after.earned && before.max === after.max && before.renewsAt === after.renewsAt) return null;
-  return `Chase Travel 酒店额度已用完（${dollars(after.earned)} / ${dollars(after.max)}，${after.renewsAt} 重置）`;
+  return t('Chase Travel 酒店额度已用完（{used} / {max}，{date} 重置）', { used: dollars(after.earned), max: dollars(after.max), date: after.renewsAt });
 }
 
 // Amex's credits, each as read for its month: "Brilliant Dining Credit $10.00 / $25.00".
@@ -118,29 +121,30 @@ export function captureChangeDetails(saved, today, settings) {
   const { before, after } = saved;
   const changes = [];
   const program = programById(after.program);
-  const balanceLabel = program?.balanceLabel || '积分';
+  const balanceLabel = program?.balanceLabel || t('积分');
   const previousBalance = before?.points?.balance;
   const balance = after.points?.balance;
   if (balance != null && balance !== previousBalance) {
     if (previousBalance == null) {
-      changes.push(`读到${balanceLabel}余额 ${formatPoints(balance)}`);
+      changes.push(t('读到{label}余额 {n}', { label: balanceLabel, n: formatPoints(balance) }));
     } else {
       const delta = balance - previousBalance;
-      changes.push(`${balanceLabel} ${delta > 0 ? '+' : ''}${formatPoints(delta)}（${formatPoints(previousBalance)} → ${formatPoints(balance)}）`);
+      changes.push(`${balanceLabel} ${delta > 0 ? '+' : ''}${formatPoints(delta)}${t('（{note}）', { note: `${formatPoints(previousBalance)} → ${formatPoints(balance)}` })}`);
     }
   }
 
+  const expiryLabel = t('{label}到期日', { label: balanceLabel });
   const fields = [
-    [`${balanceLabel}到期日`, expiryText(before?.points), expiryText(after.points)],
-    [`最后一次${balanceLabel}活动`, before?.points?.lastActivity, after.points?.lastActivity],
-    ['3% 自选类别', before?.boaChoiceCategory, after.boaChoiceCategory],
-    ['会籍', before?.account?.tier, after.account?.tier],
+    [expiryLabel, expiryText(before?.points), expiryText(after.points)],
+    [t('最后一次{label}活动', { label: balanceLabel }), before?.points?.lastActivity, after.points?.lastActivity],
+    [t('3% 自选类别'), before?.boaChoiceCategory, after.boaChoiceCategory],
+    [t('会籍'), before?.account?.tier, after.account?.tier],
   ];
   // An activity pushing a far-off expiry later is routine for an active account, not news.
   const quietExpiry = expiryIsFar(program, after.points, today, settings) &&
     (!before?.points?.expiresAt || after.points.expiresAt >= before.points.expiresAt);
   for (const [label, oldValue, newValue] of fields) {
-    if (label === `${balanceLabel}到期日` && quietExpiry) continue;
+    if (label === expiryLabel && quietExpiry) continue;
     if (newValue && newValue !== oldValue) {
       changes.push(`${label} ${oldValue ? `${oldValue} → ` : ''}${newValue}`);
     }
@@ -151,7 +155,7 @@ export function captureChangeDetails(saved, today, settings) {
   const previous = before?.boaSpending;
   if (spending && (previous?.quarter !== spending.quarter || previous.spent !== spending.spent || previous.cap !== spending.cap)) {
     const money = (amount) => creditAmount({ amount, currency: 'USD' });
-    changes.push(`${spending.quarter} 合并消费 ${money(spending.spent)} / ${money(spending.cap)}`);
+    changes.push(t('{quarter} 合并消费 {spent} / {cap}', { quarter: spending.quarter, spent: money(spending.spent), cap: money(spending.cap) }));
   }
   const cashback = quarterlyCashbackChange(before?.discoverQuarterly, after.discoverQuarterly);
   if (cashback) changes.push(cashback);
@@ -169,22 +173,22 @@ export function captureChangeDetails(saved, today, settings) {
   const oldAwards = activeAwards(before);
   const newAwards = activeAwards(after);
   const awardChanges = { added: 0, removed: 0 };
-  for (const [kind, label, from, to] of [['added', '新增', oldAwards, newAwards], ['removed', '移除', newAwards, oldAwards]]) {
+  for (const [kind, label, from, to] of [['added', t('新增'), oldAwards, newAwards], ['removed', t('移除'), newAwards, oldAwards]]) {
     for (const [id, award] of to) {
       // A hotel credit used up is said as such (hotelCreditChange), not as an entry removed.
       if (kind === 'removed' && hotelCredit && award.type === 'chase-hotel-credit') continue;
       if (!from.has(id)) {
         awardChanges[kind] += 1;
-        changes.push(`${label} ${rewardLabel(award)}${award.expiresAt ? `（${award.expiresAt} ${award.deadlineLabel || '到期'}）` : ''}`);
+        changes.push(`${label} ${rewardLabel(award)}${award.expiresAt ? deadlineNote(award) : ''}`);
       }
     }
   }
   for (const [id, award] of newAwards) {
     const previous = oldAwards.get(id);
     if (award.amount != null && previous && previous.amount !== award.amount) {
-      changes.push(`${award.label} ${creditAmount(previous)} → ${creditAmount(award)}（${award.expiresAt} ${award.deadlineLabel || '到期'}）`);
+      changes.push(`${t(award.label)} ${creditAmount(previous)} → ${creditAmount(award)}${deadlineNote(award)}`);
     } else if (award.quantity != null && previous && previous.quantity !== award.quantity) {
-      changes.push(`${rewardLabel(previous)} → ${rewardLabel(award)}（${award.expiresAt} 到期）`);
+      changes.push(`${rewardLabel(previous)} → ${rewardLabel(award)}${deadlineNote({ expiresAt: award.expiresAt })}`);
     }
   }
   return { changes, ...awardChanges };

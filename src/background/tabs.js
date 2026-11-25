@@ -1,12 +1,13 @@
 // The tabs a run opens, the run's deadline, and keeping the worker alive while it runs.
 
 import { CAPTURE_TIMEOUT_ERROR } from '../lib/capture-policy.js';
+import { t } from '../lib/i18n.js';
 
 const CAPTURE_TIMEOUT_MS = 60 * 1000;
 
 export class CaptureTimeout extends Error {
   constructor() {
-    super(CAPTURE_TIMEOUT_ERROR);
+    super(t(CAPTURE_TIMEOUT_ERROR));
   }
 }
 

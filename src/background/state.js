@@ -9,6 +9,7 @@ import { PROGRAMS } from '../lib/programs.js';
 import { readWanted } from '../lib/signed-in.js';
 import { buildDashboard, normalizeSettings } from '../lib/store.js';
 import { checkCaptureDeadline } from './tabs.js';
+import { LANGUAGE_KEY } from '../lib/i18n.js';
 
 let queue = Promise.resolve();
 export function exclusive(task) {
@@ -57,7 +58,12 @@ export const updateAuto = (programId, patch, deadline = Infinity, { ifPresent = 
     return previous;
   });
 
-export const clearStorage = () => exclusive(() => chrome.storage.local.clear());
+// The interface language is a preference like the popup's theme, not data: it stays.
+export const clearStorage = () => exclusive(async () => {
+  const { [LANGUAGE_KEY]: language } = await chrome.storage.local.get(LANGUAGE_KEY);
+  await chrome.storage.local.clear();
+  if (language) await chrome.storage.local.set({ [LANGUAGE_KEY]: language });
+});
 
 export const hasHostPermission = (origins) => chrome.permissions.contains({ origins });
 

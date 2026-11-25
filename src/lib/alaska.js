@@ -2,6 +2,7 @@ import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffi
 import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { decodeEntities, htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
+import { t } from './i18n.js';
 
 const SITE = 'https://www.alaskaair.com';
 const ACCOUNT = '/atmosrewards/account/';
@@ -166,26 +167,26 @@ function readWallet(source) {
 
 export function parseAlaskaPage({ html, url, capturedAt = new Date().toISOString(), today = todayISO(), overviewMember }) {
   const onWallet = isAlaskaWallet(url);
-  if (!onWallet && !isAlaskaOverview(url)) return { ok: false, reason: 'not-account-page', error: '请打开 Atmos Rewards 账户总览。' };
+  if (!onWallet && !isAlaskaOverview(url)) return { ok: false, reason: 'not-account-page', error: t('请打开 Atmos Rewards 账户总览。') };
   const source = stripNonContent(html);
   const main = htmlElements(source, /^<main\b/i).next().value?.contents || source;
   const { memberSuffix, memberNumber, tier, balance } = readAccount(source, main);
   if (!memberSuffix) {
     return /<input\b[^>]*\btype=["']password["']/i.test(source)
-      ? { ok: false, reason: 'login-needed', error: 'Alaska Airlines 要求重新登录。' }
-      : { ok: false, reason: 'missing-account-data', error: '没读到 Atmos Rewards 会员号，请确认账户页已加载。' };
+      ? { ok: false, reason: 'login-needed', error: t('Alaska Airlines 要求重新登录。') }
+      : { ok: false, reason: 'missing-account-data', error: t('没读到 Atmos Rewards 会员号，请确认账户页已加载。') };
   }
   if (overviewMember && memberSuffix !== overviewMember) {
-    return { ok: false, reason: 'member-mismatch', error: 'Alaska Airlines 页面上的会员号与本次抓取的账户不同。' };
+    return { ok: false, reason: 'member-mismatch', error: t('Alaska Airlines 页面上的会员号与本次抓取的账户不同。') };
   }
   const tierProgress = onWallet ? null : readProgress(main, today);
   const wallet = onWallet ? readWallet(source) : null;
   const walletBalance = wallet?.balance;
   const awards = wallet?.awards;
   const warnings = [];
-  if (!onWallet && balance == null) warnings.push('没读到 Atmos Rewards 可兑换积分。');
-  if (!onWallet && !tierProgress) warnings.push('没读到本资格年度的 Status Points。');
-  if (onWallet && !awards) warnings.push('没读到完整的 Alaska Wallet 权益列表，保留上次的数据。');
+  if (!onWallet && balance == null) warnings.push(t('没读到 Atmos Rewards 可兑换积分。'));
+  if (!onWallet && !tierProgress) warnings.push(t('没读到本资格年度的 Status Points。'));
+  if (onWallet && !awards) warnings.push(t('没读到完整的 Alaska Wallet 权益列表，保留上次的数据。'));
   const { origin, pathname } = new URL(url);
   return { ok: true, record: {
     program: ALASKA.id,

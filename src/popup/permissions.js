@@ -1,8 +1,9 @@
 // Host permissions for the programs' sites, as the popup asks for them.
 
 import { ui } from './ui.js';
+import { andText, listText, t } from '../lib/i18n.js';
 
-export const siteNames = (programs) => programs.map((program) => program.site).join(' 和 ');
+export const siteNames = (programs) => andText(programs.map((program) => program.site));
 export const programsWithoutPermission = (programs) =>
   programs.filter((program) => !ui.dashboard?.grantedPrograms?.includes(program.id));
 // Of those, the ones the user took back: asked for only when they say so (重新授权), never as a
@@ -15,8 +16,8 @@ export const askablePrograms = (programs) =>
 
 // The result box for sites left unread because their permission was taken back.
 export const revokedStatus = (programs) => ({
-  kind: 'warn', text: `${programs.map((program) => program.name).join('、')} 的读取权限已收回`,
-  actions: [{ type: 'regrant', label: '重新授权并抓取', programIds: programs.map((program) => program.id) }],
+  kind: 'warn', text: t('{names} 的读取权限已收回', { names: listText(programs.map((program) => program.name)) }),
+  actions: [{ type: 'regrant', label: t('重新授权并抓取'), programIds: programs.map((program) => program.id) }],
 });
 
 // chrome.permissions.request needs a fresh user click, so it is always the first await in a

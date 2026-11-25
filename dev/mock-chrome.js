@@ -19,6 +19,7 @@
 //   &twochase=1 (with all=1)          -> a second Chase sign-in (one card shares an ending); Chase is signed in as it
 //   &chasegone=1 (with all=1)         -> a Chase card (6004) is no longer on Chase's list
 //   &addread=1                        -> 「登录另一个」 reads an account new to AwardOwl after 1.5 s, which is added
+//   &lang=en / &lang=zh               -> the saved interface language (default: none, so the browser's)
 
 import { trackCapture } from '../src/lib/capture-changes.js';
 import { runChanges } from '../src/lib/capture-policy.js';
@@ -27,6 +28,7 @@ import { toCSV, toJSON } from '../src/lib/export.js';
 import { loginAction } from '../src/lib/login-wait.js';
 import { maskRecords, memberText } from '../src/lib/mask.js';
 import { todayISO } from '../src/lib/dates.js';
+import { sentences, t } from '../src/lib/i18n.js';
 import { ALASKA } from '../src/lib/alaska.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
@@ -178,7 +180,7 @@ async function addAnotherAccount(program) {
   state.records[key] = { ...first, accountKey: key, account: { ...first.account, memberSuffix: suffix, memberNumber: undefined }, capturedAt, pointsCapturedAt: capturedAt,
     points: { ...first.points, balance: 1234 } };
   auto = { ...auto, [program.id]: { ...auto[program.id], lastResult: 'ok', signedInAccounts: [key] } };
-  const changes = [`已添加账户 ${memberText(suffix)}`, '读到积分余额 1,234'];
+  const changes = [t('已添加账户 {who}', { who: memberText(suffix) }), t('读到{label}余额 {n}', { label: t('积分'), n: '1,234' })];
   const { [program.id]: _, ...waits } = session.loginWaits || {};
   await sessionSet({ loginWaits: Object.keys(waits).length ? waits : undefined,
     lastOneClick: { ok: true, finishedAt: capturedAt, latestProgramId: program.id, resumedLogin: program.name, resumedProgramId: program.id,
@@ -201,8 +203,8 @@ async function programResult(program, onPage) {
   if (params.get('login') === '0' || params.get(program.id) === '0') {
     return {
       ...base, ok: false, skipped: true, result: 'login-needed', steps: [],
-      text: `${program.name}：没登录，已跳过。登录 ${program.site} 后再点「一键抓取」。`,
-      action: loginAction(program, `登录 ${program.site}`),
+      text: t('{name}：没登录，已跳过。登录 {site} 后再点刷新。', { name: program.name, site: program.site }),
+      action: loginAction(program, t('登录 {site}', { site: program.site })),
     };
   }
   const updates = new Map();
@@ -217,7 +219,7 @@ async function programResult(program, onPage) {
     steps.push(step(page, result));
   }
   const { changes } = runChanges(updates, todayISO(), state.settings);
-  const text = `${program.name}：${changes.join(' · ') || '本次无变化'}`;
+  const text = t('{name}：{text}', { name: program.name, text: changes.join(' · ') || t('本次无变化') });
   return { ...base, ok: true, result: 'ok', steps, text, changes };
 }
 
@@ -240,9 +242,9 @@ const handlers = {
   disarm: () => ({ ok: true }),
   oneClick: async ({ programIds }) => {
     const programs = syncablePrograms(state.settings).filter((program) => !programIds?.length || programIds.includes(program.id));
-    if (!programs.length) return { ok: false, results: [], message: '请先选择要同步的项目。' };
+    if (!programs.length) return { ok: false, results: [], message: t('请先选择要同步的项目。') };
     const total = programs.length;
-    const statuses = new Map(programs.map((program) => [program.id, { text: `${program.name}：准备抓取` }]));
+    const statuses = new Map(programs.map((program) => [program.id, { text: t('{name}：准备抓取', { name: program.name }) }]));
     const reportProgress = () => {
       const sites = [...statuses.values()];
       return sessionSet({ progress: {
@@ -252,7 +254,7 @@ const handlers = {
     };
     const results = await Promise.all(programs.map(async (program) => {
       const result = await programResult(program, async (label) => {
-        statuses.set(program.id, { text: `${program.name}：正在读 ${label}` });
+        statuses.set(program.id, { text: t('{name}：正在读 {page}', { name: program.name, page: label }) });
         await reportProgress();
         await sleep(700);
       });
@@ -301,13 +303,13 @@ const handlers = {
   // The preview has no site tab behind it: a short sample of what the outline looks like.
   // ?outline=other: the tab is not a supported site; ?outline=hidden: no permission to see it.
   pageOutline: () => params.get('outline') === 'other'
-    ? { ok: false, error: '当前标签页不是插件读取的网站。先打开出问题的那一页（下面是插件读取的页面），再点开插件试一次。',
+    ? { ok: false, error: t('当前标签页不是插件读取的网站。网站要你登录的话，先登录，等页面显示出账户数据，再在那一页点开插件（登录页读不了，也用不上）。下面是插件读取的页面。'),
       pages: PROGRAMS.filter((p) => state.settings.syncPrograms.includes(p.id))
         .flatMap((p) => p.pages.map((page) => ({ program: p.id, label: `${p.name} · ${page.label}`, url: page.url }))) }
     : params.get('outline') === 'hidden'
-      ? { ok: false, grant: ['hyatt'], error: '插件看不到这个标签页是哪个网站：还没有读取这些网站的权限。授予权限后，再点一次「查看当前页面结构」。' }
+      ? { ok: false, grant: ['hyatt'], error: t('插件看不到这个标签页是哪个网站：还没有读取这些网站的权限。授予权限后，再点一次「查看当前页面结构」。') }
       : { ok: true, program: 'hyatt', text: [
-    'AwardOwl 页面结构（不含文字内容） · hyatt · 版本 0.2.0',
+    t('AwardOwl 页面结构（不含文字内容） · {program} · 版本 {version}', { program: 'hyatt', version: '0.2.0' }),
     'https://www.hyatt.com/profile/en-US/awards',
     '<main>',
     '  <div data-locator="points-balance">',
@@ -334,8 +336,8 @@ const handlers = {
   // Signing in again: the preview has no site tab, so a wait just shows until it is cancelled.
   startLogin: async ({ programId, currentPage, expect, another }) => {
     const program = PROGRAMS.find((p) => p.id === programId);
-    if (!state.settings.syncPrograms.includes(programId)) return { ok: false, error: `请先在「设置 › 网站」开启 ${program.name}。` };
-    if (!program.origins.every((origin) => grantedOrigins.has(origin))) return { ok: false, error: `请授予读取 ${program.site} 的权限。` };
+    if (!state.settings.syncPrograms.includes(programId)) return { ok: false, error: t('请先在「设置 › 网站」开启 {name}。', { name: program.name }) };
+    if (!program.origins.every((origin) => grantedOrigins.has(origin))) return { ok: false, error: t('请授予读取 {site} 的权限。', { site: program.site }) };
     console.log('[mock] sign-in started', programId);
     if (programId !== CHASE.id) {
       const expecting = expect ? { expect, sawSignedOut: false } : another ? { another: true, from: auto[programId]?.signedInAccounts || [], sawSignedOut: false } : {};
@@ -344,7 +346,7 @@ const handlers = {
       if (another && params.get('addread') === '1') setTimeout(() => addAnotherAccount(program), 1500);
     } else if (currentPage && params.get('chaseread') === 'fail') {
       await sleep(800);
-      return { ok: false, error: 'Chase 积分页面还没显示可用积分。 如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。' };
+      return { ok: false, error: sentences([t('Chase 积分页面还没显示可用积分。'), t('如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。')]) };
     } else {
       // "读取当前页" finishes the wait at once; otherwise Chase waits like the real one.
       await sessionSet({ chaseLogin: currentPage ? null : { status: 'waiting', tabId: 98, expiresAt: Date.now() + 600000,
@@ -378,9 +380,21 @@ const handlers = {
   },
 };
 
+// chrome.storage.local holds only the interface language here (lib/i18n.js).
+const local = params.get('lang') ? { language: params.get('lang') } : {};
+
 globalThis.chrome = {
   runtime: { sendMessage: async (msg) => handlers[msg.type](msg) },
+  i18n: { getUILanguage: () => navigator.language },
   storage: {
+    local: {
+      get: async (keys) => Object.fromEntries([].concat(keys).filter((k) => k in local).map((k) => [k, local[k]])),
+      set: async (items) => {
+        const changes = Object.fromEntries(Object.entries(items).map(([k, v]) => [k, { oldValue: local[k], newValue: v }]));
+        Object.assign(local, items);
+        for (const fn of sessionListeners) fn(changes, 'local');
+      },
+    },
     session: {
       get: async (keys) => Object.fromEntries([].concat(keys).map((k) => [k, session[k]])),
       set: sessionSet,

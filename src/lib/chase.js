@@ -2,6 +2,7 @@ import { CHASE_BENEFITS_ORIGIN, chaseBenefitsReadOptions, chaseBenefitsUrl, hasH
   parseHotelCredit } from './chase-benefits.js';
 import { localDateOf, quarterOf } from './dates.js';
 import { compatibleMemberSuffix } from './member-suffix.js';
+import { t } from './i18n.js';
 
 const CHASE_ORIGIN = 'https://ultimaterewardspoints.chase.com';
 
@@ -18,7 +19,11 @@ export const CHASE = {
 
 export const CHASE_LOGIN_KEY = 'chaseLogin';
 export const CHASE_LOGIN_ALARM = 'chase-login';
-export const CHASE_LOGIN_ACTION = { type: 'chase-login', label: '前往 Chase 官网', detail: '打开 ultimaterewardspoints.chase.com，完成登录后自动读取可用积分。' };
+export const CHASE_LOGIN_ACTION = {
+  type: 'chase-login',
+  get label() { return t('前往 Chase 官网'); },
+  get detail() { return t('打开 ultimaterewardspoints.chase.com，完成登录后自动读取可用积分。'); },
+};
 
 function chasePath(url) {
   if (!url) return null;
@@ -253,9 +258,9 @@ function balancesFrom(textMatches, sourcePattern) {
 function parseQuarterlyHome({ textMatches, meter, capturedAt, followCard }) {
   const home = [...balancesFrom(textMatches, SUMMARY)];
   const [suffix, balance] = home[0] || [];
-  if (home.length !== 1 || balance == null) return { ok: false, reason: 'balance-unavailable', error: '这张 Freedom 卡的积分首页还没显示可用积分。' };
+  if (home.length !== 1 || balance == null) return { ok: false, reason: 'balance-unavailable', error: t('这张 Freedom 卡的积分首页还没显示可用积分。') };
   if (!compatibleMemberSuffix(suffix, followCard)) {
-    return { ok: false, reason: 'wrong-card', error: 'Chase 没有切到要读季度进度的那张 Freedom 卡，这次没读到季度进度。' };
+    return { ok: false, reason: 'wrong-card', error: t('Chase 没有切到要读季度进度的那张 Freedom 卡，这次没读到季度进度。') };
   }
   const progress = quarterlyProgress(meter, capturedAt);
   return {
@@ -285,7 +290,7 @@ function parseQuarterlyHome({ textMatches, meter, capturedAt, followCard }) {
 function parseCardHome({ textMatches, meter, capturedAt }) {
   const home = [...balancesFrom(textMatches, SUMMARY)];
   const [suffix, balance] = home[0] || [];
-  if (home.length !== 1 || balance == null) return { ok: false, reason: 'balance-unavailable', error: '这张卡的积分首页还没显示可用积分。' };
+  if (home.length !== 1 || balance == null) return { ok: false, reason: 'balance-unavailable', error: t('这张卡的积分首页还没显示可用积分。') };
   const progress = quarterlyProgress(meter, capturedAt);
   const categories = quarterlyCategories(meter, capturedAt);
   return {
@@ -329,10 +334,10 @@ export const chaseVisitInPlace = (url) => (chasePath(url) === '/home' ? { cardHo
 // index of its own list link; the page shows no ending to check it by. Only this card's hotel credit
 // is saved; its balance and the other cards keep what the list read gave (cardOnly).
 function parseBenefits({ html, capturedAt, followCard, checks }) {
-  if (!followCard) return { ok: false, reason: 'not-account-page', error: 'Chase 的权益页只在刷新 Chase 时随卡片列表一起读。' };
-  if (checks?.signedOut) return { ok: false, reason: 'login-needed', error: 'chase.com 要求重新登录，这次没读到 Chase Travel 酒店额度。' };
+  if (!followCard) return { ok: false, reason: 'not-account-page', error: t('Chase 的权益页只在刷新 Chase 时随卡片列表一起读。') };
+  if (checks?.signedOut) return { ok: false, reason: 'login-needed', error: t('chase.com 要求重新登录，这次没读到 Chase Travel 酒店额度。') };
   const credit = parseHotelCredit(html, capturedAt);
-  if (!credit) return { ok: false, reason: 'no-data', error: '没读到 Chase Travel 酒店额度的进度，chase.com 的权益页可能还没加载完。' };
+  if (!credit) return { ok: false, reason: 'no-data', error: t('没读到 Chase Travel 酒店额度的进度，chase.com 的权益页可能还没加载完。') };
   return {
     ok: true,
     cardOnly: true,
@@ -352,8 +357,8 @@ function parseBenefits({ html, capturedAt, followCard, checks }) {
 export function parseChasePage({ url, html = '', textMatches = [], sectionMatches, meter, capturedAt = new Date().toISOString(), followCard = null,
   cardHome = false, checks }) {
   if (isChaseBenefitsPage(url)) return parseBenefits({ html, capturedAt, followCard, checks });
-  const unavailable = { ok: false, reason: 'balance-unavailable', error: 'Chase 积分页面还没显示可用积分。' };
-  const incomplete = { ok: false, reason: 'card-list-incomplete', error: '没能读全 Chase 卡片。请打开 Chase 账户列表，等所有卡片的可用积分显示后再试。' };
+  const unavailable = { ok: false, reason: 'balance-unavailable', error: t('Chase 积分页面还没显示可用积分。') };
+  const incomplete = { ok: false, reason: 'card-list-incomplete', error: t('没能读全 Chase 卡片。请打开 Chase 账户列表，等所有卡片的可用积分显示后再试。') };
   const path = chasePath(url);
   if (followCard) return path === '/home' ? parseQuarterlyHome({ textMatches, meter, capturedAt, followCard }) : unavailable;
   if (cardHome) return path === '/home' ? parseCardHome({ textMatches, meter, capturedAt }) : unavailable;

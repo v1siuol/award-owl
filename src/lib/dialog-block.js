@@ -1,6 +1,8 @@
 // What to do when a site's own dialog covers a control readPage needs: keep what was read,
 // keep the stored value for the blocked part, and tell the user. readPage never closes it.
 
+import { listText, t } from './i18n.js';
+
 export const DIALOG_BLOCKED_LABELS = Object.freeze({
   awards: '券或额度列表',
   'points-balance': '积分余额',
@@ -9,7 +11,7 @@ export const DIALOG_BLOCKED_LABELS = Object.freeze({
 });
 
 export const dialogBlockMessage = (fields) =>
-  `网页弹窗挡住了${fields.map((field) => DIALOG_BLOCKED_LABELS[field]).join('、')}的读取。已有的数据已保留。`;
+  t('网页弹窗挡住了{what}的读取。已有的数据已保留。', { what: listText(fields.map((field) => t(DIALOG_BLOCKED_LABELS[field]))) });
 
 // The fields readPage reported as blocked that the parse did not manage to fill anyway.
 // A failed parse keeps every known field; a page off the account pages or a sign-in page keeps none.

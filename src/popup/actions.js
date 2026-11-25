@@ -6,6 +6,7 @@ import { CHASE } from '../lib/chase.js';
 import { PROGRAMS, programById, syncablePrograms } from '../lib/programs.js';
 import { askablePrograms, programsWithoutPermission, requestHostPermission, revokedPrograms, revokedStatus, siteNames } from './permissions.js';
 import { refresh, render, report, send, showError, ui, writePref } from './ui.js';
+import { t } from '../lib/i18n.js';
 
 // programIds: only these sites (a card's own "重新抓取"); none for every synced site. Returns the
 // run's result, or nothing when it did not run. A site whose permission the user took back is
@@ -35,11 +36,11 @@ export async function oneClick(programIds = null, entry = programIds ? 'account'
       send({ type: 'armOneClick', programIds: ids, skipFresh: !programIds }).catch(() => {});
       if (!(await requestHostPermission(missing))) {
         await send({ type: 'disarm', deniedCapture: missing.map((program) => program.id) });
-        ui.status = { kind: 'error', text: `请授予读取 ${siteNames(missing)} 的权限再抓取。` };
+        ui.status = { kind: 'error', text: t('请授予读取 {sites} 的权限再抓取。', { sites: siteNames(missing) }) };
         return;
       }
     }
-    ui.status = { kind: 'ok', text: '抓取中…', details: ['正在打开后台标签页'], progress: 0 };
+    ui.status = { kind: 'ok', text: t('抓取中…'), details: [t('正在打开后台标签页')], progress: 0 };
     render();
     const res = await send({ type: 'oneClick', ...((programIds || revoked.length) && { programIds: ids }), skipFresh: !programIds });
     if (res?.dashboard) ui.dashboard = res.dashboard;
@@ -76,7 +77,7 @@ export async function startLogin(programId, currentPage = false, expect = null, 
       send({ type: 'armLogin', programId, currentPage, expect, another }).catch(() => {});
       if (!(await requestHostPermission(missing).catch(() => false))) {
         send({ type: 'disarm' }).catch(() => {});
-        throw new Error(`需要读取 ${siteNames(missing)} 的权限才能继续读取 ${program.id === CHASE.id ? 'Chase 积分' : program.name}。`);
+        throw new Error(t('需要读取 {sites} 的权限才能继续读取 {what}。', { sites: siteNames(missing), what: program.id === CHASE.id ? t('Chase 积分') : program.name }));
       }
     }
     // Reading the page in front can take a while (up to a minute): say so, with the time so far,
@@ -85,14 +86,14 @@ export async function startLogin(programId, currentPage = false, expect = null, 
       const startedAt = Date.now();
       const show = () => {
         const seconds = Math.round((Date.now() - startedAt) / 1000);
-        ui.status = { kind: 'ok', text: `正在读取当前页…${seconds ? `（${seconds} 秒，最多约 1 分钟）` : ''}`, reading: true };
+        ui.status = { kind: 'ok', text: `${t('正在读取当前页…')}${seconds ? t('（{n} 秒，最多约 1 分钟）', { n: seconds }) : ''}`, reading: true };
         render();
       };
       show();
       ticking = setInterval(() => (ui.status?.reading ? show() : clearInterval(ticking)), 1000);
     }
     const res = await send({ type: 'startLogin', programId, currentPage, expect, another });
-    if (!res?.ok) throw new Error(res?.error || `无法打开 ${program.site}。`);
+    if (!res?.ok) throw new Error(res?.error || t('无法打开 {site}。', { site: program.site }));
     // Done: the result box shows the read (the worker saves it as the last result).
     if (ui.status?.reading) ui.status = null;
   } catch (err) {
@@ -122,7 +123,7 @@ export async function setSyncProgram(programId, enabled, scope = null) {
   const settled = switchSettled();
   try {
     const res = await send({ type: 'setSyncProgram', programId, enabled });
-    if (!res?.ok) throw new Error(res?.error || '无法保存同步项目。');
+    if (!res?.ok) throw new Error(res?.error || t('无法保存同步项目。'));
     ui.dashboard = res.dashboard;
   } catch (err) {
     showError(err, scope);
@@ -140,7 +141,7 @@ export async function setAllPrograms(enabled, scope = null) {
   ui.savingPrograms = true;
   try {
     const res = await send({ type: 'setSyncPrograms', programIds: enabled ? PROGRAMS.map((program) => program.id) : [] });
-    if (!res?.ok) throw new Error(res?.error || '无法保存同步项目。');
+    if (!res?.ok) throw new Error(res?.error || t('无法保存同步项目。'));
     ui.dashboard = res.dashboard;
   } catch (err) {
     showError(err, scope);
@@ -167,8 +168,8 @@ export async function saveSettings(patch, scope = null) {
     granted = await requestHostPermission(missing).catch(() => false);
   }
   const res = await saving;
-  if (!res?.ok) report('error', res?.error || '保存失败。', scope);
-  else if (!granted) report('warn', `自动刷新需要读取 ${siteNames(missing)} 的权限。`, scope);
+  if (!res?.ok) report('error', res?.error || t('保存失败。'), scope);
+  else if (!granted) report('warn', t('自动刷新需要读取 {sites} 的权限。', { sites: siteNames(missing) }), scope);
   await settled;
   await refresh();
   return Boolean(res?.ok);
@@ -179,7 +180,7 @@ export async function regrant(programIds) {
   const programs = programIds.map(programById).filter(Boolean);
   send({ type: 'disarm' }).catch(() => {});
   const granted = await requestHostPermission(programs).catch(() => false);
-  ui.status = granted ? null : { kind: 'error', text: '没有授权。' };
+  ui.status = granted ? null : { kind: 'error', text: t('没有授权。') };
   await refresh();
   if (granted) await oneClick(programIds, 'regrant');
 }
@@ -187,7 +188,7 @@ export async function regrant(programIds) {
 export async function grantPermission(programs) {
   send({ type: 'disarm' }).catch(() => {});
   const granted = await requestHostPermission(programs).catch(() => false);
-  if (!granted) ui.status = { kind: 'error', text: '没有授权。' };
+  if (!granted) ui.status = { kind: 'error', text: t('没有授权。') };
   await refresh();
 }
 
@@ -203,26 +204,26 @@ async function attempt(scope, task) {
 }
 
 export async function revokePermissions(origins, names, scope = null) {
-  if (!confirm(`收回 ${names}的读取权限？\n之后抓取和自动刷新都要重新授权。`)) return;
+  if (!confirm(t('收回 {names}的读取权限？\n之后抓取和自动刷新都要重新授权。', { names }))) return;
   await attempt(scope, async () => {
-    if (!(await chrome.permissions.remove({ origins }))) throw new Error('没能收回权限。');
-    report('ok', `已收回 ${names}的权限。`, scope);
+    if (!(await chrome.permissions.remove({ origins }))) throw new Error(t('没能收回权限。'));
+    report('ok', t('已收回 {names}的权限。', { names }), scope);
   });
 }
 
 export const exportAs = (format, scope = null) => attempt(scope, async () => {
   const res = await send({ type: 'exportData', format, masked: ui.masked });
-  if (!res?.ok) throw new Error(res?.error || '导出失败。');
+  if (!res?.ok) throw new Error(res?.error || t('导出失败。'));
 });
 
 export async function clearAll(scope = null) {
-  if (!confirm('清空这个插件保存的所有数据？')) return;
+  if (!confirm(t('清空这个插件保存的所有数据？'))) return;
   await attempt(scope, async () => {
     const res = await send({ type: 'clearAll' });
-    if (!res?.ok) throw new Error(res?.error || '清空失败。');
+    if (!res?.ok) throw new Error(res?.error || t('清空失败。'));
     // The cards' order is kept by the popup itself, as account keys (member endings): gone too.
     writePref('accountOrder', '[]');
-    report('ok', '已清空。', scope);
+    report('ok', t('已清空。'), scope);
   });
 }
 
@@ -230,7 +231,7 @@ export async function clearAll(scope = null) {
 export async function deleteAccounts(accountKeys) {
   await attempt(null, async () => {
     const res = await send({ type: 'deleteAccounts', accountKeys });
-    if (!res?.ok) throw new Error(res?.error || '删除失败。');
+    if (!res?.ok) throw new Error(res?.error || t('删除失败。'));
   });
 }
 
@@ -238,6 +239,6 @@ export async function deleteAccounts(accountKeys) {
 export async function setProgressTracking(accountKey, on) {
   await attempt(null, async () => {
     const res = await send({ type: 'setProgressTracking', accountKey, on });
-    if (!res?.ok) throw new Error(res?.error || '没能保存。');
+    if (!res?.ok) throw new Error(res?.error || t('没能保存。'));
   });
 }

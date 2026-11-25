@@ -1,5 +1,7 @@
 // Date helpers. All dates are calendar dates kept as 'YYYY-MM-DD' strings.
 
+import { t } from './i18n.js';
+
 const MONTH_INDEX = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 const MONTH =
   '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
@@ -104,7 +106,10 @@ export function spanText(fromISO, toISO) {
   const span = calendarSpan(fromISO, toISO);
   if (!span) return null;
   const { years, months, days } = span;
-  if (years) return `${years} 年${months ? ` ${months} 个月` : ''}`;
-  if (months) return `${months} 个月${days ? ` ${days} 天` : ''}`;
-  return days ? `${days} 天` : '';
+  const y = t('{n} 年', { n: years });
+  const m = t('{n} 个月', { n: months });
+  const d = t('{n} 天', { n: days });
+  if (years) return months ? `${y} ${m}` : y;
+  if (months) return days ? `${m} ${d}` : m;
+  return days ? d : '';
 }

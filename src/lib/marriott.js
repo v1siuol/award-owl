@@ -18,6 +18,7 @@ import { finalizeAwards } from './awards.js';
 import { findDate } from './dates.js';
 import { tierNights } from './tiers.js';
 import { decodeEntities, htmlToLines, stripNonContent } from './text.js';
+import { t } from './i18n.js';
 
 export const MARRIOTT = {
   id: 'marriott',
@@ -30,7 +31,7 @@ const TIERS = ['Ambassador Elite', 'Titanium Elite', 'Platinum Elite', 'Gold Eli
 const SEGMENT_LIMIT = 4000;
 const POINTS_CLASS = 'wallet_widget_points-balance-value';
 const POINTS_NUMBER = '\\d{1,3}(?:[,\\s]\\d{3})+|\\d+';
-export const MARRIOTT_BALANCE_MISSING = '没读到积分余额。';
+export const MARRIOTT_BALANCE_MISSING = '没读到积分余额。'; // as written in Chinese: t() it where it is used
 export const MARRIOTT_POINTS_BALANCE = {
   selector: `[data-testid="account-WalletWidget"] .${POINTS_CLASS}`,
   text: `^(${POINTS_NUMBER})$`,
@@ -110,7 +111,7 @@ function awardsFromModal(source) {
  * @param {{html: string, url: string, title?: string, capturedAt: string, today: string, pointsBalance?: number | null}} page
  */
 export function parseMarriottPage({ html, url = '', title = '', capturedAt = new Date().toISOString(), pointsBalance }) {
-  if (!html || !String(html).trim()) return { ok: false, error: '页面是空的，等它加载完再试。' };
+  if (!html || !String(html).trim()) return { ok: false, error: t('页面是空的，等它加载完再试。') };
   const source = stripNonContent(html);
 
   const balance = pointsBalance === undefined ? balanceFromHtml(source) : pointsBalance;
@@ -158,18 +159,19 @@ export function parseMarriottPage({ html, url = '', title = '', capturedAt = new
     lineCount: htmlToLines(source).length,
   };
   if (balance == null && !tier && !awards.length) {
-    return { ok: false, error: '没识别到任何账户信息。确认已经登录 marriott.com、页面加载完了，再试一次。', diagnostics };
+    return { ok: false, error: t('没识别到任何账户信息。确认已经登录 marriott.com、页面加载完了，再试一次。'), diagnostics };
   }
 
   const warnings = [];
-  if (onOverview && !rawAwards) warnings.push('没打开 Awards 面板，券列表保持上次的结果。');
-  if (!onOverview) warnings.push('这个页面不是 Marriott 的 My Account 总览页，只更新了会籍和积分。');
-  if (balance == null) warnings.push(MARRIOTT_BALANCE_MISSING);
-  if (balance != null && !expiresAt) warnings.push('没读到积分过期日。');
+  if (onOverview && !rawAwards) warnings.push(t('没打开 Awards 面板，券列表保持上次的结果。'));
+  if (!onOverview) warnings.push(t('这个页面不是 Marriott 的 My Account 总览页，只更新了会籍和积分。'));
+  if (balance == null) warnings.push(t(MARRIOTT_BALANCE_MISSING));
+  if (balance != null && !expiresAt) warnings.push(t('没读到积分过期日。'));
   // Only the first header line, digits masked: the second one is the full member number.
-  if (!tier) warnings.push(`没读到会籍（页头${ribbon.length ? `第一行是「${ribbon[0].replace(/\d/g, '#').slice(0, 40)}」` : '没找到'}）。`);
-  if (onOverview && !tierProgress) warnings.push('没读到今年的房晚（页面上没有「Stay N more nights」这句）。');
-  if (!memberSuffix) warnings.push('没读到会员号；如果你管理多个 Marriott 账号，它们会被记到同一条记录里。');
+  if (!tier) warnings.push(t('没读到会籍（页头{header}）。', { header: ribbon.length
+    ? t('第一行是「{line}」', { line: ribbon[0].replace(/\d/g, '#').slice(0, 40) }) : t('没找到') }));
+  if (onOverview && !tierProgress) warnings.push(t('没读到今年的房晚（页面上没有「Stay N more nights」这句）。'));
+  if (!memberSuffix) warnings.push(t('没读到会员号；如果你管理多个 Marriott 账号，它们会被记到同一条记录里。'));
 
   return {
     ok: true,

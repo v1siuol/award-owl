@@ -7,6 +7,7 @@ import { MASK, MEMBER_MASK, maskMoney, maskText, memberText } from '../lib/mask.
 import { oneClickStatus } from '../lib/one-click-status.js';
 import { applyOrder } from '../lib/order.js';
 import { programById } from '../lib/programs.js';
+import { LANGUAGE_KEY, languagePref, listText, setLanguage, t } from '../lib/i18n.js';
 
 export const ui = {
   dashboard: null,
@@ -42,8 +43,8 @@ export function statusForDisplay() {
   return {
     ...status,
     kind: status.kind === 'ok' ? 'warn' : status.kind,
-    details: [...status.details, { name: '读取权限已收回', text: revoked.map((program) => program.name).join('、') }],
-    actions: [...status.actions, { type: 'regrant', label: '重新授权并抓取', programIds: revoked.map((program) => program.id) }],
+    details: [...status.details, { name: t('读取权限已收回'), text: listText(revoked.map((program) => program.name)) }],
+    actions: [...status.actions, { type: 'regrant', label: t('重新授权并抓取'), programIds: revoked.map((program) => program.id) }],
   };
 }
 
@@ -81,7 +82,7 @@ export function savedOrder() {
 }
 
 // Appearance: follow the system (default), or force light or dark.
-export const THEMES = [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']];
+export const THEMES = [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']]; // labels: t() them where shown
 export function savedTheme() {
   const theme = readPref('theme');
   return THEMES.some(([id]) => id === theme) ? theme : 'system';
@@ -89,6 +90,20 @@ export function savedTheme() {
 export function applyTheme(theme) {
   if (theme === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
+}
+
+// The interface language (lib/i18n.js): 'auto' (Chrome's language), 'zh' or 'en'. Kept in
+// chrome.storage.local, where the worker reads it too, for what it words (notifications, results).
+export const LANGUAGES = [['auto', '跟随浏览器'], ['zh', '中文'], ['en', 'English']];
+ui.languagePref = 'auto';
+export function applyLanguage(pref) {
+  ui.languagePref = languagePref(pref);
+  document.documentElement.lang = setLanguage(ui.languagePref) === 'en' ? 'en' : 'zh-CN';
+}
+export async function setLanguagePref(pref) {
+  applyLanguage(pref);
+  render();
+  await chrome.storage.local.set({ [LANGUAGE_KEY]: ui.languagePref }).catch((err) => showError(err));
 }
 
 // "Hide numbers" mode for screenshots and sharing (see src/lib/mask.js), remembered like the theme.
@@ -111,7 +126,7 @@ export const shownText = (text) => (ui.masked ? maskText(text) : text);
 export function shownReward(award) {
   const { name, value } = rewardParts(award);
   if (award.amount != null) return { name, value: shownMoney(award) };
-  if (ui.masked && pointsCount(award)) return { name, value: `${MASK} 点` };
+  if (ui.masked && pointsCount(award)) return { name, value: t('{n} 点', { n: MASK }) };
   return { name, value };
 }
 
@@ -126,22 +141,22 @@ export function shownAccount(accountKey, suffix) {
   if (programById(program)?.groupsCards) return null;
   const keys = applyOrder(ui.dashboard?.accounts || [], savedOrder())
     .filter((acc) => acc.program === program && acc.account?.memberSuffix).map((acc) => acc.accountKey);
-  return keys.length > 1 && keys.includes(accountKey) ? `账户 ${keys.indexOf(accountKey) + 1}` : null;
+  return keys.length > 1 && keys.includes(accountKey) ? t('账户 {n}', { n: keys.indexOf(accountKey) + 1 }) : null;
 }
 
 export function badgeText(a) {
-  if (a.daysLeft == null) return '无日期';
-  if (a.daysLeft < 0) return '已过期';
-  if (a.daysLeft === 0) return '今天到期';
-  return `剩 ${spanText(ui.dashboard?.today, a.expiresAt) || `${a.daysLeft} 天`}`;
+  if (a.daysLeft == null) return t('无日期');
+  if (a.daysLeft < 0) return t('已过期');
+  if (a.daysLeft === 0) return t('今天到期');
+  return t('剩 {span}', { span: spanText(ui.dashboard?.today, a.expiresAt) || t('{n} 天', { n: a.daysLeft }) });
 }
 
 // "还有 1 年 11 个月" under a date, or null when there is no date or no today to count from.
 export function timeLeft(iso) {
   const today = ui.dashboard?.today;
   if (!iso || !today) return null;
-  if (iso < today) return '已过期';
-  return iso === today ? '今天' : `还有 ${spanText(today, iso)}`;
+  if (iso < today) return t('已过期');
+  return iso === today ? t('今天') : t('还有 {span}', { span: spanText(today, iso) });
 }
 
 // Feedback for an action. With a scope (a settings group: 'sites', 'refresh', 'reminders',

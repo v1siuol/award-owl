@@ -7,6 +7,8 @@
 //   Hilton Honors https://www.hilton.com/en/hilton-honors/member-benefits/
 //   IHG One Rewards https://www.ihg.com/onerewards/content/us/en/tier-benefits
 
+import { t } from './i18n.js';
+
 const LADDERS = {
   // https://support.biltrewards.com/hc/en-us/articles/5536520671117
   bilt: {
@@ -32,7 +34,7 @@ const LADDERS = {
       { name: 'Gold Elite', nights: 25 },
       { name: 'Platinum Elite', nights: 50 },
       { name: 'Titanium Elite', nights: 75 },
-      { name: 'Ambassador Elite', nights: 100, extra: '另需 $23,000 合格消费' },
+      { name: 'Ambassador Elite', nights: 100, get extra() { return t('另需 $23,000 合格消费'); } },
     ],
   },
   hilton: {
@@ -88,11 +90,11 @@ const LADDERS = {
 
 const n = (v) => v.toLocaleString('en-US');
 const AMOUNTS = {
-  nights: (v) => `${n(v)} 晚`,
-  stays: (v) => `${n(v)} 次入住`,
-  basePoints: (v) => `${n(v)} 基础积分`,
-  qualifyingPoints: (v) => `${n(v)} 合格积分`,
-  eligibleSpend: (v) => `$${n(Math.round(v * 100) / 100)} 合格消费`,
+  nights: (v) => t('{n} 晚', { n: n(v), count: v }),
+  stays: (v) => t('{n} 次入住', { n: n(v), count: v }),
+  basePoints: (v) => t('{n} 基础积分', { n: n(v) }),
+  qualifyingPoints: (v) => t('{n} 合格积分', { n: n(v) }),
+  eligibleSpend: (v) => t('{n} 合格消费', { n: `$${n(Math.round(v * 100) / 100)}` }),
   mqd: (v) => `$${n(v)} MQD`,
   loyaltyPoints: (v) => `${n(v)} Loyalty Points`,
   statusPoints: (v) => `${n(v)} Status Points`,
@@ -166,22 +168,23 @@ export function tierGapText(programId, progress, currentTier, { renewal = false 
   const maintain = renewal && programId === 'bilt' && progress.maintainTier === ladder.tiers[index]?.name && index >= 0;
   const target = ladder.tiers[isTop || maintain ? index : index + 1];
   const paths = pathsTo(target);
-  const extra = target.extra ? `（${target.extra}）` : '';
-  if (isTop && lifetime) return `终身 ${target.name}，无需保级`;
+  const extra = target.extra ? t('（{note}）', { note: target.extra }) : '';
+  if (isTop && lifetime) return t('终身 {name}，无需保级', { name: target.name });
   if (paths.some((path) => path.every((key) => progress[key] != null && progress[key] >= target[key]))) {
-    if (isTop || maintain) return `已够保级 ${target.name}${programId === 'bilt' ? '' : extra}`;
-    return extra ? `房晚已够 ${target.name}${extra}` : `已够 ${target.name}，等 ${ladder.site} 更新会籍`;
+    if (isTop || maintain) return `${t('已够保级 {name}', { name: target.name })}${programId === 'bilt' ? '' : extra}`;
+    return extra ? `${t('房晚已够 {name}', { name: target.name })}${extra}` : t('已够 {name}，等 {site} 更新会籍', { name: target.name, site: ladder.site });
   }
 
   const gaps = paths.filter((path) => path.some((key) => progress[key] != null)).map((path) =>
     path.flatMap((key) => {
       const current = progress[key];
-      if (current == null) return `需 ${AMOUNTS[key](target[key])}（进度未知）`;
+      if (current == null) return t('需 {amount}（进度未知）', { amount: AMOUNTS[key](target[key]) });
       return current < target[key] ? AMOUNTS[key](target[key] - current) : [];
-    }).join('，且 '));
-  const gap = [...new Set(gaps)].join('，或 ');
+    }).join(t('，且 ')));
+  const gap = [...new Set(gaps)].join(t('，或 '));
   if (!gap) return null;
-  return `${isTop || maintain ? '保级' : '升'} ${target.name} 还差 ${gap}${programId === 'bilt' ? '' : extra}`;
+  const line = isTop || maintain ? t('保级 {name} 还差 {gap}', { name: target.name, gap }) : t('升 {name} 还差 {gap}', { name: target.name, gap });
+  return `${line}${programId === 'bilt' ? '' : extra}`;
 }
 
 // The date Bilt publishes for this specific tier takes precedence over the annual earning chart.
@@ -193,9 +196,9 @@ export function biltStatusNotes(progress, tier) {
   const notes = [];
   if (progress.heldStatus?.tier === tier && tier) {
     const covered = biltCoversNextYear(progress, tier) && tier !== 'Blue';
-    notes.push(`${tier} 有效至 ${progress.heldStatus.through}${covered ? '，今年无需保级' : ''}`);
+    notes.push(`${t('{tier} 有效至 {date}', { tier, date: progress.heldStatus.through })}${covered ? t('，今年无需保级') : ''}`);
   } else if (tier && tier !== 'Blue') {
-    notes.push(`${tier} 有效期未知`);
+    notes.push(t('{tier} 有效期未知', { tier }));
   }
   if (progress.maintainTier === tier && nextTierName('bilt', tier) && !biltCoversNextYear(progress, tier)) {
     notes.push(tierGapText('bilt', progress, tier, { renewal: true }));

@@ -23,6 +23,7 @@ import { onPermissionsAdded } from './background/one-click.js';
 import { noteRevoked } from './background/state.js';
 import { onWaitsChanged, watchWaits } from './background/tab-watch.js';
 import { CHASE } from './lib/chase.js';
+import { followLanguage, languageLoaded } from './lib/i18n.js';
 import { PROGRAMS } from './lib/programs.js';
 
 // The reminder check: every few hours, for what is about to expire or has not been read for a while.
@@ -35,17 +36,25 @@ async function ensureAlarm() {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+// The interface language (lib/i18n.js): read before anything the worker words, then kept in step
+// with the popup's switch.
+followLanguage();
+languageLoaded();
+
+chrome.runtime.onInstalled.addListener(async () => {
+  await languageLoaded();
   ensureAlarm();
   runChecks();
   syncVisitScript();
 });
-chrome.runtime.onStartup.addListener(() => {
+chrome.runtime.onStartup.addListener(async () => {
+  await languageLoaded();
   ensureAlarm();
   runChecks();
   syncVisitScript();
 });
 chrome.alarms.onAlarm.addListener(async (alarm) => {
+  await languageLoaded();
   if (alarm.name === CHASE_LOGIN_ALARM) return resumeChaseLogin().catch(() => {});
   if (alarm.name === LOGIN_WAIT_ALARM) return resumeLogins().catch(() => {});
   if (alarm.name === ALARM) await runChecks();
@@ -57,7 +66,8 @@ watchWaits().catch(() => {});
 // The programs whose site permission an onAdded / onRemoved event is about, for the debug log.
 const programsOf = (origins = []) => PROGRAMS.filter((p) => p.origins.some((origin) => origins.includes(origin))).map((p) => p.id);
 
-chrome.permissions.onAdded.addListener((added) => {
+chrome.permissions.onAdded.addListener(async (added) => {
+  await languageLoaded();
   if (programsOf(added.origins).length) logEvent('permission', { granted: programsOf(added.origins) });
   noteRevoked(programsOf(added.origins), false).catch(() => {});
   syncVisitScript();
@@ -77,6 +87,7 @@ chrome.runtime.onMessage.addListener(onMessage);
 // "该刷新了" opens the account's site and reads it once the user is signed in there (at once when
 // they already are), as the card's refresh icon does when signed out; others open their page.
 chrome.notifications.onClicked.addListener(async (id) => {
+  await languageLoaded();
   if (!id.startsWith('stale|')) return openFromNotification(id);
   const [, accountKey] = id.split('|');
   chrome.notifications.clear(id);

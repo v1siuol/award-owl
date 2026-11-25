@@ -1,6 +1,7 @@
 import { localDateOf, quarterOf } from './dates.js';
 import { compatibleMemberSuffix } from './member-suffix.js';
 import { htmlElements, htmlToLines } from './text.js';
+import { t } from './i18n.js';
 
 // Discover cards are managed on Capital One's site (November 2026; card.discover.com now only
 // signs the user out). The account summary lists every card of the sign-in, Discover's and Capital
@@ -122,12 +123,12 @@ function parseSummary({ html, capturedAt, today, anchors }) {
   const cards = summaryCards(html);
   if (!cards.length) {
     return anchors?.account
-      ? failure('no-card', '这个 Capital One 账户里没有 Discover 卡。')
-      : failure('no-data', '还没读到 Capital One 账户列表，请确认已登录。');
+      ? failure('no-card', t('这个 Capital One 账户里没有 Discover 卡。'))
+      : failure('no-data', t('还没读到 Capital One 账户列表，请确认已登录。'));
   }
-  if (cards.some(({ suffix }) => !suffix)) return failure('missing-member', '没读到 Discover 卡尾号，本次未保存。');
+  if (cards.some(({ suffix }) => !suffix)) return failure('missing-member', t('没读到 Discover 卡尾号，本次未保存。'));
   if (new Set(cards.map(({ suffix }) => suffix)).size !== cards.length) {
-    return failure('ambiguous-card', '有两张 Discover 卡尾号相同，分不清，本次未保存。');
+    return failure('ambiguous-card', t('有两张 Discover 卡尾号相同，分不清，本次未保存。'));
   }
   const quarter = quarterOf(today);
   const records = cards.map(({ suffix, name, balance }) => {
@@ -149,20 +150,20 @@ function parseSummary({ html, capturedAt, today, anchors }) {
 function parseRewards({ html, capturedAt, today, followCard }) {
   const header = contents(html, /\sclass="(?:[^"]*\s)?c1-ease-account-details-global-nav-bar-container__content__wrapper__header(?:\s[^"]*)?"/i);
   const suffix = flatText(contents(header, /\sdata-e2e="lastFourDigits"/i)).match(/(\d{4})$/)?.[1];
-  if (!suffix) return failure('missing-member', '没读到这张卡的尾号，本次未保存返现进度。');
-  if (!/\bDiscover\b/i.test(productName(header))) return failure('not-discover', '这张卡不是 Discover 卡，没有 5% 返现日历。');
+  if (!suffix) return failure('missing-member', t('没读到这张卡的尾号，本次未保存返现进度。'));
+  if (!/\bDiscover\b/i.test(productName(header))) return failure('not-discover', t('这张卡不是 Discover 卡，没有 5% 返现日历。'));
   if (followCard && !compatibleMemberSuffix(suffix, followCard)) {
-    return failure('card-mismatch', '打开的返现页不是账户列表里的那张 Discover 卡，本次未保存返现进度。');
+    return failure('card-mismatch', t('打开的返现页不是账户列表里的那张 Discover 卡，本次未保存返现进度。'));
   }
   const progress = quarterlyProgress(html, today, capturedAt);
-  if (!progress) return failure('progress-unavailable', '还没读到 Discover 本季 5% 返现进度，请确认官网返现日历已加载。');
+  if (!progress) return failure('progress-unavailable', t('还没读到 Discover 本季 5% 返现进度，请确认官网返现日历已加载。'));
   return { ok: true, record: recordOf(suffix, capturedAt, 'quarterly', { discoverQuarterlyCard: true, discoverQuarterly: progress }) };
 }
 
 export function parseDiscoverPage({ url, html = '', capturedAt = new Date().toISOString(), today, checks, anchors, followCard = null }) {
   const summary = isDiscoverOverview(url);
-  if (!summary && !isDiscoverQuarterly(url)) return failure('not-account-page', '请打开 Capital One 的账户总览或 Discover 卡的返现页。');
-  if (checks?.signedOut) return failure('login-needed', '请先登录 Capital One。');
+  if (!summary && !isDiscoverQuarterly(url)) return failure('not-account-page', t('请打开 Capital One 的账户总览或 Discover 卡的返现页。'));
+  if (checks?.signedOut) return failure('login-needed', t('请先登录 Capital One。'));
   const day = today ?? localDateOf(capturedAt);
   return summary ? parseSummary({ html, capturedAt, today: day, anchors }) : parseRewards({ html, capturedAt, today: day, followCard });
 }

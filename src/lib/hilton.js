@@ -6,6 +6,7 @@ import { numericMemberNumber, numericMemberSuffix, withMemberNumber } from './me
 import { finalizeAwards } from './awards.js';
 import { addMonths, findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, stripNonContent } from './text.js';
+import { t } from './i18n.js';
 
 const ACCOUNT_PATH = '/hilton-honors/guest/my-account';
 export const HILTON = {
@@ -199,7 +200,7 @@ function currentRewards(source, completeOverview) {
 }
 
 export function parseHiltonPage({ html, url, ready = true, capturedAt = new Date().toISOString(), today = todayISO() }) {
-  if (!isHiltonAccountPage(url)) return { ok: false, reason: 'not-account-page', error: '请打开 Hilton Honors 的 My Account 页面。' };
+  if (!isHiltonAccountPage(url)) return { ok: false, reason: 'not-account-page', error: t('请打开 Hilton Honors 的 My Account 页面。') };
   const source = stripNonContent(html);
   const lines = htmlToLines(source);
   const member = memberFrom(lines);
@@ -216,18 +217,18 @@ export function parseHiltonPage({ html, url, ready = true, capturedAt = new Date
   const awards = currentRewards(source, completeOverview);
   if (balance == null && !memberSuffix && !awards?.length && !(tier && awards)) {
     return SIGN_IN_FORM.test(source)
-      ? { ok: false, reason: 'login-needed', error: 'Hilton 要求重新登录。' }
-      : { ok: false, reason: 'missing-account-data', error: '没读到 Hilton 账户数据。请确认 My Account 已加载。' };
+      ? { ok: false, reason: 'login-needed', error: t('Hilton 要求重新登录。') }
+      : { ok: false, reason: 'missing-account-data', error: t('没读到 Hilton 账户数据。请确认 My Account 已加载。') };
   }
 
   const shownExpiry = dateAfterLabel(lines, /^(?:points? (?:expiry|expiration)(?: date)?|(?:your |hilton honors )?points (?:will )?expires?(?: on)?)\s*:?\s*/i);
   const lastActivity = lastEligibleActivity(source, lines, today);
   const inferred = !shownExpiry && lastActivity ? addMonths(lastActivity, 24) : null;
   const warnings = [];
-  if (balance == null) warnings.push('没读到 Hilton 积分余额。');
-  if (!tier) warnings.push('没读到 Hilton 会籍。');
-  if (!awards) warnings.push('没读到完整的 Current rewards 列表，保留上次的券。');
-  if (awards?.some((award) => !award.expiresAt)) warnings.push('有 Hilton 免房券未显示到期日。');
+  if (balance == null) warnings.push(t('没读到 Hilton 积分余额。'));
+  if (!tier) warnings.push(t('没读到 Hilton 会籍。'));
+  if (!awards) warnings.push(t('没读到完整的 Current rewards 列表，保留上次的券。'));
+  if (awards?.some((award) => !award.expiresAt)) warnings.push(t('有 Hilton 免房券未显示到期日。'));
   const pageUrl = new URL(url);
   return {
     ok: true,

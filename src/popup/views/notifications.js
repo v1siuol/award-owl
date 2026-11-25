@@ -8,10 +8,12 @@
 import { saveSettings } from '../actions.js';
 import { h } from '../dom.js';
 import { render, send, ui, writePref } from '../ui.js';
+import { t } from '../../lib/i18n.js';
 
 export const NOTIFY_PROMPT_DONE = 'notifyPromptDone';
 
-// Where to turn notifications on, per system (chrome.runtime.getPlatformInfo().os).
+// Where to turn notifications on, per system (chrome.runtime.getPlatformInfo().os). Written in
+// Chinese: t() each where it is shown.
 const HOW_TO = {
   mac: [
     '打开「系统设置 › 通知」，在应用列表里找到「Google Chrome」（有两个同名的，都要打开）。',
@@ -36,7 +38,7 @@ export async function checkNotifications(scope) {
   render();
   try {
     const res = await send({ type: 'testNotification' });
-    if (!res?.ok) throw new Error(res?.error || '没能发出测试通知。');
+    if (!res?.ok) throw new Error(res?.error || t('没能发出测试通知。'));
     ui.notifyCheck = { scope, stage: res.level === 'granted' ? 'sent' : 'denied', os: res.os };
   } catch (err) {
     ui.notifyCheck = { scope, stage: 'failed', error: err?.message || String(err) };
@@ -58,49 +60,49 @@ const button = (label, onclick, cls = 'link') => h('button', { type: 'button', c
 // The check's current stage, as a few lines with its buttons.
 export function notifyCheckBody(check) {
   const { scope, stage } = check;
-  const again = button('再发一条测试通知', () => checkNotifications(scope), 'secondary');
-  if (stage === 'checking') return [h('p', null, '正在发测试通知…')];
+  const again = button(t('再发一条测试通知'), () => checkNotifications(scope), 'secondary');
+  if (stage === 'checking') return [h('p', null, t('正在发测试通知…'))];
   if (stage === 'sent') {
     return [
-      h('p', null, '已发出一条「AwardOwl 测试通知」，看到了吗？'),
+      h('p', null, t('已发出一条「AwardOwl 测试通知」，看到了吗？')),
       h('div', { class: 'row' },
-        button('看到了', () => finish(scope, '通知已开启。'), 'secondary'),
-        button('没看到', () => { ui.notifyCheck = { ...check, stage: 'missing' }; render(); })),
+        button(t('看到了'), () => finish(scope, t('通知已开启。')), 'secondary'),
+        button(t('没看到'), () => { ui.notifyCheck = { ...check, stage: 'missing' }; render(); })),
     ];
   }
   if (stage === 'missing') {
     return [
-      h('p', null, 'Chrome 已经发出，但系统没有显示。按下面打开：'),
-      h('ol', { class: 'notify-steps' }, (HOW_TO[check.os] || HOW_TO.other).map((line) => h('li', null, line))),
-      h('div', { class: 'row' }, again, button('先不管', () => finish(scope))),
+      h('p', null, t('Chrome 已经发出，但系统没有显示。按下面打开：')),
+      h('ol', { class: 'notify-steps' }, (HOW_TO[check.os] || HOW_TO.other).map((line) => h('li', null, t(line)))),
+      h('div', { class: 'row' }, again, button(t('先不管'), () => finish(scope))),
     ];
   }
   if (stage === 'denied') {
     return [
-      h('p', null, 'Chrome 关闭了 AwardOwl 的通知，系统设置里改不回来。'),
-      h('p', { class: 'muted small' }, '先在「设置 › 数据」导出 JSON 备份，然后在 chrome://extensions 移除 AwardOwl 再重新添加，通知会恢复（本地数据会清空）。'),
-      h('div', { class: 'row' }, again, button('先不管', () => finish(scope))),
+      h('p', null, t('Chrome 关闭了 AwardOwl 的通知，系统设置里改不回来。')),
+      h('p', { class: 'muted small' }, t('先在「设置 › 数据」导出 JSON 备份，然后在 chrome://extensions 移除 AwardOwl 再重新添加，通知会恢复（本地数据会清空）。')),
+      h('div', { class: 'row' }, again, button(t('先不管'), () => finish(scope))),
     ];
   }
   return [
-    h('p', null, `没能发出测试通知：${check.error}`),
-    h('div', { class: 'row' }, again, button('先不管', () => finish(scope))),
+    h('p', null, t('没能发出测试通知：{error}', { error: check.error })),
+    h('div', { class: 'row' }, again, button(t('先不管'), () => finish(scope))),
   ];
 }
 
 // Main page: the one-time question, or the check it started.
 export function notifyPromptView(step) {
   if (ui.notifyCheck?.scope === 'main') {
-    return h('section', { class: 'next-step notify-check', 'aria-label': '检查通知' }, notifyCheckBody(ui.notifyCheck));
+    return h('section', { class: 'next-step notify-check', 'aria-label': t('检查通知') }, notifyCheckBody(ui.notifyCheck));
   }
   const no = async () => {
-    if (await saveSettings({ notifications: false })) finish('main', '已关闭通知。需要时可在「设置 › 提醒」打开。');
+    if (await saveSettings({ notifications: false })) finish('main', t('已关闭通知。需要时可在「设置 › 提醒」打开。'));
   };
   return h('section', { class: 'next-step prompt', 'aria-label': step.text },
     h('div', { class: 'prompt-text' }, h('p', { class: 'prompt-title' }, step.text), h('p', { class: 'muted small' }, step.detail)),
     h('div', { class: 'row' },
-      button('不用了', no),
-      button('需要', () => checkNotifications('main'), 'secondary')));
+      button(t('不用了'), no),
+      button(t('需要'), () => checkNotifications('main'), 'secondary')));
 }
 
 // Settings › 提醒: the switch, a test button, and the check under them. The switch only saves;
@@ -119,8 +121,8 @@ export function notifySettingsRows(settings) {
   });
   const check = ui.notifyCheck?.scope === 'reminders' ? ui.notifyCheck : null;
   return [
-    h('label', { class: 'list-row check' }, h('span', null, '系统通知'), toggle),
-    on && !check ? h('div', { class: 'list-row' }, button('发一条测试通知', () => checkNotifications('reminders'))) : null,
+    h('label', { class: 'list-row check' }, h('span', null, t('系统通知')), toggle),
+    on && !check ? h('div', { class: 'list-row' }, button(t('发一条测试通知'), () => checkNotifications('reminders'))) : null,
     check ? h('div', { class: 'list-row notify-check' }, h('div', null, notifyCheckBody(check))) : null,
   ];
 }

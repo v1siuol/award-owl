@@ -20,6 +20,7 @@ import { badgeText, render, shownAccount, shownMember, shownMoney, shownNumber, 
 import { brandIcon } from './brand.js';
 import { act } from './next-step.js';
 import { premierProgressMetric, tierProgressMetric } from './progress.js';
+import { t } from '../../lib/i18n.js';
 
 // Nothing to say while data is fresh. A piece not read for the stale period (30 days by default)
 // gets a small amber "1 个月 2 天前" right where it is shown, so only that piece looks out of date.
@@ -28,7 +29,7 @@ function staleMark(timestamp) {
   const staleDays = ui.dashboard?.settings?.staleDays ?? 30;
   if (staleAge(timestamp, today, staleDays) == null) return null;
   const day = localDateOf(timestamp);
-  return h('span', { class: 'stale-mark', 'aria-label': `上次更新 ${day}` }, `${spanText(day, today)}前`);
+  return h('span', { class: 'stale-mark', 'aria-label': t('上次更新 {date}', { date: day }) }, t('{span}前', { span: spanText(day, today) }));
 }
 
 // How long the points last. A date the site shows is plain; an inferred one is labelled
@@ -36,32 +37,32 @@ function staleMark(timestamp) {
 function expiryLines(p, program, tier) {
   const today = ui.dashboard?.today;
   const line = (...parts) => h('span', { class: 'line' }, parts);
-  if (pointsExpiryExempt(program, tier, p)) return [line(program?.pointsNeverExpireLabel || '不过期')];
+  if (pointsExpiryExempt(program, tier, p)) return [line(program?.pointsNeverExpireLabel || t('不过期'))];
   // An active account: the date keeps moving out, so one calm line and no countdown until a
   // reminder is near. The rule, the last activity and the date it gives are on hover.
   if (expiryIsFar(program, p, today, ui.dashboard?.settings)) {
     const tip = [
-      `${program.inactivityRule}。`,
-      p.lastActivity ? `最近活动 ${p.lastActivity}，最早 ${p.expiresAt} 过期。` : `网站显示最早 ${p.expiresAt} 过期。`,
-      `过期前 ${firstReminderDays(ui.dashboard?.settings)} 天开始提醒。`,
+      t('{rule}。', { rule: program.inactivityRule }),
+      p.lastActivity ? t('最近活动 {last}，最早 {date} 过期。', { last: p.lastActivity, date: p.expiresAt }) : t('网站显示最早 {date} 过期。', { date: p.expiresAt }),
+      t('过期前 {n} 天开始提醒。', { n: firstReminderDays(ui.dashboard?.settings) }),
     ].join('\n');
-    return [line(h('span', { class: 'calm info', 'data-tip': tip }, '持续有效'))];
+    return [line(h('span', { class: 'calm info', 'data-tip': tip }, t('持续有效')))];
   }
   if (p.expiresAt) {
     const tip = p.expiresInferred
-      ? `推算：${program?.inferredNote?.(p.lastActivity) || `最后一次积分活动 ${p.lastActivity}。`}`
-      : `网站显示的过期日${p.lastActivity ? `\n最后一次积分活动 ${p.lastActivity}` : ''}`;
+      ? t('推算：{how}', { how: program?.inferredNote?.(p.lastActivity) || t('最后一次积分活动 {date}。', { date: p.lastActivity }) })
+      : `${t('网站显示的过期日')}${p.lastActivity ? `\n${t('最后一次积分活动 {date}', { date: p.lastActivity })}` : ''}`;
     return [
-      line(h('span', { class: `date info${p.expiresInferred ? ' inferred' : ''}`, 'data-tip': tip }, `${p.expiresAt} 到期`),
-        p.expiresInferred ? h('span', { class: 'tag' }, ' · 推算') : null),
+      line(h('span', { class: `date info${p.expiresInferred ? ' inferred' : ''}`, 'data-tip': tip }, t('{date} 到期', { date: p.expiresAt })),
+        p.expiresInferred ? h('span', { class: 'tag' }, t(' · 推算')) : null),
       timeLeft(p.expiresAt) ? line(timeLeft(p.expiresAt)) : null,
     ];
   }
-  return [line(h('span', { class: 'unknown info', 'data-tip': program?.pointsNote || '还没读到过期日。' }, '有效期未知'))];
+  return [line(h('span', { class: 'unknown info', 'data-tip': program?.pointsNote || t('还没读到过期日。') }, t('有效期未知')))];
 }
 
 // The balance box: the number, and under it how long the points last.
-function balanceStat(acc, program, label = program?.balanceLabel || '积分') {
+function balanceStat(acc, program, label = program?.balanceLabel || t('积分')) {
   const p = acc.points || {};
   return h('div', null,
     h('dt', null, label, staleMark(acc.pointsCapturedAt ?? acc.capturedAt)),
@@ -100,7 +101,7 @@ function statsGrid(boxes, ...wide) {
 const EXPIRED_SHOWN_DAYS = 30;
 
 function awardView(a) {
-  const when = a.expiresAt ? `${a.deadlineLabel || '到期'} ${a.expiresAt}` : a.expiresText || '页面没写过期日';
+  const when = a.expiresAt ? `${t(a.deadlineLabel || '到期')} ${a.expiresAt}` : a.expiresText || t('页面没写过期日');
   const { name, value } = shownReward(a);
   const expired = a.urgency === 'expired';
   return h('li', { class: `award ${a.urgency}`, 'data-id': a.id },
@@ -172,15 +173,15 @@ function accountActions(acc, label = acc.programName, { group = null, line = fal
   const remove = async () => {
     const member = (suffix) => memberText(shownMember(suffix));
     const who = group ? loginText(group, ui.dashboard?.accounts || group, member) : acc.account?.memberSuffix ? member(acc.account.memberSuffix) : '';
-    if (!confirm(`删除 ${acc.programName}${who ? ` ${who}` : ''} 的本地数据？`)) return;
+    if (!confirm(t('删除 {what} 的本地数据？', { what: who ? `${acc.programName} ${who}` : acc.programName }))) return;
     await deleteAccounts((group || [acc]).map(({ accountKey }) => accountKey));
   };
   // Tier progress, for an account that has some (or had it turned off): not everyone chases a tier.
   const progress = !group && (acc.tierProgress || acc.premierProgress || acc.progressOff)
-    ? [{ label: acc.progressOff ? '跟踪会籍进度' : '不跟踪会籍进度', run: () => setProgressTracking(acc.accountKey, Boolean(acc.progressOff)) }]
+    ? [{ label: acc.progressOff ? t('跟踪会籍进度') : t('不跟踪会籍进度'), run: () => setProgressTracking(acc.accountKey, Boolean(acc.progressOff)) }]
     : [];
-  const another = line ? [] : [{ label: '登录另一个账户', run: () => startLogin(acc.program, false, null, true) }];
-  menuItems.set(menuKey, [...progress, ...another, { label: group ? '删除这组卡' : '删除这条记录', cls: 'destructive', run: remove }]);
+  const another = line ? [] : [{ label: t('登录另一个账户'), run: () => startLogin(acc.program, false, null, true) }];
+  menuItems.set(menuKey, [...progress, ...another, { label: group ? t('删除这组卡') : t('删除这条记录'), cls: 'destructive', run: remove }]);
   const menuOpen = ui.openMenu === menuKey;
   const toggleMenu = () => {
     ui.openMenu = menuOpen ? null : menuKey;
@@ -188,7 +189,7 @@ function accountActions(acc, label = acc.programName, { group = null, line = fal
     if (!ui.openMenu) menuButton(menuKey)?.focus();
   };
   return {
-    button: h('button', { type: 'button', class: 'ghost icon-button more', 'aria-label': `${label} 的更多操作`,
+    button: h('button', { type: 'button', class: 'ghost icon-button more', 'aria-label': t('{name} 的更多操作', { name: label }),
       'aria-haspopup': 'menu', 'aria-expanded': String(menuOpen), 'data-account-menu': menuKey, onclick: toggleMenu }, icon('more')),
   };
 }
@@ -219,14 +220,14 @@ function quarterlyCardProgress(account) {
   const categories = account.chaseQuarterlyCategories?.quarter === quarter ? account.chaseQuarterlyCategories.text : null;
   if (!progress || progress.quarter !== quarter) {
     return h('div', { class: 'flex-quarter' }, h('span', null, label),
-      h('span', { class: 'muted' }, '待同步'),
+      h('span', { class: 'muted' }, t('待同步')),
       categoriesLine(categories));
   }
   // Chase counts cash or spending, so the amount says which.
   const { value, unit } = progress;
   const max = unit === 'percent' ? 100 : unit === 'cash' ? 75 : 1500;
   const amount = unit === 'percent' ? `${ui.masked ? '•••' : value}%` :
-    `${unit === 'cash' ? '返现' : '消费'} ${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
+    `${unit === 'cash' ? t('返现') : t('消费')} ${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
   return quarterlyMeter(label, progress.capturedAt, value, max, amount, categories);
 }
 
@@ -234,14 +235,14 @@ function boaRewardsView(account) {
   if (account.program !== 'boa') return null;
   const quarter = quarterOf(ui.dashboard?.today);
   const progress = account.boaSpending;
-  const label = `${shortQuarter(quarter)} 合并消费`;
+  const label = t('{quarter} 合并消费', { quarter: shortQuarter(quarter) });
   // The cap is the card's (shown even with numbers hidden); what was spent is the member's.
   const amount = progress && `${shownMoney({ amount: progress.spent, currency: 'USD' })} / ${creditAmount({ amount: progress.cap, currency: 'USD' })}`;
   return h('div', null,
-    account.boaChoiceCategory && h('div', { class: 'flex-quarter' }, h('span', null, '3% 自选类别'), h('span', null, account.boaChoiceCategory)),
+    account.boaChoiceCategory && h('div', { class: 'flex-quarter' }, h('span', null, t('3% 自选类别')), h('span', null, account.boaChoiceCategory)),
     progress?.quarter === quarter
       ? quarterlyMeter(label, progress.capturedAt, progress.spent, progress.cap, amount)
-      : h('div', { class: 'flex-quarter' }, h('span', null, label), h('span', { class: 'muted' }, '待同步')));
+      : h('div', { class: 'flex-quarter' }, h('span', null, label), h('span', { class: 'muted' }, t('待同步'))));
 }
 
 // A statement credit used within a period: its name, with a badge on the right like an award's
@@ -251,13 +252,13 @@ function boaRewardsView(account) {
 // the page does not name), no badge: what was read, as it was read.
 function creditMeter({ name, deadline = null, left, current, value, max, capturedAt }) {
   const usedUp = current && value >= max;
-  const days = left ? `剩 ${spanText(ui.dashboard.today, deadline) || `${left} 天`}` : '今天截止';
-  const badge = usedUp ? '已用完' : deadline ? days : null;
+  const days = left ? t('剩 {span}', { span: spanText(ui.dashboard.today, deadline) || t('{n} 天', { n: left }) }) : t('今天截止');
+  const badge = usedUp ? t('已用完') : deadline ? days : null;
   const row = (...rest) => h('div', { class: `flex-quarter credit-meter ${usedUp ? 'ok' : deadline ? urgencyOf(left) : ''}` },
     h('span', null, name, current ? staleMark(capturedAt) : null),
-    badge ? h('span', { class: 'badge', 'data-tip': deadline ? `${deadline} 截止` : null }, badge) : null,
+    badge ? h('span', { class: 'badge', 'data-tip': deadline ? t('{date} 截止', { date: deadline }) : null }, badge) : null,
     h('div', { class: 'credit-meter-bar' }, ...rest));
-  if (!current) return row(h('span', { class: 'muted' }, '待同步'));
+  if (!current) return row(h('span', { class: 'muted' }, t('待同步')));
   // With numbers hidden: "$••• / $25" (the cap is the card's) and no bar, as for a quarter's.
   const amount = `${shownMoney({ amount: value, currency: 'USD' })} / $${max.toLocaleString('en-US')}`;
   return row(ui.masked ? null : h('progress', { max, value, 'aria-label': name, 'aria-valuetext': amount }), h('span', null, amount));
@@ -284,8 +285,8 @@ function chaseHotelCreditView(account) {
   if (!hasHotelCredit(account.chaseCardName) || !today) return null;
   const credit = account.credits?.chaseHotelCredit;
   const current = Boolean(credit?.renewsAt) && today <= credit.renewsAt;
-  if (!current) return h('div', { class: 'flex-quarter' }, h('span', null, 'Chase Travel 酒店额度'), h('span', { class: 'muted' }, '待同步'));
-  return creditMeter({ name: 'Chase Travel 酒店额度', deadline: credit.renewsAt, left: daysBetween(today, credit.renewsAt), current,
+  if (!current) return h('div', { class: 'flex-quarter' }, h('span', null, t('Chase Travel 酒店额度')), h('span', { class: 'muted' }, t('待同步')));
+  return creditMeter({ name: t('Chase Travel 酒店额度'), deadline: credit.renewsAt, left: daysBetween(today, credit.renewsAt), current,
     value: credit.earned, max: credit.max, capturedAt: credit.capturedAt });
 }
 
@@ -300,7 +301,7 @@ function discoverQuarterlyView(account) {
     const status = progress?.quarter === quarter ? progress.status : null;
     return h('div', { class: 'flex-quarter' },
       h('span', null, label, status && staleMark(progress.capturedAt)),
-      h('span', { class: 'muted' }, status === 'inactive' ? '待激活' : '待同步'),
+      h('span', { class: 'muted' }, status === 'inactive' ? t('待激活') : t('待同步')),
       categoriesLine(categories));
   }
   // The bar says it is cash back: the amount needs no word for it.
@@ -312,10 +313,10 @@ function discoverQuarterlyView(account) {
 // The figure on a card's line, and its group's total: points, or a program without them its first
 // money balance (BofA's Cash Rewards, Discover's). Null: nothing to sum (Amex).
 function lineFigure(program, accounts) {
-  if (program?.tracksPoints !== false) return { label: '积分合计', value: (acc) => acc.points?.balance ?? null, show: shownNumber };
+  if (program?.tracksPoints !== false) return { label: t('积分合计'), value: (acc) => acc.points?.balance ?? null, show: shownNumber };
   const balance = program?.balances?.find((b) => b.money);
   if (!balance) return null;
-  return { label: `${balance.label}合计`, value: (acc) => acc.credits?.[balance.key]?.balance?.amount ?? null,
+  return { label: t('{label}合计', { label: balance.label }), value: (acc) => acc.credits?.[balance.key]?.balance?.amount ?? null,
     show: (amount) => shownMoney({ amount, currency: accounts.map((acc) => acc.credits?.[balance.key]?.balance?.currency).find(Boolean) || 'USD' }) };
 }
 
@@ -342,7 +343,7 @@ export function groupView(accounts, handle) {
       actions.button),
     otherAccountView(accounts),
     statsGrid([totalBox]),
-    h('ul', { class: 'group-cards', 'aria-label': `${name} 卡片明细` }, accounts.map((account) => {
+    h('ul', { class: 'group-cards', 'aria-label': t('{name} 卡片明细', { name }) }, accounts.map((account) => {
       const suffix = memberText(shownMember(account.account.memberSuffix));
       // The card's name as the site lists it ("Sapphire Preferred"), before its ending. With numbers
       // hidden the name alone (an ending says nothing then), unless the site showed none.
@@ -353,11 +354,11 @@ export function groupView(accounts, handle) {
       const value = figure?.value(account);
       if (!listed(account)) {
         const since = localDateOf(account.chaseMissingSince);
-        const tip = `${since} 起 ${name} 的卡片列表里没有这张卡（销卡或换了卡号）。上次读到 ${value == null ? '—' : figure.show(value)}，` +
-          '不计入合计，也不用再刷新。不需要了，点右边的「…」删除这条记录。';
+        const tip = t('{since} 起 {name} 的卡片列表里没有这张卡（销卡或换了卡号）。上次读到 {last}，不计入合计，也不用再刷新。不需要了，点右边的「…」删除这条记录。',
+          { since, name, last: value == null ? '—' : figure.show(value) });
         return h('li', { class: 'missing' },
           h('div', { class: 'card-line' }, title, number && h('span', { class: 'card-line-number' }, number),
-            h('span', { class: 'card-line-figure info', 'data-tip': tip }, '已不在列表'), actions.button));
+            h('span', { class: 'card-line-figure info', 'data-tip': tip }, t('已不在列表')), actions.button));
       }
       return h('li', null,
         h('div', { class: 'card-line' }, title, h('span', { class: 'card-line-number' }, number,
@@ -403,10 +404,10 @@ function refreshView(programId, capturedAt, login = null) {
   return h('span', { class: 'acc-refresh' },
     // Hover says something only when the last read did not work ("上次抓取时没登录").
     ago ? h('span', { class: `acc-updated${issue?.text ? ' info' : ''}`, 'data-tip': issue?.text || null },
-      ago === '刚刚' ? '刚刚更新' : `${ago}更新`) : null,
+      ago === t('刚刚') ? t('刚刚更新') : t('{ago}更新', { ago })) : null,
     h('button', {
       type: 'button', class: `ghost icon-button card-refresh${turning ? ' spinning' : ''}`, disabled: ui.busy,
-      'aria-label': `${issue?.action?.label || '重新抓取'} ${program?.name || ''}`.trim(), onclick: refreshSite,
+      'aria-label': `${issue?.action?.label || t('重新抓取')} ${program?.name || ''}`.trim(), onclick: refreshSite,
     }, icon('refresh')));
 }
 
@@ -415,7 +416,7 @@ function refreshView(programId, capturedAt, login = null) {
 function otherAccountView(login) {
   const issue = issueFor(login[0].program, login);
   return issue?.result === 'other-account'
-    ? h('p', { class: 'card-note' }, h('span', { class: 'info', 'data-tip': `要更新这张卡，点右上角的刷新图标：${issue.action.detail}` }, issue.text))
+    ? h('p', { class: 'card-note' }, h('span', { class: 'info', 'data-tip': t('要更新这张卡，点右上角的刷新图标：{how}', { how: issue.action.detail }) }, issue.text))
     : null;
 }
 
@@ -424,7 +425,7 @@ function otherAccountView(login) {
 // The button is its own small target, not the ending itself, so a stray click on the card does not
 // replace what the user had copied: the popup cannot put that back without the permission to read
 // the clipboard, which Chrome words as reading everything the user copies. The hint says it worked.
-const COPY_TIP = '复制完整会员号';
+const copyTip = () => t('复制完整会员号');
 // Where the async clipboard is refused (a page without the permission), the older copy of a
 // selection, from a field put in and taken out at once; focus goes back to the button.
 function copyBySelection(text, back) {
@@ -443,22 +444,22 @@ const COPIED_MS = 1500;
 function copyMemberButton(acc) {
   const number = acc.account?.memberNumber;
   if (!number || ui.masked) return null;
-  const label = `复制 ${acc.programName} 完整会员号`;
+  const label = t('复制 {name} 完整会员号', { name: acc.programName });
   const button = h('button', {
-    type: 'button', class: 'ghost icon-button copy-member', 'aria-label': label, 'data-tip': COPY_TIP,
+    type: 'button', class: 'ghost icon-button copy-member', 'aria-label': label, 'data-tip': copyTip(),
     onclick: async () => {
       const copied = await navigator.clipboard.writeText(number).then(() => true, () => copyBySelection(number, button));
       button.replaceChildren(icon(copied ? 'check' : 'copy'));
       button.classList.toggle('copied', copied);
-      button.setAttribute('aria-label', copied ? '已复制完整会员号' : label);
-      flashTip(button, copied ? '已复制完整会员号' : '没能复制，请再点一次');
+      button.setAttribute('aria-label', copied ? t('已复制完整会员号') : label);
+      flashTip(button, copied ? t('已复制完整会员号') : t('没能复制，请再点一次'));
       clearTimeout(button.reset);
       button.reset = setTimeout(() => {
         button.replaceChildren(icon('copy'));
         button.classList.remove('copied');
         button.setAttribute('aria-label', label);
-        button.dataset.tip = COPY_TIP;
-        if (button.matches(':hover, :focus-visible')) flashTip(button, COPY_TIP);
+        button.dataset.tip = copyTip();
+        if (button.matches(':hover, :focus-visible')) flashTip(button, copyTip());
         else hideTip();
       }, COPIED_MS);
     },
@@ -506,10 +507,10 @@ export function accountView(acc, handle = null) {
     // No awards: nothing to list, so nothing is said; the card just ends. Only an award list
     // never read, or one read long ago, gets a line, since an empty card can't tell those apart.
     tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)
-      ? h('p', { class: 'awards-head' }, current.length ? '券列表' : '没有券', staleMark(acc.awardsCapturedAt))
+      ? h('p', { class: 'awards-head' }, current.length ? t('券列表') : t('没有券'), staleMark(acc.awardsCapturedAt))
       : null,
     shown.length
       ? h('ul', { class: 'awards' }, shown.map(awardView))
-      : tracksAwards && !acc.awardsCapturedAt ? h('p', { class: 'muted small' }, '还没读到券。') : null,
+      : tracksAwards && !acc.awardsCapturedAt ? h('p', { class: 'muted small' }, t('还没读到券。')) : null,
   );
 }

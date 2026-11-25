@@ -11,13 +11,14 @@ import { syncablePrograms } from '../lib/programs.js';
 import { oneClick } from './actions.js';
 import { reportAwardsRender } from './diagnostics.js';
 import { h, hideTip, icon, markMasks } from './dom.js';
-import { applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showError, statusForDisplay, ui } from './ui.js';
+import { applyLanguage, applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showError, statusForDisplay, ui } from './ui.js';
 import { placeAccountMenu } from './views/account.js';
 import { accountsView } from './views/accounts.js';
 import { expirySummaryView } from './views/expiry-summary.js';
 import { nextStepViews } from './views/next-step.js';
 import { settingsView } from './views/settings.js';
 import { statusView } from './views/status.js';
+import { savedLanguagePref, t } from '../lib/i18n.js';
 
 const app = document.getElementById('app');
 applyTheme(savedTheme());
@@ -37,8 +38,8 @@ function go(page) {
 function headerView() {
   if (ui.page === 'settings') {
     return h('header', { class: 'top nav' },
-      h('button', { type: 'button', class: 'ghost nav-back', onclick: () => go('main') }, icon('back'), '返回'),
-      h('h1', { class: 'nav-title' }, '设置'),
+      h('button', { type: 'button', class: 'ghost nav-back', onclick: () => go('main') }, icon('back'), t('返回')),
+      h('h1', { class: 'nav-title' }, t('设置')),
       h('span', { class: 'nav-spacer', 'aria-hidden': 'true' }));
   }
   // One-click always has its place at the top once there is something to refresh, whatever the
@@ -53,14 +54,14 @@ function headerView() {
       // run turns that card's icon).
       canRefresh ? h('button', {
         type: 'button', class: `ghost icon-button refresh-button${allRun ? ' spinning' : ''}`, disabled: ui.busy || ui.savingPrograms,
-        onclick: () => oneClick(), 'aria-label': ui.busy ? '正在抓取' : '一键抓取全部网站',
+        onclick: () => oneClick(), 'aria-label': ui.busy ? t('正在抓取') : t('一键抓取全部网站'),
       }, icon('refresh')) : null,
       // Hides member numbers, balances and amounts (and masks exports); the crossed-out eye says they are.
       h('button', {
         type: 'button', class: `ghost icon-button${ui.masked ? ' on' : ''}`, 'aria-pressed': String(ui.masked), onclick: () => setMasked(!ui.masked),
-        'aria-label': ui.masked ? '显示数字' : '隐藏数字',
+        'aria-label': ui.masked ? t('显示数字') : t('隐藏数字'),
       }, icon(ui.masked ? 'eye-off' : 'eye')),
-      h('button', { type: 'button', class: 'ghost icon-button nav-settings', 'aria-label': '设置', onclick: () => go('settings') }, icon('gear')),
+      h('button', { type: 'button', class: 'ghost icon-button nav-settings', 'aria-label': t('设置'), onclick: () => go('settings') }, icon('gear')),
     ),
   );
 }
@@ -109,7 +110,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     // The worker was stopped mid-run and has started again: the run this popup was showing will
     // not report back. (A run this popup starts may itself wake the worker; it answers its request.)
     ui.busy = false;
-    ui.status = { kind: 'warn', text: '抓取被中断，请再点一次右上角的刷新。' };
+    ui.status = { kind: 'warn', text: t('抓取被中断，请再点一次右上角的刷新。') };
     refresh().catch((err) => { showError(err); render(); });
   } else if (login || waits) {
     render();
@@ -118,6 +119,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 async function init() {
   // A run may be going, or may have finished while no popup was open.
+  // The language first: everything below is worded in it.
+  applyLanguage(await savedLanguagePref());
   const { progress, lastOneClick, [CHASE_LOGIN_KEY]: chaseLogin, [LOGIN_WAIT_KEY]: loginWaits } = await chrome.storage.session
     .get(['progress', 'lastOneClick', CHASE_LOGIN_KEY, LOGIN_WAIT_KEY]).catch(() => ({}));
   ui.chaseLogin = chaseLogin;

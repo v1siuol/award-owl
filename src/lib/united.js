@@ -5,6 +5,7 @@ import {
   CLUB_PASSES_CLASS, CLUB_PASSES_HEADING, PLUS_POINTS_CLASS, PLUS_POINTS_HEADING, PREMIER_PROGRESS_CLASS, PREMIER_YEAR_CLASS,
   readClubPasses, readPlusPoints, readPremierProgress,
 } from './united-benefits.js';
+import { t } from './i18n.js';
 
 export const UNITED = {
   id: 'united',
@@ -114,12 +115,12 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
   if (isUnitedPlusPointsPage(url)) {
     return parsePlusPointsPage(source, sections.plusPoints, url, title, capturedAt, overviewMember);
   }
-  if (!isUnitedAccountPage(url)) return { ok: false, error: '请打开 United 的 MileagePlus 账户总览。' };
+  if (!isUnitedAccountPage(url)) return { ok: false, error: t('请打开 United 的 MileagePlus 账户总览。') };
   const main = source.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
   const lines = htmlToLines(main?.[1] || source);
   const mileageValue = classText(source, MILES_CLASS).match(balanceOnly);
   if (!mileageValue && SIGN_IN.test(lines.join(' '))) {
-    return { ok: false, reason: 'login-needed', error: '请先登录 United MileagePlus。' };
+    return { ok: false, reason: 'login-needed', error: t('请先登录 United MileagePlus。') };
   }
 
   const header = [classText(source, MEMBER_CLASS), ...lines.slice(0, 18)];
@@ -143,11 +144,11 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
   const clubPasses = readClubPasses(sectionText('clubPasses', CLUB_PASSES_CLASS), capturedAt);
   const premierProgress = readPremierProgress(source);
   if (balance == null && !member && !wallet && !plusPoints && !clubPasses && !premierProgress) {
-    return { ok: false, reason: 'missing-balance', error: '没读到 MileagePlus 里程余额。等账户总览加载完成后再抓取一次。' };
+    return { ok: false, reason: 'missing-balance', error: t('没读到 MileagePlus 里程余额。等账户总览加载完成后再抓取一次。') };
   }
-  const warnings = member ? [] : ['没读到 MileagePlus 会员号。'];
-  if (balance == null) warnings.push('没读到 MileagePlus 里程余额。');
-  if (!wallet) warnings.push('Wallet 的旅行额度未能完整读取。');
+  const warnings = member ? [] : [t('没读到 MileagePlus 会员号。')];
+  if (balance == null) warnings.push(t('没读到 MileagePlus 里程余额。'));
+  if (!wallet) warnings.push(t('Wallet 的旅行额度未能完整读取。'));
   const credits = { ...(wallet && { wallet }), ...(plusPoints && { plusPoints }), ...(clubPasses && { clubPasses }) };
   return {
     ok: true,
@@ -164,13 +165,13 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
 }
 
 function parsePlusPointsPage(source, section, url, title, capturedAt, member) {
-  if (!member) return { ok: false, reason: 'missing-member', error: '请先核对 MileagePlus 账号。' };
+  if (!member) return { ok: false, reason: 'missing-member', error: t('请先核对 MileagePlus 账号。') };
   const lines = htmlToLines(source).join('\n');
   if (!section && SIGN_IN.test(lines)) {
-    return { ok: false, reason: 'login-needed', error: '请先登录 United MileagePlus。' };
+    return { ok: false, reason: 'login-needed', error: t('请先登录 United MileagePlus。') };
   }
   const plusPoints = readPlusPoints(section || lines, capturedAt);
-  if (!plusPoints) return { ok: false, reason: 'missing-balance', error: 'United 页面未显示可读取的 PlusPoints。' };
+  if (!plusPoints) return { ok: false, reason: 'missing-balance', error: t('United 页面未显示可读取的 PlusPoints。') };
   return {
     ok: true,
     diagnostics: { strategy: 'plus-points' },
@@ -200,10 +201,10 @@ function accountCapture(url, title, capturedAt, member) {
 function parseTravelBankPage(source, url, title, capturedAt, member) {
   const travelBank = readUnitedTravelBank(source, capturedAt);
   if (!travelBank && SIGN_IN.test(htmlToLines(source).join(' '))) {
-    return { ok: false, reason: 'login-needed', error: '请先登录 United MileagePlus。' };
+    return { ok: false, reason: 'login-needed', error: t('请先登录 United MileagePlus。') };
   }
-  if (!member) return { ok: false, reason: 'missing-member', error: '请先刷新一次 United，核对 MileagePlus 账号后再同步 TravelBank。' };
-  if (!travelBank) return { ok: false, reason: 'missing-balance', error: '没读到 TravelBank 余额。' };
+  if (!member) return { ok: false, reason: 'missing-member', error: t('请先刷新一次 United，核对 MileagePlus 账号后再同步 TravelBank。') };
+  if (!travelBank) return { ok: false, reason: 'missing-balance', error: t('没读到 TravelBank 余额。') };
   return {
     ok: true,
     diagnostics: { strategy: 'travel-bank' },
@@ -212,7 +213,7 @@ function parseTravelBankPage(source, url, title, capturedAt, member) {
       account: { memberSuffix: member },
       points: { balance: null },
       credits: { travelBank },
-      warnings: travelBank.entries ? [] : ['没读到 TravelBank 到期明细。'],
+      warnings: travelBank.entries ? [] : [t('没读到 TravelBank 到期明细。')],
     },
   };
 }

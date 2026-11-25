@@ -4,6 +4,7 @@ import { compatibleMemberSuffix, numericMemberNumber, numericMemberSuffix, prefe
 import { finalizeAwards } from './awards.js';
 import { addMonths, findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
+import { t } from './i18n.js';
 
 const ACCOUNT = 'https://www.ihg.com/rewardsclub/us/en/account-mgmt';
 export const IHG = {
@@ -144,8 +145,9 @@ const LEGACY_FIELDS = /\sdata-testid=["'](freeNightOfferName|freeNightTitleValue
 
 function freeNightEntry({ label, bookFrom, bookBy, stayFrom, stayBy }) {
   const expiresAt = [bookBy, stayBy].filter(Boolean).sort()[0] ?? null;
-  const details = [bookBy && `预订窗口 ${[bookFrom, bookBy].filter(Boolean).join(' 至 ')}`,
-    stayBy && `住宿窗口 ${[stayFrom, stayBy].filter(Boolean).join(' 至 ')}`].filter(Boolean);
+  const window = (from, to) => (from ? t('{from} 至 {to}', { from, to }) : to);
+  const details = [bookBy && t('预订窗口 {window}', { window: window(bookFrom, bookBy) }),
+    stayBy && t('住宿窗口 {window}', { window: window(stayFrom, stayBy) })].filter(Boolean);
   return { label, expiresAt, expiresText: expiresAt, details,
     deadlineLabel: bookBy && (!stayBy || bookBy < stayBy) ? '预订截止' : stayBy ? '住宿截止' : null };
 }
@@ -187,7 +189,7 @@ function freeNightRewards(source) {
 
 export function parseIhgPage({ html, url, today = todayISO(), capturedAt = new Date().toISOString(), overviewMember, overviewTier }) {
   const page = accountPage(url);
-  if (!page) return { ok: false, reason: 'not-account-page', error: '请打开 IHG 的 My Account。' };
+  if (!page) return { ok: false, reason: 'not-account-page', error: t('请打开 IHG 的 My Account。') };
   const source = stripNonContent(html);
   const lines = htmlToLines(source);
   const header = memberHeader(source);
@@ -197,11 +199,11 @@ export function parseIhgPage({ html, url, today = todayISO(), capturedAt = new D
   const observedMember = header.memberSuffix || (page !== 'home' && signedIn ? overviewMember : null);
   if (!observedMember) {
     return /<input\b[^>]*\btype=["']password["']/i.test(source)
-      ? { ok: false, reason: 'login-needed', error: 'IHG 要求重新登录。' }
-      : { ok: false, reason: 'missing-account-data', error: '没读到 IHG 会员号，请确认账户页已加载。' };
+      ? { ok: false, reason: 'login-needed', error: t('IHG 要求重新登录。') }
+      : { ok: false, reason: 'missing-account-data', error: t('没读到 IHG 会员号，请确认账户页已加载。') };
   }
   if (overviewMember && !compatibleMemberSuffix(overviewMember, observedMember)) {
-    return { ok: false, reason: 'member-mismatch', error: 'IHG 页面上的会员号与总览不同，已跳过。' };
+    return { ok: false, reason: 'member-mismatch', error: t('IHG 页面上的会员号与总览不同，已跳过。') };
   }
   const memberSuffix = preferMemberSuffix(observedMember, overviewMember);
   const tier = header.tier || (overviewMember ? overviewTier ?? null : null);
@@ -213,12 +215,12 @@ export function parseIhgPage({ html, url, today = todayISO(), capturedAt = new D
   const lastActivity = page === 'activity' && tier === 'Club Member' ? latestActivity(source, lines, today) : null;
   const inferredExpiry = !shownExpiry && lastActivity ? addMonths(lastActivity, 12) : null;
   const warnings = [];
-  if (page === 'home' && header.balance == null) warnings.push('没读到 IHG 积分余额。');
-  if (page === 'home' && !tier) warnings.push('没读到 IHG 会籍。');
-  if (onAwards && !awards) warnings.push('没读到完整的 IHG 免房券列表，保留上次的券。');
-  if (awards?.some((award) => !award.expiresAt)) warnings.push('有 IHG 免房券未显示截止日。');
-  if (page === 'earningsummary' && !tierProgress) warnings.push('Earning Summary 没读到 IHG 会籍进度。');
-  if (page === 'activity' && !lastActivity && !shownExpiry) warnings.push('没找到可用于推算有效期的 IHG 积分交易。');
+  if (page === 'home' && header.balance == null) warnings.push(t('没读到 IHG 积分余额。'));
+  if (page === 'home' && !tier) warnings.push(t('没读到 IHG 会籍。'));
+  if (onAwards && !awards) warnings.push(t('没读到完整的 IHG 免房券列表，保留上次的券。'));
+  if (awards?.some((award) => !award.expiresAt)) warnings.push(t('有 IHG 免房券未显示截止日。'));
+  if (page === 'earningsummary' && !tierProgress) warnings.push(t('Earning Summary 没读到 IHG 会籍进度。'));
+  if (page === 'activity' && !lastActivity && !shownExpiry) warnings.push(t('没找到可用于推算有效期的 IHG 积分交易。'));
 
   const { origin, pathname } = new URL(url);
   return { ok: true, record: {
