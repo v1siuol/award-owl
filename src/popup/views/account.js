@@ -98,9 +98,11 @@ function statsGrid(boxes, ...wide) {
 }
 
 // --- Choosing what the card shows (lib/sections.js) ----------------------------------------------
-// The card's "…" › 调整显示内容 puts it in edit mode (ui.editing: the menu's key): each part gets a
-// switch, and a part turned off stays where it is, faded, so the user sees what it was and turns it
-// back on right there (an expired award, faded too, is struck through). 完成 or Escape leaves. Out of
+// The card's "…" › 调整显示内容 puts it in edit mode (ui.editing: the menu's key): each part can be
+// clicked anywhere to turn it off or on, and shows a small check in the blank space at its left, so
+// nothing on the card moves for it. A part turned off stays where it is, faded, so the user sees what
+// it was and turns it back on right there (an expired award, faded too, is struck through). In the
+// list each row shows, and turns, the part it belongs to. 完成 or Escape leaves. Out of
 // edit mode a part turned off is not on the card at all. A sign-in's cards (groupView) are edited
 // together, from the group's menu: each card's rows under its line, each card its own choice.
 
@@ -128,6 +130,12 @@ function cardSections(acc, program) {
   ].filter(Boolean);
 }
 
+// How many of a card's parts are turned off, for its menu ("调整显示内容 · 已关 2 项"): what is gone
+// from the card is said where it is brought back, and nowhere on the card itself.
+const partsOff = (accounts) => (accounts.length > 1
+  ? accounts.flatMap((account) => lineSections(account).filter((key) => !sectionShown(account, key)))
+  : cardSections(accounts[0], programById(accounts[0].program)).filter((key) => !sectionShown(accounts[0], key))).length;
+
 // Whether a card has something to choose: a single card two parts or more (one must stay); a
 // sign-in's cards a row under any line (each line keeps its name and figure).
 export const canChooseSections = (accounts) => (accounts.length > 1
@@ -144,33 +152,71 @@ function sectionName(acc, program, key) {
   return extraBalances(acc).find((balance) => balance.key === key)?.label || key;
 }
 
-// The part's switch. The last part shown on a single card can't be turned off: a card needs something
-// on it. edit.line: the card's name on its line in a sign-in's card, for the switch's label.
-function sectionSwitch(edit, key, shown) {
+const checkId = (edit, key) => `${edit.acc.accountKey}|${key}`;
+const checkOf = (id) => document.querySelector(`input[data-section="${CSS.escape(id)}"]`);
+
+// The part's check: one per part, the keyboard's way to it. The last part shown on a single card
+// can't be turned off: a card needs something on it. edit.line: the card's name on its line in a
+// sign-in's card, for the check's label.
+function sectionCheck(edit, key, shown) {
   const { acc, program, line } = edit;
-  const id = `${acc.accountKey}|${key}`;
-  const last = shown && edit.shownCount === 1;
+  const id = checkId(edit, key);
   const name = sectionName(acc, program, key);
-  return h('label', { class: 'check section-switch', 'data-tip': last ? t('至少要留一项') : null },
-    h('input', {
-      type: 'checkbox', role: 'switch', checked: shown, disabled: last, 'data-section': id,
-      'aria-label': t('显示{name}', { name: line ? `${line} ${name}` : name }),
-      onchange: async (event) => {
-        await setSectionShown(acc.accountKey, key, event.target.checked);
-        document.querySelector(`input[data-section="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
-      },
-    }));
+  return h('input', {
+    type: 'checkbox', class: 'part-check', checked: shown, disabled: shown && edit.shownCount === 1, 'data-section': id,
+    'aria-label': t('显示{name}', { name: line ? `${line} ${name}` : name }),
+    onchange: async (event) => {
+      showPart(id, event.target.checked);
+      await setSectionShown(acc.accountKey, key, event.target.checked, FADE_MS);
+      checkOf(id)?.focus({ preventScroll: true });
+    },
+  });
 }
 
-// A part of the card, given its switch (first, so a small box shows it above its label) while the
-// card is edited (edit: null otherwise). Tier progress drawn in two boxes has one switch, on the first.
-function part(edit, key, el, withSwitch = true) {
+// The part fades, or comes back, at once on the page as it is, so the change is seen happening (a
+// short transition, popup.css: FADE_MS); the page drawn once it is saved, and the fade is over, says
+// the same.
+const FADE_MS = 150;
+function showPart(id, shown) {
+  for (const el of document.querySelectorAll(`[data-part="${CSS.escape(id)}"]`)) {
+    el.classList.toggle('section-off', !shown);
+    el.querySelector(':scope > span.part-check')?.classList.toggle('checked', shown);
+  }
+}
+
+// A click anywhere on a part turns it, through its check (which may be elsewhere: a list row's part
+// is a balance's box, or the first row of the list).
+function turnedByClick(el, id) {
+  el.dataset.part = id;
+  el.addEventListener('click', (event) => {
+    if (event.target.matches?.('input.part-check')) return;
+    checkOf(id)?.click();
+  });
+  return el;
+}
+
+// A part of the card while the card is edited (edit: null otherwise): its check, at its left, and the
+// whole of it clickable. Tier progress drawn in two boxes has one check, on the first.
+function part(edit, key, el, withCheck = true) {
   if (!edit || !el) return el;
   const shown = sectionShown(edit.acc, key);
   el.classList.add('section');
   if (!shown) el.classList.add('section-off');
-  if (withSwitch) el.prepend(sectionSwitch(edit, key, shown));
-  return el;
+  if (withCheck) {
+    const check = sectionCheck(edit, key, shown);
+    if (check.disabled) el.dataset.tip = t('至少要留一项');
+    el.prepend(check);
+  }
+  return turnedByClick(el, checkId(edit, key));
+}
+
+// A list row while the card is edited: the state of the part it belongs to, as a check that only
+// shows it (the part's own check is elsewhere), or that check itself (host: the list's first row).
+function listRow(edit, key, li, host) {
+  const shown = sectionShown(edit.acc, key);
+  li.classList.add('part-row');
+  li.prepend(host ? sectionCheck(edit, key, shown) : h('span', { class: `part-check${shown ? ' checked' : ''}`, 'aria-hidden': 'true' }));
+  return turnedByClick(li, checkId(edit, key));
 }
 
 // While a card is edited the summary at the top keeps what it showed (views/expiry-summary.js):
@@ -184,8 +230,8 @@ function startEdit(key) {
 }
 
 // The card keeps its place on screen while the summary above catches up and the parts turned off
-// fold away; focus goes back to its "…".
-function leaveEdit() {
+// fold away; focus goes back to its "…" (focus: false, for a click that went elsewhere).
+function leaveEdit({ focus = true } = {}) {
   const key = ui.editing;
   const card = () => document.querySelector(`.account[data-key="${CSS.escape(key.replace(/^group@/, ''))}"]`);
   const before = card()?.getBoundingClientRect().top;
@@ -194,11 +240,21 @@ function leaveEdit() {
   render();
   const after = card()?.getBoundingClientRect().top;
   if (before != null && after != null && after !== before) window.scrollBy(0, after - before);
-  menuButton(key)?.focus({ preventScroll: true });
+  if (focus) menuButton(key)?.focus({ preventScroll: true });
 }
 
+// A click anywhere but the card being edited (another card, the summary, the settings button, the
+// popup's background) ends the editing first, as a click outside closes a menu, then does what it
+// does: caught on its way down, so what it does meets the card as it is after 完成. The menu item
+// that started the editing is gone from the page by then (its menu closed).
+document.addEventListener('click', (event) => {
+  const target = event.target;
+  if (!ui.editing || !target.isConnected || target.closest?.('.account.editing, .account-menu')) return;
+  leaveEdit({ focus: false });
+}, true);
+
 // 完成 takes the place of the "…" it was opened from, so the card's head does not move.
-const doneButton = () => h('button', { type: 'button', class: 'link edit-done', onclick: leaveEdit }, t('完成'));
+const doneButton = () => h('button', { type: 'button', class: 'link edit-done', onclick: () => leaveEdit() }, t('完成'));
 // One quiet line at the card's foot, under everything, so it moves nothing above it.
 const editNote = () => h('p', { class: 'card-note edit-note' }, t('关掉的项目不在卡片上显示，到期也不再提醒。'));
 
@@ -291,7 +347,8 @@ document.addEventListener('scroll', () => closeMenu(), true);
 // The card's menu: choosing what the card shows (a card with parts to choose), a sign-in to add another account of
 // the program (login-wait.js `another`), and deleting it. Nothing deletes an account but this: a
 // single card's record, a Chase sign-in's cards (`group`, the group's own menu), or one Chase card
-// (`line`, its line in the group, whose menu only deletes it).
+// (`line`: a card gone from its list, whose line's menu only deletes it; a card still on its list
+// has no menu of its own, since the next read of the list would only bring a deleted one back).
 function accountActions(acc, label = acc.programName, { group = null, line = false } = {}) {
   const menuKey = group ? `group@${acc.accountKey}` : acc.accountKey;
   const remove = async () => {
@@ -300,7 +357,8 @@ function accountActions(acc, label = acc.programName, { group = null, line = fal
     if (!confirm(t('删除 {what} 的本地数据？', { what: who ? `${acc.programName} ${who}` : acc.programName }))) return;
     await deleteAccounts((group || [acc]).map(({ accountKey }) => accountKey));
   };
-  const adjust = !line && canChooseSections(group || [acc]) ? [{ label: t('调整显示内容'), run: () => {
+  const off = partsOff(group || [acc]);
+  const adjust = !line && canChooseSections(group || [acc]) ? [{ label: off ? t('调整显示内容 · 已关 {n} 项', { n: off }) : t('调整显示内容'), run: () => {
     startEdit(menuKey);
     document.querySelector(`.account[data-key="${CSS.escape(acc.accountKey)}"] input[data-section]:not(:disabled)`)?.focus();
   } }] : [];
@@ -475,7 +533,6 @@ export function groupView(accounts, handle, { hint = false } = {}) {
       const cardName = program?.cardName?.(account);
       const title = cardName ? h('span', { class: 'card-line-name' }, cardName) : null;
       const number = ui.masked && title ? null : suffix;
-      const actions = accountActions(account, `${name} ${cardName ? `${cardName} ` : ''}${suffix}`, { line: true });
       const value = figure?.value(account);
       if (!listed(account)) {
         const since = localDateOf(account.chaseMissingSince);
@@ -483,7 +540,8 @@ export function groupView(accounts, handle, { hint = false } = {}) {
           { since, name, last: value == null ? '—' : figure.show(value) });
         return h('li', { class: 'missing' },
           h('div', { class: 'card-line' }, title, number && h('span', { class: 'card-line-number' }, number),
-            h('span', { class: 'card-line-figure info', 'data-tip': tip }, t('已不在列表')), editing ? null : actions.button));
+            h('span', { class: 'card-line-figure info', 'data-tip': tip }, t('已不在列表')),
+            editing ? null : accountActions(account, `${name} ${cardName ? `${cardName} ` : ''}${suffix}`, { line: true }).button));
       }
       // While the cards are edited every row is drawn, each with its switch (part()).
       const edit = editing ? { acc: account, program, line: cardName || suffix } : null;
@@ -491,7 +549,7 @@ export function groupView(accounts, handle, { hint = false } = {}) {
       return h('li', null,
         h('div', { class: 'card-line' }, title, h('span', { class: 'card-line-number' }, number,
           staleMark(account.pointsCapturedAt ?? account.capturedAt)),
-          figure && value != null ? h('span', { class: 'card-line-figure' }, figure.show(value)) : null, editing ? null : actions.button),
+          figure && value != null ? h('span', { class: 'card-line-figure' }, figure.show(value)) : null),
         drawn('quarterly') ? part(edit, 'quarterly', quarterlyCardProgress(account) || discoverQuarterlyView(account) || boaRewardsView(account)) : null,
         drawn('chaseHotelCredit') ? part(edit, 'chaseHotelCredit', chaseHotelCreditView(account)) : null,
         sectionShown(account, 'amexCredits') ? amexCreditsView(account) : null);
@@ -622,6 +680,19 @@ export function accountView(acc, handle = null, { hint = false } = {}) {
     !(a.section === 'chaseHotelCredit' && sections.includes('chaseHotelCredit')));
   const current = shown.filter((a) => a.urgency !== 'expired');
   const awardsOn = sectionShown(acc, 'awards');
+  // While the card is edited the list's own part has its check on its first row; with no row, a row
+  // of its own says so. Editing folds nothing: the list stays as it is shown, so nothing moves when
+  // editing starts, and a row fading shows just what turning its part off takes away. (Should the
+  // list ever fold its far-off rows, editing keeps the fold as it is, and a part whose rows are all
+  // folded keeps its check on the fold's row.)
+  const rows = shown.map((a, i) => {
+    const li = awardView(a, Boolean(edit) && !sectionShown(acc, a.section));
+    return edit ? listRow(edit, a.section, li, a.section === 'awards' && shown.findIndex(({ section }) => section === 'awards') === i) : li;
+  });
+  if (edit && sections.includes('awards') && !shown.some(({ section }) => section === 'awards')) {
+    rows.push(listRow(edit, 'awards', h('li', { class: `award${awardsOn ? '' : ' section-off'}` },
+      h('span', { class: 'award-main muted' }, t('没有券'))), true));
+  }
   const member = acc.account?.memberSuffix ? shownAccount(acc.accountKey, acc.account.memberSuffix) : null;
   return h('article', { class: `card account${edit ? ' editing' : ''}`, 'data-key': acc.accountKey },
     h('div', { class: 'acc-head' },
@@ -648,14 +719,11 @@ export function accountView(acc, handle = null, { hint = false } = {}) {
     drawn('amexCredits') ? part(edit, 'amexCredits', amexCreditsView(acc)) : null,
     // No awards: nothing to list, so nothing is said; the card just ends. Only an award list
     // never read, or one read long ago, gets a line, since an empty card can't tell those apart.
-    // While the card is edited the list has a head of its own, for its switch.
-    edit && sections.includes('awards')
-      ? part(edit, 'awards', h('p', { class: 'awards-head' }, t('券列表'), staleMark(acc.awardsCapturedAt)))
-      : awardsOn && tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)
-        ? h('p', { class: 'awards-head' }, current.length ? t('券列表') : t('没有券'), staleMark(acc.awardsCapturedAt))
-        : null,
-    shown.length
-      ? h('ul', { class: 'awards' }, shown.map((a) => awardView(a, Boolean(edit) && !sectionShown(acc, a.section))))
+    awardsOn && tracksAwards && acc.awardsCapturedAt && staleMark(acc.awardsCapturedAt)
+      ? h('p', { class: 'awards-head' }, current.length ? t('券列表') : t('没有券'), staleMark(acc.awardsCapturedAt))
+      : null,
+    rows.length
+      ? h('ul', { class: 'awards' }, rows)
       : awardsOn && tracksAwards && !acc.awardsCapturedAt ? h('p', { class: 'muted small' }, t('还没读到券。')) : null,
     edit ? editNote() : hint ? sectionsHint() : null,
   );

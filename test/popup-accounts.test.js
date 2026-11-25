@@ -20,7 +20,7 @@ const sent = []; // what the popup sent the worker
 globalThis.chrome = { runtime: { sendMessage: async (msg) => { sent.push(msg); return { ok: false }; } } };
 const { accountsView } = await import('../src/popup/views/accounts.js');
 const { placeAccountMenu } = await import('../src/popup/views/account.js');
-const { markMasks } = await import('../src/popup/dom.js');
+const { h, markMasks } = await import('../src/popup/dom.js');
 const { reportAwardsRender } = await import('../src/popup/diagnostics.js');
 const { showError, ui } = await import('../src/popup/ui.js');
 
@@ -205,7 +205,7 @@ test('an award that expired within 30 days stays on the card, greyed with its da
   assert.doesNotMatch(text(document.body), /另有/);
 });
 
-test("a Chase sign-in has its own menu: another sign-in, or deleting its cards; a card's line deletes only that card", () => {
+test("a Chase sign-in has its own menu: another sign-in, or deleting its cards; a card still on its list has no menu of its own", () => {
   ui.dashboard = { ...buildDashboard(records, settings, TODAY), today: TODAY };
   const view = show(accountsView());
   const keys = [...view.querySelectorAll('[data-account-menu]')].map((button) => button.dataset.accountMenu);
@@ -216,13 +216,13 @@ test("a Chase sign-in has its own menu: another sign-in, or deleting its cards; 
     return [...document.querySelectorAll('.account-menu button')].map(text);
   };
   assert.deepEqual(menu(keys.find((key) => key.startsWith('group@chase:'))), ['登录另一个账户', '删除这组卡']);
-  assert.deepEqual(menu('chase:2468'), ['删除这条记录']);
+  assert.equal(view.querySelector('[data-account-menu="chase:2468"]'), null, 'deleting it would only last until the next read');
   assert.deepEqual(menu('hyatt:1111A'), ['调整显示内容', '登录另一个账户', '删除这条记录']);
   ui.openMenu = null;
   placeAccountMenu();
 });
 
-test("choosing what a card shows: a part turned off is gone, and in edit mode it stays in place, faded, with its switch", async () => {
+test("choosing what a card shows: a part turned off is gone, and in edit mode it stays in place, faded, with its check", async () => {
   const award = { id: 'free-night|x|2026-12-30|1', type: 'free-night', label: 'Free Night Award', expiresAt: '2026-12-30', details: [] };
   const hyatt = account('hyatt', '1111A', { awards: [award], awardsCapturedAt: AT, hidden: ['awards'] });
   ui.dashboard = { ...buildDashboard({ [hyatt.accountKey]: hyatt }, settings, TODAY), today: TODAY };
@@ -240,7 +240,8 @@ test("choosing what a card shows: a part turned off is gone, and in edit mode it
   const switches = Object.fromEntries([...editing.querySelectorAll('input[data-section]')].map((input) => [input.dataset.section.split('|')[1], input]));
   assert.deepEqual(Object.keys(switches), ['points', 'awards']);
   assert.equal(switches.awards.checked, false);
-  assert.ok(switches.awards.closest('.section').classList.contains('section-off'));
+  assert.ok(switches.awards.closest('li.award').classList.contains('section-off'), "the list's check is on its first row");
+  assert.equal(editing.querySelector('.awards-head'), null, 'and the list has no head of its own');
   assert.equal(switches.points.disabled, true, 'the last part shown stays');
   assert.equal(editing.querySelector('button.more'), null, 'the menu waits until 完成');
   assert.match(text(editing.querySelector('.edit-note')), /到期也不再提醒/);
@@ -251,6 +252,16 @@ test("choosing what a card shows: a part turned off is gone, and in edit mode it
   switches.awards.dispatchEvent(new window.Event('change'));
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(sent[0], { type: 'setSectionShown', accountKey: hyatt.accountKey, section: 'awards', shown: true });
+  // A click anywhere on a part turns it, through its check.
+  sent.length = 0;
+  switches.awards.checked = false; // as it was saved
+  editing.querySelector('li.award .award-label').click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent[0], { type: 'setSectionShown', accountKey: hyatt.accountKey, section: 'awards', shown: true });
+  sent.length = 0;
+  editing.querySelector('.stats dd').click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(sent.length, 0, 'the last part shown stays');
 
   editing.querySelector('button.edit-done').click();
   assert.equal(ui.editing, null);
@@ -292,4 +303,55 @@ test('while a card is edited the summary at the top stays as it was, so the card
   document.querySelector('button.edit-done').click();
   assert.equal(ui.editing, null);
   assert.equal(title(), '60 天内没有到期');
+});
+
+test('a click outside the card being edited ends the editing, and still does what it does; a click inside does not', () => {
+  const hyatt = account('hyatt', '1111A', { awardsCapturedAt: AT });
+  const marriott = account('marriott', '2222', { awardsCapturedAt: AT });
+  ui.dashboard = { ...buildDashboard({ [hyatt.accountKey]: hyatt, [marriott.accountKey]: marriott }, settings, TODAY), today: TODAY };
+  let clicked = 0;
+  const settingsButton = () => document.querySelector('#settings');
+  const page = () => {
+    document.body.replaceChildren(h('button', { id: 'settings', onclick: () => { clicked += 1; } }), accountsView());
+  };
+  ui.editing = hyatt.accountKey;
+  ui.summaryAccounts = ui.dashboard.accounts;
+  page();
+  document.querySelector(`article[data-key="${hyatt.accountKey}"] .stats dt`).click();
+  assert.equal(ui.editing, hyatt.accountKey, 'inside the card: still editing');
+  document.querySelector(`article[data-key="${marriott.accountKey}"]`).click();
+  assert.equal(ui.editing, null, 'another card: editing ends');
+  assert.equal(ui.summaryAccounts, null);
+  ui.editing = hyatt.accountKey;
+  page();
+  settingsButton().click();
+  assert.equal(ui.editing, null, 'the settings button: editing ends');
+  assert.equal(clicked, 1, 'and the button still works');
+});
+
+test("a card's menu says how many of its parts are off; a part fades at once when turned", async () => {
+  const award = { id: 'free-night|x|2026-12-30|1', type: 'free-night', label: 'Free Night Award', expiresAt: '2026-12-30', details: [] };
+  const hyatt = account('hyatt', '1111A', { awards: [award], awardsCapturedAt: AT, tierProgress: { nights: 3, year: 2026 } });
+  const menu = (hidden) => {
+    ui.dashboard = { ...buildDashboard({ [hyatt.accountKey]: { ...hyatt, ...(hidden && { hidden }) } }, settings, TODAY), today: TODAY };
+    ui.editing = null;
+    document.body.replaceChildren(accountsView());
+    ui.openMenu = hyatt.accountKey;
+    placeAccountMenu();
+    const items = [...document.querySelectorAll('.account-menu button')].map(text);
+    ui.openMenu = null;
+    placeAccountMenu();
+    return items[0];
+  };
+  assert.equal(menu(), '调整显示内容');
+  assert.equal(menu(['awards']), '调整显示内容 · 已关 1 项');
+  assert.equal(menu(['awards', 'progress', 'nothing-here']), '调整显示内容 · 已关 2 项', 'a part the card does not have is not counted');
+
+  ui.editing = hyatt.accountKey;
+  document.body.replaceChildren(accountsView());
+  const row = document.querySelector('li.award');
+  assert.equal(row.classList.contains('section-off'), true);
+  row.click();
+  assert.equal(row.classList.contains('section-off'), false, 'before the save comes back');
+  ui.editing = null;
 });

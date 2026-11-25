@@ -61,6 +61,8 @@ test("each Chase card shows its name and ending, and the total leaves out a card
   assert.match(total, /38,442/, '1,250 + 36,842 + 300 + 50, without the 999 of the card gone');
   // Listed by ending.
   assert.deepEqual(names, ['Freedom Flex', 'Freedom Unlimited', 'Sapphire Preferred', 'Freedom', null]);
+  assert.deepEqual([...view.querySelectorAll('.group-cards [data-account-menu]')].map((button) => button.dataset.accountMenu), ['chase:1111'],
+    'only the card gone from its list has a menu: to delete it');
   assert.deepEqual(lines, ['Freedom Flex 尾号 0075 1,250', 'Freedom Unlimited 尾号 1111 已不在列表', 'Sapphire Preferred 尾号 2468 36,842',
     'Freedom 尾号 6004 300', '尾号 7777 50']);
 });
@@ -152,7 +154,7 @@ test("a sign-in's cards choose what they show together, from the group's menu: e
     document.body.replaceChildren(view);
     ui.openMenu = groupKey;
     placeAccountMenu();
-    assert.deepEqual([...document.querySelectorAll('.account-menu button')].map((b) => b.textContent), ['调整显示内容', '登录另一个账户', '删除这组卡']);
+    assert.deepEqual([...document.querySelectorAll('.account-menu button')].map((b) => b.textContent), ['调整显示内容 · 已关 2 项', '登录另一个账户', '删除这组卡']);
     ui.openMenu = null;
     placeAccountMenu();
 

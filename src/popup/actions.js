@@ -236,10 +236,13 @@ export async function deleteAccounts(accountKeys) {
   });
 }
 
-// Show a part of an account's card or turn it off (lib/sections.js).
-export async function setSectionShown(accountKey, section, shown) {
+// Show a part of an account's card or turn it off (lib/sections.js). settle: how long the popup waits
+// before it is drawn again, so the part's fade is not cut short (views/account.js); the save is sent
+// at once.
+export async function setSectionShown(accountKey, section, shown, settle = 0) {
   await attempt(null, async () => {
-    const res = await send({ type: 'setSectionShown', accountKey, section, shown });
+    const [res] = await Promise.all([send({ type: 'setSectionShown', accountKey, section, shown }),
+      new Promise((resolve) => { setTimeout(resolve, settle); })]);
     if (!res?.ok) throw new Error(res?.error || t('没能保存。'));
   });
 }

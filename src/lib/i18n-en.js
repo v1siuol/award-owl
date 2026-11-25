@@ -494,6 +494,7 @@ export const EN = {
   '页面没写过期日': 'No expiry on the page',
   '删除 {what} 的本地数据？': "Delete {what}'s data saved in this browser?",
   '调整显示内容': 'Choose what to show',
+  '调整显示内容 · 已关 {n} 项': 'Choose what to show · {n} off',
   '本季进度': "This quarter's progress",
   '每月额度': 'Monthly credits',
   '显示{name}': 'Show {name}',

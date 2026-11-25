@@ -84,7 +84,7 @@ Each account shows this year's qualifying progress as bars with a tick per tier,
 
 ### Show only what you care about
 
-A card's **… › Choose what to show** gives each part of the card a switch: points, each balance, status progress, a quarter's progress, the award list. What you turn off stays in its place, faded, until you click **Done**; then it's off the card, the summary, the toolbar count, reminders and the CSV export. It's still read and kept, so turning it back on shows it at once. Everything is shown until you turn it off. A Chase, BofA or Discover sign-in's cards are chosen together from the group's **…**, each card on its own: a Freedom Flex's 5% bar, a Sapphire Preferred's hotel credit.
+A card's **… › Choose what to show** lets you click any part of the card to turn it off or on: points, each balance, status progress, a quarter's progress, the award list (a row in it turns the part it belongs to). A small check at the part's left shows which are on, and nothing on the card moves. What you turn off stays in its place, faded, until you click **Done**; then it's off the card, the summary, the toolbar count, reminders and the CSV export. It's still read and kept, so turning it back on shows it at once. Everything is shown until you turn it off. A Chase, BofA or Discover sign-in's cards are chosen together from the group's **…**, each card on its own: a Freedom Flex's 5% bar, a Sapphire Preferred's hotel credit.
 
 <table>
   <tr>
