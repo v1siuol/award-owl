@@ -85,6 +85,8 @@ const CURRENCY = 'USD|CAD|AUD|NZD|MXN|EUR|GBP';
 const AMOUNT = new RegExp(`^(?:(${CURRENCY})\\s*)?((?:US|CA|C|A|NZ|MX)?\\$|€|£)?\\s*(${NUMBER}(?:\\.\\d{2})?)(?:\\s*(${CURRENCY}))?$`, 'i');
 const CREDIT_CARD = /\sclass=["'][^"']*_card-container_[^"']*["']/i;
 
+// Not yet checked live with credits: Trip Credit and Flight Credit cards are read as the fixture
+// lays them out (amount, deadline). Check the fields on an account that holds some.
 function readTravelCredits(html) {
   const heading = htmlElements(html, /\sclass=["'][^"']*_travel-credit-header_[^"']*["']/i).next().value;
   if (!heading) return null;

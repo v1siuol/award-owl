@@ -168,6 +168,9 @@ function lastEligibleActivity(source, lines, today) {
   return latest;
 }
 
+// Not yet checked live with rewards: the account tested had none, so the Current rewards dialog
+// (free nights and their dates) is read as the fixture lays it out. Check it on an account that
+// holds some.
 function currentRewards(source, completeOverview) {
   // Used reward cards can remain on the overview after the current rewards section disappears.
   for (const used of htmlElements(source, /\s(?:data-testid=["']rewards-used["']|id=["']tab-panel-usedRewards["'])/i)) {

@@ -12,6 +12,11 @@ import { decodeEntities, htmlElements, htmlToLines } from './text.js';
 //   - a spending goal: "Brilliant Earned Choice Award", progress 1139.57 of 60000, "$1,139 spent",
 //     "$58,861 to go" (a calendar year).
 // Only the card in the switcher is read: another card is read once the user picks it there.
+// Not yet done: every card in one refresh. Checked (November 2026, on a sign-in with one card): the
+// pages take ?account_key= (32 characters; the navigation links carry only the current card's), and
+// the card picked is held in the server's session (UpdateUserSession); the switcher's options are
+// [role=option] with id combo-<product id>, not an account_key. A sign-in with two cards is needed
+// to see where the other cards' account_key come from and whether a URL alone switches cards.
 const origin = 'https://global.americanexpress.com';
 const BENEFITS = '/card-benefits/view-all';
 const benefitsUrl = origin + BENEFITS;

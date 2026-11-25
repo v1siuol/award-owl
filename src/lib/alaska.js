@@ -150,6 +150,9 @@ function readCertificates(source, { title, emptyTestId, upgrade = false }) {
   return awards;
 }
 
+// Not yet checked live with money or certificates in the Wallet: the funds rows and the upgrade and
+// discount / companion sections are read as the empty Wallet and the fixture lay them out. Check
+// the fields on an account that has a balance and some certificates.
 function readWallet(source) {
   const funds = readFunds(source);
   const upgrade = readCertificates(source, { title: /^upgrade certificates$/i, emptyTestId: 'no-vouchers', upgrade: true });

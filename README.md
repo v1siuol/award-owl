@@ -61,7 +61,7 @@
      - Wallet：选中的是 Bilt 卡时（「Bilt Palladium Card •••• 1234」到「Your card multipliers」之间），读它「Recent activity」里最近一笔消费的日期；还款、退款、credit 不算。只取日期，商户、金额、余额、账单一律不读、不存。轮播里选中的是别的关联卡时不读。
      - Rewards Activity：积分转出或兑换（「-10,000 pts」）都算；赚分只算用卡消费和房租（「2X Points on All Transactions」「+240 pts」），餐厅、Lyft、推荐等合作方送的积分不算。只列最近 14 天。
      - 两页读到的日期取较晚的那个。没看到这类记录时沿用上次的日期。
-   - Bilt Cash 从 2026 年 10 月起按每笔赚到的月份 + 12 个月到期、先用旧的，但网页上没有分批明细，所以只记余额，不提醒到期。
+   - Bilt Cash 从 2026 年 10 月起按每笔赚到的月份 + 12 个月到期、先用旧的，但网页上没有分批明细（只有 Bilt App 的 Wallet 里有），所以只记余额，不提醒到期。卡片上 Bilt Cash 金额下面写「到期日在 App 里」，悬停可看原因；余额为 0 时不写。
    **Chase Ultimate Rewards**：在「设置 › 网站」启用 Chase，点「一键抓取」。插件一次读取账户列表（`/account-selector`）中各张卡的积分，按卡尾号分别保存。Chase 直接打开积分首页（`/home`）时，插件会展开 **Choose account**、读取列表余额，然后关闭自己展开的列表。只有列表里的每张卡都读到可用积分后才保存。
 
    **Chase Travel 酒店额度（Sapphire Preferred）**：权益在 chase.com 主站，不在 Ultimate Rewards 网站，所以 Chase 的读取权限包括 `secure.chase.com`（访问时刷新只在 Ultimate Rewards 网站上生效，不会在 chase.com 的网银页面运行）。读完卡片列表后，插件用这张卡的账户编号（只在这次刷新里用，不保存）打开它的 **Card benefits** 页。账户编号来自列表里这张卡的链接；Chase 选过卡以后，卡片列表会直接转到那张卡的首页，那里的选卡面板只有单选按钮、没有链接，这时其他卡的编号从 Chase 自己页面用的账户列表（`/rest/common/other-accounts`，只取编号和尾号）里拿，当前这张卡的编号从它首页上的链接里拿。打开后点开「$100 annual Chase Travel hotel credit」（chase.com 直接显示了额度详情时就不用点），读本年度已得 / 总额和年度结束日（「statement closing date on 7/28/2027」；只有「Renews 7/2027」时按那个月最后一天算）。chase.com 的页面一直在变动，所以权益卡片一出现就点开、额度详情一出现就读，不等页面静下来。额度按开卡周年计。已用完时到年度结束前不再读；没用完时每 7 天读一次（只有通过 Chase Travel 订酒店才会变）；过了年度结束日再读一次新年度。卡片上这张卡下面显示「Chase Travel 酒店额度」、剩余时间小标和已得 / 总额，没用完的部分进入到期汇总和提醒（「重置 2027-07-28」）。刷新结果里会写出这张卡的额度：还有剩余时写「新增 / 变化」，用完时写「Chase Travel 酒店额度已用完（$100.00 / $100.00，2027-07-28 重置）」；Freedom 的季度进度也会写（「2026 Q4 季度 5% 返现 $40.00 / $75.00」）。Chase、BofA、Discover 有几张卡时，每行前面写卡名和尾号（「Sapphire Preferred 尾号 2468 …」）。chase.com 要求重新登录时这一步报「需要登录」。
@@ -225,6 +225,12 @@ python3 -m http.server 8765    # 然后打开 http://127.0.0.1:8765/dev/preview.
 - 用页码翻页（1、2、3 / Next）的列表不会自动翻。
 - 后台标签页不渲染画面，所以用 `IntersectionObserver` 做的懒加载在后台标签页里不会触发（监听 scroll 事件的懒加载可以）；打开页面时的自动抓取不受影响。
 - Hyatt 改版后解析可能失效。
+
+## 免责声明
+
+- 本项目仅供学习和研究，与 Hyatt、Marriott、Hilton、IHG、United、Delta、American Airlines、Alaska Airlines、Bilt、Chase、Discover、Bank of America、American Express 等公司无关，也未获得它们的授权或认可。
+- 插件只读取你自己在浏览器里已登录的页面，数据只存在本机，不上传任何地方。但它会替你打开和读取网站页面，**无法保证不会触发网站的风控，或导致账户被限制、封禁**。使用前请自行判断风险。
+- 读到的积分、券、额度和到期日可能因网站改版或解析错误而不准确，一切以官网为准；插件没提醒或提醒错了造成的损失（比如积分或券过期），作者不承担责任。
 
 ## 许可证
 

@@ -138,6 +138,8 @@ function entryFrom(lines) {
   };
 }
 
+// Not yet checked live with certificates: Companion Certificate and eCredit rows are read as the
+// fixture lays them out (amount, currency, deadline). Check the fields on an account that holds some.
 function awardsFrom(source) {
   const wallet = htmlElements(source, /^<idp-edoc-ecert\b/i).next().value;
   const main = htmlElements(source, /^<main\b/i).next().value;

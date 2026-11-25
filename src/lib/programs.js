@@ -27,7 +27,8 @@ import { boa } from './boa.js';
 //              "Sign In / Join" when not.
 //
 // Optional hooks, so shared code never asks which program it is looking at:
-// balances:       money or counts kept under record.credits besides the points balance
+// balances:       money or counts kept under record.credits besides the points balance; expiryNote:
+//                 { text, tip } under a non-zero balance whose expiry the site does not show
 //                 ({ key, label, changeLabel?, exportType, money?, entriesCoverBalance? }).
 // tracksPoints:   false for cards that only track quarterly cashback, with no points box.
 // openTabBalance: read the points balance from an account page the user already has open when
@@ -328,7 +329,12 @@ const bilt = {
   signedIn: { selector: 'a[href="/rewards/activity"], a[href="/account/status-tracker"]' },
   parse: parseBiltPage,
   tracksAwards: false,
-  balances: [{ key: 'biltCash', label: 'Bilt Cash', exportType: 'bilt-cash-balance', money: true }],
+  // Bilt Cash expires batch by batch, but bilt.com shows only the total: the card says where the
+  // dates are (expiryNote) instead of reminding of none.
+  balances: [{ key: 'biltCash', label: 'Bilt Cash', exportType: 'bilt-cash-balance', money: true, expiryNote: {
+    text: '到期日在 App 里',
+    tip: 'Bilt Cash 每笔在获得后第 12 个月的月底到期。bilt.com 网页只显示总额，不列每笔的到期日（Bilt App 的 Wallet 里有），所以插件不提醒 Bilt Cash 到期，请在 App 里查看。',
+  } }],
   inferredNote: (lastActivity) => `最近一次账户活动 ${lastActivity} + 18 个月。只算交房租、Bilt 卡消费、兑换或转出积分、Bilt 抽奖；合作方送的积分不算。`,
   inactivityRule: '连续 18 个月没有账户活动（交房租、Bilt 卡消费、兑换或转出积分），积分才会过期',
   pointsNote: 'Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点卡片上的刷新图标会按最近的消费、转点和兑换推算。',

@@ -207,6 +207,9 @@ function accountFrom(locators, lines) {
 
 // Only rows that moved points count as activity. A free-night redemption ("Night Redeemed 1")
 // or an award stay that earned 0 points is left out, so the inferred date errs early, never late.
+// Not yet handled: gifting an award also counts as activity under the World of Hyatt terms
+// ("Loss of Points" › Inactivity, item 4), but moves no points. How such a row looks in Account
+// Activity has not been seen; once it has, count it here.
 const POINTS_LABEL = /^(?:base |bonus )?points?$|^积分$|^積分$/i;
 const SIGNED_AMOUNT = /^[+\-−]?\s*\d[\d,]*$/;
 const EXPLICIT_CHANGE = /^[+\-−]\s*\d[\d,]*$/; // "+1,250" / "-25,000": a sign means a points change

@@ -70,13 +70,18 @@ function balanceStat(acc, program, label = program?.balanceLabel || '积分') {
 }
 
 // The program's other balances (program.balances). A balance made of a single dated entry is
-// already listed below with its date.
+// already listed below with its date. One whose expiry the site does not show says where it is
+// (expiryNote), under a balance that has something to expire.
 function balanceStats(acc) {
   return extraBalances(acc)
     .filter(({ entriesCoverBalance: covered, credit }) => !(covered && credit.entries?.length === 1 && entriesCoverBalance(credit)))
-    .map(({ label, money, balance, credit }) => h('div', null,
+    .map(({ label, money, balance, credit, expiryNote }) => h('div', null,
       h('dt', null, label, staleMark(credit.capturedAt)),
-      h('dd', null, money ? shownMoney(balance) : shownNumber(balance))));
+      h('dd', null, money ? shownMoney(balance) : shownNumber(balance)),
+      expiryNote && (money ? balance.amount : balance) > 0
+        ? h('div', { class: 'expiry' }, h('span', { class: 'line' },
+          h('span', { class: 'unknown info', 'data-tip': expiryNote.tip }, expiryNote.text)))
+        : null));
 }
 
 // Small boxes share one row (two or three columns, by how many there are); wide ones follow.

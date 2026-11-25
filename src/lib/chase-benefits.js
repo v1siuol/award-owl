@@ -12,6 +12,9 @@ import { htmlElements, htmlToLines } from './text.js';
 // date on 7/28/2027. …", "$100/$100", "Redeemed", "Renews 7/2027". The credit is per account
 // anniversary year; the closing date is when the next year starts.
 // The detail shows no card ending: the card is the one whose account index opened the page.
+// Not yet seen live: a credit not used up. Only a Redeemed one has been checked; the tests' "In
+// progress" ("$40 of $100 earned", "$40/$100") is made up. Check its wording on a card that has
+// some of the credit left.
 const ORIGIN = 'https://secure.chase.com';
 const DASHBOARD = '/web/auth/dashboard';
 export const CHASE_BENEFITS_ORIGIN = `${ORIGIN}/*`;

@@ -96,6 +96,18 @@ test("an airline's or hotel's card copies the whole member number by its own but
   }
 });
 
+test('Bilt Cash says its dates are in the App, since the site shows none; not under a zero balance', () => {
+  const bilt = (amount) => account('bilt', '12345', { programName: 'Bilt Rewards', credits: { biltCash: { balance: { amount, currency: 'USD' }, capturedAt: AT } } });
+  for (const [amount, note] of [[12.4, true], [0, false]]) {
+    ui.dashboard = { ...buildDashboard({ 'bilt:12345': bilt(amount) }, normalizeSettings({ syncPrograms: ['bilt'] }), TODAY), today: TODAY };
+    const card = show(accountsView()).querySelector('article.account');
+    const box = [...card.querySelectorAll('.stats > div')].find((stat) => stat.querySelector('dt')?.textContent.startsWith('Bilt Cash'));
+    const line = box?.querySelector('.expiry .info') ?? null;
+    assert.equal(line?.textContent ?? null, note ? '到期日在 App 里' : null, `balance ${amount}`);
+    if (note) assert.match(line.dataset.tip, /第 12 个月的月底到期.*不提醒 Bilt Cash 到期/);
+  }
+});
+
 test('hidden numbers: no member endings, accounts of one site told apart as 账户 1 / 2, and a batch of PlusPoints is a balance', () => {
   const united = account('united', '23456', { programName: 'United MileagePlus', credits: { plusPoints: { balance: 80, capturedAt: AT,
     entries: [{ id: 'p', type: 'plus-points', label: 'PlusPoints', quantity: 40, expiresAt: '2027-01-31' }] },
