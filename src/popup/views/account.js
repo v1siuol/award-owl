@@ -59,7 +59,9 @@ function expiryLines(p, program, tier) {
       timeLeft(p.expiresAt) ? line(timeLeft(p.expiresAt)) : null,
     ];
   }
-  return [line(h('span', { class: 'unknown info', 'data-tip': program?.pointsNote || t('还没读到过期日。') }, t('有效期未知')))];
+  // Hover only where the program says why ("有效期未知" says the rest).
+  const note = program?.pointsNote;
+  return [line(h('span', { class: `unknown${note ? ' info' : ''}`, 'data-tip': note || null }, t('有效期未知')))];
 }
 
 // The balance box: the number, and under it how long the points last.
@@ -282,13 +284,15 @@ function awardView(a, off = false) {
   const when = a.expiresAt ? `${t(a.deadlineLabel || '到期')} ${a.expiresAt}` : a.expiresText || t('页面没写过期日');
   const { name, value } = shownReward(a);
   const expired = a.urgency === 'expired';
+  const dateShown = Boolean(a.deadlineLabel || !a.expiresAt || expired);
   return h('li', { class: `award ${a.urgency}${off ? ' section-off' : ''}`, 'data-id': a.id },
     h('div', { class: 'award-main' },
       h('span', { class: `award-label${a.details?.length ? ' info' : ''}`, 'data-tip': a.details?.join('\n') || null },
         name, value ? h('b', { class: 'award-value' }, ` ${value}`) : null),
-      a.deadlineLabel || !a.expiresAt || expired ? h('span', { class: 'award-date' }, when) : null,
+      dateShown ? h('span', { class: 'award-date' }, when) : null,
     ),
-    h('span', { class: 'badge', 'data-tip': a.expiresAt ? when : null }, badgeText(a)),
+    // The date on hover, unless it is written right there.
+    h('span', { class: 'badge', 'data-tip': dateShown ? null : when }, badgeText(a)),
   );
 }
 
@@ -609,8 +613,8 @@ function otherAccountView(login) {
 // memberNumberOf), copied by a small button after its ending; the card still shows the ending only.
 // The button is its own small target, not the ending itself, so a stray click on the card does not
 // replace what the user had copied: the popup cannot put that back without the permission to read
-// the clipboard, which Chrome words as reading everything the user copies. The hint says it worked.
-const copyTip = () => t('复制完整会员号');
+// the clipboard, which Chrome words as reading everything the user copies. Its icon says what it
+// does, so it has no hover text; a hint says it worked.
 // Where the async clipboard is refused (a page without the permission), the older copy of a
 // selection, from a field put in and taken out at once; focus goes back to the button.
 function copyBySelection(text, back) {
@@ -631,7 +635,7 @@ function copyMemberButton(acc) {
   if (!number || ui.masked) return null;
   const label = t('复制 {name} 完整会员号', { name: acc.programName });
   const button = h('button', {
-    type: 'button', class: 'ghost icon-button copy-member', 'aria-label': label, 'data-tip': copyTip(),
+    type: 'button', class: 'ghost icon-button copy-member', 'aria-label': label,
     onclick: async () => {
       const copied = await navigator.clipboard.writeText(number).then(() => true, () => copyBySelection(number, button));
       button.replaceChildren(icon(copied ? 'check' : 'copy'));
@@ -643,9 +647,8 @@ function copyMemberButton(acc) {
         button.replaceChildren(icon('copy'));
         button.classList.remove('copied');
         button.setAttribute('aria-label', label);
-        button.dataset.tip = copyTip();
-        if (button.matches(':hover, :focus-visible')) flashTip(button, copyTip());
-        else hideTip();
+        delete button.dataset.tip;
+        hideTip();
       }, COPIED_MS);
     },
   }, icon('copy'));

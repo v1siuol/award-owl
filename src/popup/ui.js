@@ -22,8 +22,6 @@ export const ui = {
   savingPrograms: false,
   masked: false,
   debugLog: null, // the debug log text while it is shown in settings
-  pageOutline: null, // the current page's structure while it is shown in settings (views/settings.js)
-  outlineHelp: null, // { note?, pages?, grant? }: where to look for it, from the same request
   openMenu: null, // account key whose "…" menu is open
   editing: null, // account key whose card is in edit mode, choosing its parts (views/account.js)
   summaryAccounts: null, // while a card is edited: the accounts the summary at the top keeps showing

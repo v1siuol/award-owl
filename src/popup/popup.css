@@ -200,6 +200,7 @@ button.link.quiet:not(:disabled):hover { color: var(--text); opacity: 1; }
 button.row-button { width: 100%; border-radius: 0; justify-content: flex-start; font-size: 13px; color: var(--accent); }
 button.row-button.destructive { color: var(--critical); }
 button.row-button:hover { background: var(--fill); }
+button.row-button .row-value { margin-left: auto; }
 .list-row.action { justify-content: stretch; padding-block: 10px 12px; }
 .list-row.action button.primary { flex: 1; }
 
@@ -239,10 +240,6 @@ button.row-button:hover { background: var(--fill); }
 .notify-check > div:not(.row) { display: grid; gap: 8px; }
 .notify-steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .notify-check .row { gap: 12px; }
-
-/* Where to get a page's structure: the pages AwardOwl reads, as links. */
-.outline-help > div { display: grid; gap: 6px; }
-.outline-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
 
 /* The start card: numbered steps, the site switches under the first. */
 .step-note { display: block; margin-top: 2px; line-height: 1.4; }

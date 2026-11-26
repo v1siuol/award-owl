@@ -1,15 +1,18 @@
-// The settings page: which sites to sync, automatic refresh, reminders, appearance, the debug log
-// and the data. Every change is saved as it is made; there is no save button.
+// The settings page: which sites to sync, automatic refresh, reminders, appearance, the debug log,
+// the data and a link to the code on GitHub. Every change is saved as it is made; there is no save
+// button.
 
 import { logFilename } from '../../lib/debug-log.js';
-import { ALL_ORIGINS, PROGRAMS, programById } from '../../lib/programs.js';
+import { ALL_ORIGINS, PROGRAMS } from '../../lib/programs.js';
 import { clearAll, exportAs, revokePermissions, saveSettings } from '../actions.js';
 import { group, h } from '../dom.js';
-import { requestHostPermission, siteNames } from '../permissions.js';
-import { LANGUAGES, THEMES, applyTheme, refresh, render, report, savedTheme, send, setLanguagePref, showError, ui, writePref } from '../ui.js';
+import { siteNames } from '../permissions.js';
+import { LANGUAGES, THEMES, applyTheme, render, report, savedTheme, send, setLanguagePref, showError, ui, writePref } from '../ui.js';
 import { notifySettingsRows } from './notifications.js';
 import { programSwitches } from './programs.js';
 import { t } from '../../lib/i18n.js';
+
+const REPO_URL = 'https://github.com/v1siuol/award-owl';
 
 // The debug log: shown in a read-only box before copying, so the user sees exactly what leaves.
 async function loadDebugLog() {
@@ -104,45 +107,6 @@ function debugLogView() {
     }
     render();
   };
-  // The page structure: shown in full first, copied only from there, so the user sees what leaves.
-  // Also where to look: the pages AwardOwl reads, or the permissions it lacks (outlineHelp).
-  const toggleOutline = async () => {
-    ui.outlineHelp = null;
-    try {
-      if (ui.pageOutline != null) ui.pageOutline = null;
-      else {
-        const res = await send({ type: 'pageOutline' });
-        ui.outlineHelp = res?.pages || res?.grant ? { note: res.note, pages: res.pages, grant: res.grant } : null;
-        if (!res?.ok) throw new Error(res?.error || t('读不到页面结构。'));
-        ui.pageOutline = res.text;
-        ui.notice = null;
-      }
-    } catch (err) {
-      showError(err, 'debug');
-    }
-    render();
-  };
-  const grantForOutline = async (programs) => {
-    // The request must be the first thing awaited, while the click still counts as the user's.
-    const granted = await requestHostPermission(programs).catch(() => false);
-    ui.outlineHelp = null;
-    report(granted ? 'ok' : 'warn', granted ? t('已授予权限。再点一次「查看当前页面结构」。') : t('没有授予权限。'), 'debug');
-    await refresh().catch(() => render());
-  };
-  const help = ui.outlineHelp;
-  const grantPrograms = (help?.grant || []).map(programById).filter(Boolean);
-  const helpView = help && h('div', { class: 'list-row outline-help' }, h('div', null,
-    help.note ? h('p', { class: 'muted small' }, help.note) : null,
-    help.pages?.length ? h('div', { class: 'outline-pages' }, help.pages.map((page) =>
-      h('button', { type: 'button', class: 'link', onclick: () => chrome.tabs.create({ url: page.url }) }, t('打开 {page}', { page: page.label })))) : null,
-    grantPrograms.length
-      ? h('button', { type: 'button', class: 'secondary', onclick: () => grantForOutline(grantPrograms) }, t('授予 {sites} 的读取权限', { sites: siteNames(grantPrograms) }))
-      : null));
-  const copyOutline = async () => {
-    if (await copyText(ui.pageOutline)) report('ok', t('已复制页面结构。'), 'debug');
-    else report('warn', t('没能直接复制。请在框里全选后按 ⌘C（Windows 上按 Ctrl+C）复制。'), 'debug');
-    render();
-  };
   return group({ title: t('诊断信息'), note: noticeView('debug') },
     h('div', { class: 'list-row' },
       h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.debugLog != null), onclick: toggle },
@@ -157,17 +121,6 @@ function debugLogView() {
     ui.debugLog != null
       ? h('div', { class: 'list-row' },
         h('textarea', { class: 'debug-log', readonly: true, rows: 10, 'aria-label': t('调试日志'), spellcheck: 'false' }, ui.debugLog))
-      : null,
-    h('div', { class: 'list-row' },
-      // How to use it is in the hover text: the page itself, then this button.
-      h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.pageOutline != null), onclick: toggleOutline,
-        'data-tip': ui.pageOutline == null ? t('数据读错时，在出问题的那一页打开插件再点。只含标签，文字只留形状（字母变 a、数字变 9）') : null },
-        ui.pageOutline == null ? t('查看当前页面结构') : t('收起页面结构')),
-      ui.pageOutline != null ? h('button', { type: 'button', class: 'link', onclick: copyOutline }, t('复制')) : null),
-    helpView,
-    ui.pageOutline != null
-      ? h('div', { class: 'list-row' },
-        h('textarea', { class: 'debug-log page-outline', readonly: true, rows: 12, 'aria-label': t('页面结构'), spellcheck: 'false' }, ui.pageOutline))
       : null,
   );
 }
@@ -236,5 +189,9 @@ export function settingsView() {
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('csv', 'data') }, t('导出 {format}', { format: 'CSV' }) + masked),
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('json', 'data') }, t('导出 {format}', { format: 'JSON' }) + masked),
       h('button', { type: 'button', class: 'list-row row-button destructive', onclick: () => clearAll('data') }, t('清空所有数据'))),
+    // Where the code is: the README, the privacy policy and issues.
+    group({},
+      h('button', { type: 'button', class: 'list-row row-button', onclick: () => chrome.tabs.create({ url: REPO_URL }) },
+        'GitHub', h('span', { class: 'row-value' }, REPO_URL.replace('https://github.com/', '')))),
   );
 }

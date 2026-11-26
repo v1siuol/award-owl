@@ -26,8 +26,6 @@ applyTheme(savedTheme());
 function go(page) {
   ui.page = page;
   ui.debugLog = null;
-  ui.pageOutline = null;
-  ui.outlineHelp = null;
   ui.notice = null;
   ui.notifyCheck = null;
   render();

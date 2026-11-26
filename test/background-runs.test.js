@@ -21,7 +21,7 @@ import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS } from '../src/lib/programs.js';
 
 import {
-  BOA_CARD, DISCOVER_CARD, PAGES, REDIRECTS, USER_TAB, activate, blockedOn, boaCardLink, boaRewardsPage, cleared, fake, fixture, injections, leavesTo, linksOn,
+  BOA_CARD, DISCOVER_CARD, PAGES, REDIRECTS, USER_TAB, blockedOn, boaCardLink, boaRewardsPage, cleared, fake, fixture, injections, leavesTo, linksOn,
   local, movesOn, notifications, openedOn, readAll, reset, send,
   session, tabs,
 } from '../test-support/fake-chrome.js';
@@ -469,48 +469,6 @@ test('award diagnostics distinguish keeping old awards from clearing them (Hilto
     assert.doesNotMatch(text, new RegExp(`hilton:54321|${future}|Hilton Free Night Reward|还没读到券`));
   } finally {
     PAGES[HILTON.overviewUrl] = original;
-  }
-});
-
-test('the page outline comes from the supported site the user is looking at', async () => {
-  activate(USER_TAB.id);
-  const other = await send({ type: 'pageOutline' });
-  assert.match(other.error, /不是插件读取的网站/);
-  assert.ok(other.pages.some(({ label, url }) => label === 'World of Hyatt · My Awards' && url === HYATT.awardsUrl), 'it lists the pages to open');
-
-  const tab = { id: fake.nextTab++, url: HYATT.awardsUrl, status: 'complete', active: false };
-  tabs.set(tab.id, tab);
-  activate(tab.id);
-  try {
-    const res = await send({ type: 'pageOutline' });
-    assert.deepEqual([res.ok, res.program, res.note], [true, 'hyatt', undefined]);
-    assert.match(res.text, /^AwardOwl 页面结构（不含文字内容） · hyatt · 版本 0\.2\.0\n/);
-
-    // Another Hyatt page: the outline, and which pages the reads use.
-    tab.url = 'https://www.hyatt.com/loyalty/en-US';
-    const loyalty = await send({ type: 'pageOutline' });
-    assert.equal(loyalty.ok, true);
-    assert.match(loyalty.note, /这一页不是插件读取的页面/);
-    assert.deepEqual(loyalty.pages.map(({ label }) => label), ['World of Hyatt · My Awards', 'World of Hyatt · Account Activity', 'World of Hyatt · Account Overview']);
-
-    // Chase: any page of its rewards site gives an outline; its sign-in host asks to sign in first.
-    tab.url = 'https://ultimaterewardspoints.chase.com/travel';
-    const chase = await send({ type: 'pageOutline' });
-    assert.deepEqual([chase.ok, chase.program], [true, 'chase']);
-    assert.deepEqual(chase.pages.map(({ url }) => url), [CHASE.selectorUrl]);
-    tab.url = 'https://secure01ea.chase.com/web/auth/';
-    assert.match((await send({ type: 'pageOutline' })).error, /先登录/);
-
-    // Without the permission Chrome hides the tab's address: say so, and which permissions to grant.
-    tab.url = undefined;
-    fake.hostGranted = false;
-    const hidden = await send({ type: 'pageOutline' });
-    assert.match(hidden.error, /还没有读取这些网站的权限/);
-    assert.ok(hidden.grant.includes('hyatt'));
-  } finally {
-    fake.hostGranted = true;
-    tabs.delete(tab.id);
-    activate(USER_TAB.id);
   }
 });
 

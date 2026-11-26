@@ -100,7 +100,7 @@ export async function startChaseLogin(currentPage = false, expect = null, anothe
   if (read?.otherAccount) return { ok: false, error: read.error };
   if (read?.ok) return { ok: true };
   const why = read ? read.error || t('这一页没读到可用积分。') : t('页面还在加载，稍等再点一次。');
-  return { ok: false, error: read ? sentences([why, t('如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。')]) : why };
+  return { ok: false, error: read ? sentences([why, t('如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志发给开发者。')]) : why };
 }
 
 // tabId: only the wait in that tab (it was closed); without one the user called the wait off.

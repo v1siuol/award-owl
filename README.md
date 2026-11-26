@@ -133,7 +133,7 @@ Every six hours AwardOwl checks what's due, at 180, 60 and 7 days before by defa
 - Light, dark or system appearance.
 - Your own card order: drag the handle, or use the arrow keys.
 - Export everything as CSV or JSON.
-- A debug log with no personal data, and a page-structure view (tags only, text reduced to its shape) to help fix a parser when a site changes.
+- A debug log with no personal data, ending with the structure of each page read (tags only, text reduced to its shape), to help fix a parser when a site changes.
 
 ## Privacy
 
@@ -157,7 +157,7 @@ sh scripts/screenshots.sh        # regenerate docs/images (needs the server abov
 
 **Text.** The interface is written in Chinese and translated through `t()` ([`src/lib/i18n.js`](src/lib/i18n.js)) from [`src/lib/i18n-en.js`](src/lib/i18n-en.js). `test/i18n.test.js` fails when a Chinese string has no English.
 
-**When a site changes.** Sign in, open the page that reads wrong, then **Settings › Diagnostics › Show this page's structure**. Compare it with the parser, add the new outline under `test/fixtures/outlines/`, and fix.
+**When a site changes.** Refresh the site, then **Settings › Diagnostics › Copy**: the log ends with the structure of each page the read reached, as it was right after the read, read or not. Compare it with the parser, add the new outline under `test/fixtures/outlines/`, and fix.
 
 <details>
 <summary>Project layout</summary>

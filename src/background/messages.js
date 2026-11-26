@@ -4,8 +4,6 @@
 import { todayISO } from '../lib/dates.js';
 import { CHASE } from '../lib/chase.js';
 import { formatLog, outlineEntries, settingsChanges } from '../lib/debug-log.js';
-import { programForOrigin, syncablePrograms } from '../lib/programs.js';
-import { pageOutline } from '../page/read-page.js';
 import { toCSV, toJSON } from '../lib/export.js';
 import { maskRecords } from '../lib/mask.js';
 import { onPageVisit, syncVisitScript } from './auto.js';
@@ -14,7 +12,7 @@ import { armLogin, cancelLogins, disarmLogin, pruneLogins, readLoginNow, startLo
 import { clearLog, logChange, logEvent, readLog, readPageOutlines } from './debug.js';
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
-import { clearStorage, dashboardData, exclusive, hasHostPermission, loadSettings, loadState, updateSettings } from './state.js';
+import { clearStorage, dashboardData, exclusive, loadSettings, loadState, updateSettings } from './state.js';
 import { languageLoaded, languageSettled as settledLanguage, t } from '../lib/i18n.js';
 
 const SETTING_KEYS = ['reminderDays', 'staleDays', 'autoCapture', 'notifications'];
@@ -48,45 +46,6 @@ async function debugEnv() {
     programs: settings.syncPrograms,
     autoCapture: settings.autoCapture,
     notifications: settings.notifications,
-  };
-}
-
-// The pages AwardOwl reads for these programs, for "open the page to check" links.
-const readPages = (programs) => programs.flatMap((program) =>
-  program.pages.map((page) => ({ program: program.id, label: `${program.name} · ${page.label}`, url: page.url })));
-
-// The structure of the supported site's page the user is looking at (the tab behind the popup),
-// without its text: for fixing a parser after the site changed (read-page.js pageOutline).
-// Besides the outline (or why there is none) it says where to look: the pages AwardOwl reads
-// (`pages`), and which site permissions are missing (`grant`), since Chrome hides the address of
-// a tab on a site AwardOwl may not read.
-async function outlineOfCurrentPage() {
-  const synced = syncablePrograms(await loadSettings());
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const program = programForOrigin(tab?.url);
-  if (!program) {
-    const missing = [];
-    for (const p of synced) if (!(await hasHostPermission(p.origins))) missing.push(p.id);
-    if (tab && tab.url == null && missing.length) {
-      return { ok: false, grant: missing,
-        error: t('插件看不到这个标签页是哪个网站：还没有读取这些网站的权限。授予权限后，再点一次「查看当前页面结构」。') };
-    }
-    // A sign-in page is usually on another host of the site (Chase's secure.chase.com): it cannot
-    // be read, and would not help either; the structure that matters is the signed-in page.
-    return { ok: false, pages: readPages(synced),
-      error: t('当前标签页不是插件读取的网站。网站要你登录的话，先登录，等页面显示出账户数据，再在那一页点开插件（登录页读不了，也用不上）。下面是插件读取的页面。') };
-  }
-  const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pageOutline }).catch(() => []);
-  const outline = injection?.result;
-  if (typeof outline !== 'string') return { ok: false, error: t('读不到这个页面的结构，刷新页面后再试。') };
-  const title = t('AwardOwl 页面结构（不含文字内容） · {program} · 版本 {version}', { program: program.id, version: chrome.runtime.getManifest().version });
-  const onReadPage = program.pages.some(({ matches }) => matches(tab.url));
-  return {
-    ok: true, program: program.id, text: `${title}\n${outline}`,
-    ...(!onReadPage && {
-      note: t('这一页不是插件读取的页面。{name} 读的是下面几页；数据不对时，登录后到出问题的那一页再复制。', { name: program.name }),
-      pages: readPages([program]),
-    }),
   };
 }
 
@@ -220,7 +179,6 @@ const handlers = {
     else await logChange(event, { ...fields });
     return { ok: true };
   },
-  pageOutline: () => outlineOfCurrentPage(),
   async clearDebugLog() {
     await clearLog();
     return { ok: true };

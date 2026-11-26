@@ -673,7 +673,7 @@ test('reading the Chase page in front answers with why nothing was read, and log
     const res = await send({ type: 'startChaseLogin', currentPage: true });
     assert.equal(res.ok, false);
     assert.match(res.error, /Chase 积分页面还没显示可用积分/);
-    assert.match(res.error, /复制调试日志和当前页面结构/);
+    assert.match(res.error, /复制调试日志发给开发者/);
     const { text } = await send({ type: 'debugLog' });
     assert.match(text, / page program=chase page=overview ok=false reason=balance-unavailable .*source=login-resume/);
     assert.match(text, / run\.start program=chase source=read-now\n.* run\.end program=chase result=balance-unavailable ms=\d+/s);

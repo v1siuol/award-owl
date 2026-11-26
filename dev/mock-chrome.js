@@ -311,25 +311,6 @@ const handlers = {
     ], { version: '0.2.0', chrome: '131', os: 'mac', programs: state.settings.syncPrograms }, outlines) };
   },
   clearDebugLog: () => ({ ok: true }),
-  // The preview has no site tab behind it: a short sample of what the outline looks like.
-  // ?outline=other: the tab is not a supported site; ?outline=hidden: no permission to see it.
-  pageOutline: () => params.get('outline') === 'other'
-    ? { ok: false, error: t('当前标签页不是插件读取的网站。网站要你登录的话，先登录，等页面显示出账户数据，再在那一页点开插件（登录页读不了，也用不上）。下面是插件读取的页面。'),
-      pages: PROGRAMS.filter((p) => state.settings.syncPrograms.includes(p.id))
-        .flatMap((p) => p.pages.map((page) => ({ program: p.id, label: `${p.name} · ${page.label}`, url: page.url }))) }
-    : params.get('outline') === 'hidden'
-      ? { ok: false, grant: ['hyatt'], error: t('插件看不到这个标签页是哪个网站：还没有读取这些网站的权限。授予权限后，再点一次「查看当前页面结构」。') }
-      : { ok: true, program: 'hyatt', text: [
-    t('AwardOwl 页面结构（不含文字内容） · {program} · 版本 {version}', { program: 'hyatt', version: '0.2.0' }),
-    'https://www.hyatt.com/profile/en-US/awards',
-    '<main>',
-    '  <div data-locator="points-balance">',
-    '    "9,999"',
-    '  <div class="award-card" data-locator="description">',
-    '    "Aaaa Aaaaa Aaaaa"',
-    '  <div data-locator="expiration">',
-    '    "Aaaaaaa Aaa 9, 9999"',
-  ].join('\n') },
   popupDiagnostic: (msg) => {
     console.log('[mock] diagnostic', msg.event, JSON.stringify(msg.fields));
     return { ok: true };
@@ -361,7 +342,7 @@ const handlers = {
       if (another && params.get('addread') === '1') setTimeout(() => addAnotherAccount(program), 1500);
     } else if (currentPage && params.get('chaseread') === 'fail') {
       await sleep(800);
-      return { ok: false, error: sentences([t('Chase 积分页面还没显示可用积分。'), t('如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志和当前页面结构发给开发者。')]) };
+      return { ok: false, error: sentences([t('Chase 积分页面还没显示可用积分。'), t('如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志发给开发者。')]) };
     } else {
       // "读取当前页" finishes the wait at once; otherwise Chase waits like the real one.
       await sessionSet({ chaseLogin: currentPage ? null : { status: 'waiting', tabId: 98, expiresAt: Date.now() + 600000,
