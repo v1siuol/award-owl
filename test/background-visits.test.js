@@ -458,6 +458,34 @@ test('signed out at the run, signed in at the visit: the overview visit goes on 
   }
 });
 
+test('a visit to the overview opens no background tab for an award list turned off', async () => {
+  await readAll();
+  const hyatt = () => Object.values(local.dump().records).find((r) => r.program === 'hyatt');
+  const long = '2019-06-01T00:00:00.000Z';
+  const { records } = local.dump();
+  Object.assign(records[hyatt().accountKey], { capturedAt: long, awardsCapturedAt: long, hidden: ['awards'] });
+  const { autoRefresh } = local.dump();
+  autoRefresh.hyatt = { ...autoRefresh.hyatt, lastAttemptAt: long, lastSuccessAt: long };
+  await local.set({ records, autoRefresh });
+  await send({ type: 'saveSettings', settings: { autoCapture: true } });
+  const mine = { id: fake.nextTab++, url: HYATT.overviewUrl, status: 'complete', active: true };
+  try {
+    tabs.set(mine.id, mine);
+    activate(mine.id);
+    const before = injections.length;
+    await tabEvent(mine.id, { status: 'complete' }, { ...mine });
+    for (let i = 0; i < 300 && hyatt().capturedAt === long; i += 1) await new Promise(setImmediate);
+    for (let i = 0; i < 50; i += 1) await new Promise(setImmediate);
+    assert.notEqual(hyatt().capturedAt, long, 'the overview is read in place');
+    assert.deepEqual(injections.slice(before).map(({ id }) => id), [mine.id], 'and nothing else: My Awards is off');
+  } finally {
+    tabs.delete(mine.id);
+    await tabRemoved(mine.id);
+    activate(USER_TAB.id);
+    await send({ type: 'saveSettings', settings: { autoCapture: false } });
+  }
+});
+
 test('two Hyatt accounts: a card whose account is not signed in waits for the switch, and reads only that one', async () => {
   await readAll();
   const onUpdated = tabEvent;

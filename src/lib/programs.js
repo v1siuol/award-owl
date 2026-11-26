@@ -7,9 +7,11 @@ import { boa } from './boa.js';
 //              account header; a refresh stops there if it fails (usually signed out).
 //              Optional per page: requiresOverviewMember, shouldVisit(record),
 //              returnsToAccount (a note when the site sends the tab back to
-//              an account page because this page has nothing to show), progressOnly (the page
-//              is read only for tier progress: skipped for an account whose progress the user
-//              turned off, sections.js), via(url) (an address the site may send the
+//              an account page because this page has nothing to show), parts (the parts of the
+//              card the page is read for: skipped for an account that turned them all off,
+//              sections.js; never on the first page, which says whose account it is), foreground
+//              (the page renders only in a visible tab: the run is made in front while a stored
+//              account still wants the page; background/capture.js readsInFront), via(url) (an address the site may send the
 //              tab to first, and leaves for the page by itself: the run waits a few seconds for
 //              the tab to move on before it reads).
 // followUp:    { page, label, pick({ read, parsed }), matches?, via?, open? }: pages a run reads after its first, in its
@@ -87,8 +89,9 @@ const hyatt = {
   isAccountPage: (url) => isAwardsPage(url) || isActivityPage(url) || isAccountOverviewPage(url),
   pages: [
     { page: 'awards', label: 'My Awards', url: HYATT.awardsUrl, matches: isAwardsPage },
-    { page: 'activity', label: 'Account Activity', url: HYATT.activityUrl, matches: isActivityPage },
-    { page: 'overview', label: 'Account Overview', url: HYATT.overviewUrl, matches: isAccountOverviewPage, progressOnly: true },
+    // Every profile page carries the balance: Account Activity is read for the points' expiry.
+    { page: 'activity', label: 'Account Activity', url: HYATT.activityUrl, matches: isActivityPage, parts: ['points'] },
+    { page: 'overview', label: 'Account Overview', url: HYATT.overviewUrl, matches: isAccountOverviewPage, parts: ['progress'] },
   ],
   // The account header renders before the lists, so wait for the list itself or its empty message.
   readOptions(url) {
@@ -187,11 +190,11 @@ const ihg = {
   isAccountPage: (url) => isIhgOverviewPage(url) || isIhgAwardsPage(url) || isIhgActivityPage(url) || isIhgProgressPage(url),
   pages: [
     { page: 'overview', label: 'Overview', url: IHG.overviewUrl, matches: isIhgOverviewPage },
-    { page: 'awards', label: 'Free Nights', url: IHG.freeNightsUrl, matches: isIhgAwardsPage, requiresOverviewMember: true },
+    { page: 'awards', label: 'Free Nights', url: IHG.freeNightsUrl, matches: isIhgAwardsPage, requiresOverviewMember: true, parts: ['awards'] },
     { page: 'progress', label: 'Earning Summary', url: IHG.progressUrl, matches: isIhgProgressPage, requiresOverviewMember: true,
-      progressOnly: true },
+      parts: ['progress'] },
     { page: 'activity', label: 'Account Activity', url: IHG.activityUrl, matches: isIhgActivityPage, requiresOverviewMember: true,
-      shouldVisit: (record) => record?.account?.tier === 'Club Member' && !record.points?.expiresAt },
+      parts: ['points'], shouldVisit: (record) => record?.account?.tier === 'Club Member' && !record.points?.expiresAt },
   ],
   readOptions: ihgReadOptions,
   signedIn: ihgSignedIn,
@@ -216,9 +219,9 @@ const united = {
   pages: [
     { page: 'overview', label: 'My United', url: UNITED.overviewUrl, matches: isUnitedAccountPage },
     { page: 'travel-bank', label: 'TravelBank', url: UNITED.travelBankUrl, matches: isUnitedTravelBankPage,
-      requiresOverviewMember: true },
+      requiresOverviewMember: true, parts: ['travelBank'] },
     { page: 'plus-points', label: 'PlusPoints', url: UNITED.plusPointsUrl, matches: isUnitedPlusPointsPage,
-      requiresOverviewMember: true, shouldVisit: needsPlusPointsPage,
+      requiresOverviewMember: true, parts: ['plusPoints'], shouldVisit: needsPlusPointsPage,
       get returnsToAccount() { return t('United 未显示此账户的 PlusPoints 明细。'); } },
   ],
   readOptions: unitedReadOptions,
@@ -252,13 +255,14 @@ const delta = {
   isAccountPage: (url) => isDeltaOverview(url) || isDeltaCertificates(url),
   pages: [
     { page: 'overview', label: 'My SkyMiles', url: DELTA.overviewUrl, matches: isDeltaOverview },
-    { page: 'awards', label: 'Certificates, eCredits & Vouchers', url: DELTA.certificatesUrl, matches: isDeltaCertificates, requiresOverviewMember: true },
+    // Delta's certificate wallet can stay unrendered in an inactive tab: read in front, unless every
+    // stored account turned its award list off.
+    { page: 'awards', label: 'Certificates, eCredits & Vouchers', url: DELTA.certificatesUrl, matches: isDeltaCertificates, requiresOverviewMember: true,
+      parts: ['awards'], foreground: true },
   ],
   readOptions: deltaReadOptions,
   signedIn: deltaSignedIn,
   parse: parseDeltaPage,
-  // Delta's certificate wallet can stay unrendered in an inactive tab.
-  foregroundRead: true,
   balanceWord: '里程', // as written in Chinese, for what the popup translates itself
   get balanceLabel() { return t(this.balanceWord); },
   pointsNeverExpire: true,
@@ -277,7 +281,7 @@ const american = {
   isAccountPage: (url) => isAmericanOverview(url) || isAmericanTravelCredits(url),
   pages: [
     { page: 'overview', label: 'Account summary', url: AMERICAN.overviewUrl, matches: isAmericanOverview },
-    { page: 'awards', label: 'Travel credit', url: AMERICAN.travelCreditsUrl, matches: isAmericanTravelCredits, requiresOverviewMember: true },
+    { page: 'awards', label: 'Travel credit', url: AMERICAN.travelCreditsUrl, matches: isAmericanTravelCredits, requiresOverviewMember: true, parts: ['awards'] },
   ],
   readOptions: americanReadOptions,
   signedIn: americanSignedIn,
@@ -300,7 +304,8 @@ const alaska = {
   isAccountPage: (url) => isAlaskaOverview(url) || isAlaskaWallet(url),
   pages: [
     { page: 'overview', label: 'Atmos Rewards Account Overview', url: ALASKA.overviewUrl, matches: isAlaskaOverview },
-    { page: 'awards', label: 'Wallet', url: ALASKA.walletUrl, matches: isAlaskaWallet, requiresOverviewMember: true },
+    // Wallet holds both the Wallet balance and the certificates and credits listed.
+    { page: 'awards', label: 'Wallet', url: ALASKA.walletUrl, matches: isAlaskaWallet, requiresOverviewMember: true, parts: ['alaskaWallet', 'awards'] },
   ],
   readOptions: alaskaReadOptions,
   signedIn: alaskaSignedIn,
@@ -331,9 +336,10 @@ const bilt = {
   // other pages are (requiresOverviewMember): several people's Bilt accounts stay apart.
   pages: [
     { page: 'profile', label: 'Personal information', url: BILT.profileUrl, matches: isBiltProfilePage, via: isBiltProfileWaypoint },
-    { page: 'wallet', label: 'Wallet', url: BILT.walletUrl, matches: isBiltWalletPage, requiresOverviewMember: true },
-    { page: 'status', label: 'Status Tracker', url: BILT.statusUrl, matches: isBiltStatusPage, requiresOverviewMember: true, progressOnly: true },
-    { page: 'activity', label: 'Rewards Activity', url: BILT.activityUrl, matches: isBiltActivityPage, requiresOverviewMember: true },
+    // Wallet: Bilt Cash, and the card's recent purchases, which date the points' expiry.
+    { page: 'wallet', label: 'Wallet', url: BILT.walletUrl, matches: isBiltWalletPage, requiresOverviewMember: true, parts: ['biltCash', 'points'] },
+    { page: 'status', label: 'Status Tracker', url: BILT.statusUrl, matches: isBiltStatusPage, requiresOverviewMember: true, parts: ['progress'] },
+    { page: 'activity', label: 'Rewards Activity', url: BILT.activityUrl, matches: isBiltActivityPage, requiresOverviewMember: true, parts: ['points'] },
   ],
   // Wait for both the account menu's points value and the page's own content: the activity list
   // briefly shows an empty state while loading, and the menu values arrive separately.
@@ -382,8 +388,8 @@ const chase = {
   // program's pages as account pages).
   pages: [{ page: 'overview', label: 'Ultimate Rewards', url: CHASE.selectorUrl, matches: isChaseReadPage }],
   // more: the other kind of page it picks, each Sapphire Preferred's benefits (its hotel credit).
-  followUp: { page: 'quarterly', get label() { return t('Freedom 季度进度'); }, pick: chaseQuarterlyReads,
-    more: [{ page: 'benefits', get label() { return t('Sapphire 酒店额度'); } }] },
+  followUp: { page: 'quarterly', get label() { return t('Freedom 季度进度'); }, pick: chaseQuarterlyReads, parts: ['quarterly'],
+    more: [{ page: 'benefits', get label() { return t('Sapphire 酒店额度'); }, parts: ['chaseHotelCredit'] }] },
   // In a background tab Chase's own components (mds-*, the card list among them) render late or
   // not at all (November 2026): the selector page's list took 11 seconds or never showed, and on
   // home the Choose account panel stayed empty, while the page's balance and quarterly tracker did
@@ -417,7 +423,7 @@ const discover = {
   // pages as account pages).
   pages: [{ page: 'overview', label: 'Account Summary', url: DISCOVER.overviewUrl, matches: isDiscoverAccountPage, via: isDiscoverWaypoint }],
   // Each Discover card's rewards page, for its 5% cash back calendar (discover.js discoverQuarterlyReads).
-  followUp: { page: 'quarterly', label: '5% Cash Back Calendar', pick: discoverQuarterlyReads, matches: isDiscoverQuarterly,
+  followUp: { page: 'quarterly', label: '5% Cash Back Calendar', pick: discoverQuarterlyReads, matches: isDiscoverQuarterly, parts: ['quarterly'],
     via: (url) => isDiscoverWaypoint(url) || isDiscoverOverview(url) },
   readOptions: discoverReadOptions,
   signedIn: discoverSignedIn,
@@ -471,5 +477,6 @@ export function accountGroup(record) {
   if (!programById(record?.program)?.groupsCards) return null;
   return `${record.program}@${record.groupAt ?? record.capturedAt ?? record.accountKey}`;
 }
-export const lastRefreshAt = (record) =>
-  programById(record.program)?.tracksAwards === false ? record.capturedAt : record.awardsCapturedAt;
+// An award list the user turned off is not read (sections.js), so its date says nothing.
+export const lastRefreshAt = (record) => (programById(record.program)?.tracksAwards === false || record.hidden?.includes('awards')
+  ? record.capturedAt : record.awardsCapturedAt);

@@ -735,3 +735,64 @@ test('the half-minute check stops re-reading a Chase page that keeps showing no 
     activate(USER_TAB.id);
   }
 });
+
+test("a Chase card's own pages are opened only for the parts it still shows: a Freedom's home, a Sapphire's benefits", async () => {
+  const flexHome = `${CHASE.overviewUrl}?AI=100000001`;
+  const freedomHome = `${CHASE.overviewUrl}?AI=100000003`;
+  const listPage = PAGES[CHASE.selectorUrl];
+  PAGES[CHASE.selectorUrl] = listPage.replaceAll('Freedom Unlimited (...6004)', 'Freedom (...6004)');
+  delete REDIRECTS[CHASE.selectorUrl];
+  linksOn.set(CHASE.selectorUrl, [
+    { label: 'Choose Sapphire Preferred (...2468)', href: `${CHASE.overviewUrl}?AI=100000002` },
+    { label: 'Choose Freedom Flex (...0075)', href: flexHome },
+    { label: 'Choose Freedom (...6004)', href: freedomHome },
+  ]);
+  const homeOf = (name, ending, balance) => fixture('chase-overview').replace('Chase Sapphire Preferred® (...2468)', `Chase ${name}® (...${ending})`)
+    .replace('36,842', balance);
+  PAGES[flexHome] = homeOf('Freedom Flex', '0075', '1,250');
+  PAGES[freedomHome] = homeOf('Freedom', '6004', '0');
+  metersOn.set(flexHome, { matches: ['$12.34/$75.00'], percent: null });
+  metersOn.set(freedomHome, { matches: ['$600/$1,500'], percent: null });
+  const { update } = chrome.tabs;
+  const visited = [];
+  chrome.tabs.update = async (id, props) => {
+    if (props.url) visited.push(props.url);
+    return update(id, props);
+  };
+  // The hotel credit not read yet, so its page is due; the quarters as read before.
+  const dueAgain = async () => {
+    const { records } = local.dump();
+    delete records['chase:2468'].credits?.chaseHotelCredit;
+    for (const key of ['chase:0075', 'chase:6004']) delete records[key].chaseQuarterlyProgress;
+    await chrome.storage.local.set({ records });
+  };
+  const run = async () => {
+    visited.length = 0;
+    return (await send({ type: 'oneClick', programIds: ['chase'] })).results[0].steps.map((step) => step.page);
+  };
+  const turn = (key, section, shown) => send({ type: 'setSectionShown', accountKey: key, section, shown });
+  try {
+    assert.deepEqual(await run(), ['overview', 'quarterly', 'quarterly', 'benefits']);
+    await dueAgain();
+    await turn('chase:6004', 'quarterly', false);
+    await turn('chase:2468', 'chaseHotelCredit', false);
+    assert.deepEqual(await run(), ['overview', 'quarterly'], "the Freedom's home and the Sapphire's benefits are not opened");
+    assert.deepEqual(visited, [flexHome]);
+    await dueAgain();
+    await turn('chase:0075', 'quarterly', false);
+    assert.deepEqual(await run(), ['overview'], 'nothing of their own left to read');
+    assert.deepEqual(visited, []);
+    await dueAgain();
+    await turn('chase:2468', 'chaseHotelCredit', true);
+    assert.deepEqual(await run(), ['overview', 'benefits'], 'back on: read again');
+  } finally {
+    chrome.tabs.update = update;
+    PAGES[CHASE.selectorUrl] = listPage;
+    REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
+    for (const map of [linksOn, metersOn]) map.clear();
+    delete PAGES[flexHome];
+    delete PAGES[freedomHome];
+    await send({ type: 'deleteAccounts', accountKeys: ['chase:0075', 'chase:6004'] });
+    await turn('chase:2468', 'chaseHotelCredit', true);
+  }
+});

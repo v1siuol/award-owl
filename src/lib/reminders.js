@@ -10,7 +10,7 @@ import { discoverToActivate } from './discover.js';
 import { daysBetween, localDateOf, spanText } from './dates.js';
 import { memberText } from './mask.js';
 import { canSyncProgram, lastRefreshAt, programById } from './programs.js';
-import { shownRecord } from './sections.js';
+import { sectionShown, shownRecord } from './sections.js';
 import { sameAccount } from './signed-in.js';
 import { listed } from './chase.js';
 import { listText, sentences, t } from './i18n.js';
@@ -101,7 +101,7 @@ export function dueReminders({ records, settings, notified, today, auto = {} }) 
     if (baseDay && listed(r)) {
       const age = daysBetween(baseDay, today);
       if (age >= settings.staleDays) {
-        const dataLabel = program?.tracksAwards === false
+        const dataLabel = program?.tracksAwards === false || !sectionShown(r, 'awards')
           ? (r.points ? t('{label}余额', { label: program.balanceLabel || t('积分') }) : t('{name} 账户数据', { name: program.name })) : t('券列表');
         // Its site signed in as another of the user's accounts: the card's refresh icon switches first.
         const signedIn = auto?.[r.program]?.signedInAccounts || [];

@@ -8,6 +8,7 @@ import { CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { listsAwards, programSummary, recordFound } from '../lib/capture-policy.js';
 import { LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { canSyncProgram, programFor, syncablePrograms } from '../lib/programs.js';
+import { sectionShown } from '../lib/sections.js';
 import { shouldRefreshOnVisit } from '../lib/schedule.js';
 import { isSignedIn } from '../page/read-page.js';
 import { captureCurrentPage, isRunning, outlineFields, readAccountPages } from './capture.js';
@@ -77,7 +78,10 @@ async function onAccountPageVisit(tabId, program, url, options = {}) {
   await reportBackgroundRead(program,
     { result: 'ok', changes: res.changes || [], steps: [{ page: 'visit', ok: true, warnings: res.record?.warnings || [] }] });
   const state = await loadState();
-  const awardsLeft = res.partial?.length || (program.tracksAwards !== false && !listsAwards(program, url));
+  // An award list the account turned off is not read (lib/sections.js): no tab is opened for it.
+  const read = (res.accounts || []).map((key) => state.records?.[key]).find(Boolean);
+  const awardsLeft = res.partial?.length || (program.tracksAwards !== false && sectionShown(read, 'awards') &&
+    !listsAwards(program, url));
   if (!awardsLeft) return;
   if (busy(tabId, program)) return visitDecision(tabId, program, false, 'busy', 'follow-up');
   const visit = shouldRefreshOnVisit({ records: state.records, settings: state.settings, auto: state.auto[program.id], program: program.id });

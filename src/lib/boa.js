@@ -165,7 +165,9 @@ export const boa = {
   // pages as account pages).
   pages: [{ page: 'overview', label: 'Accounts overview', url: overviewUrl, matches: isAccountPage }],
   // open: the spending progress panel is opened on each card's page, as on a page read by itself.
-  followUp: { page: 'rewards', label: 'Customized Cash Rewards', pick: boaRewardsReads, matches: isRewards, via: isRedirect, open: true },
+  // Each card's Rewards page is the only one with its Cash Rewards, as well as its quarter.
+  followUp: { page: 'rewards', label: 'Customized Cash Rewards', pick: boaRewardsReads, matches: isRewards, via: isRedirect, open: true,
+    parts: ['quarterly', 'boaRewards'] },
   signedIn: { selector: signOut, text: '^log\\s*out$' },
   readOptions,
   parse, tracksAwards: false, tracksPoints: false, groupsCards: true,

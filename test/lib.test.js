@@ -14,7 +14,8 @@ import {
 } from '../src/lib/store.js';
 import { htmlToLines } from '../src/lib/text.js';
 import { maskRecords } from '../src/lib/mask.js';
-import { programById } from '../src/lib/programs.js';
+import { PROGRAMS, programById } from '../src/lib/programs.js';
+import { wantedFollow } from '../src/lib/sections.js';
 
 const TODAY = '2026-11-20';
 const SETTINGS = normalizeSettings({ syncPrograms: ['hyatt', 'alaska'] });
@@ -555,4 +556,31 @@ test("Chase's hotel credit is a part of its own: turned off, its entry is neithe
   assert.equal(buildDashboard(records(['chaseHotelCredit']), settings, TODAY).expiringSoon, 0);
   assert.equal(buildDashboard(records(['awards']), settings, TODAY).expiringSoon, 1, 'not with the list any more');
   assert.equal(dueReminders({ records: records(['chaseHotelCredit']), settings, notified: {}, today: TODAY }).notifications.length, 0);
+});
+
+test('an award list turned off is not read, so its old date does not make the account look out of date', () => {
+  const settings = normalizeSettings({ syncPrograms: ['ihg'] });
+  const ihg = { program: 'ihg', programName: 'IHG One Rewards', accountKey: 'ihg:12345', account: { memberSuffix: '12345' },
+    points: { balance: 1000 }, awards: [], capturedAt: '2026-11-19T12:00:00.000Z', awardsCapturedAt: '2026-08-01T12:00:00.000Z' };
+  const state = (hidden) => ({ [ihg.accountKey]: { ...ihg, ...(hidden && { hidden }) } });
+  const stale = (hidden) => dueReminders({ records: state(hidden), settings, notified: {}, today: TODAY }).notifications.filter(({ id }) => id.startsWith('stale|'));
+  assert.equal(buildDashboard(state(), settings, TODAY).accounts[0].stale, true, 'the award list is months old');
+  assert.equal(stale().length, 1);
+  assert.equal(buildDashboard(state(['awards']), settings, TODAY).accounts[0].stale, false, 'turned off: the account read yesterday is what counts');
+  assert.equal(stale(['awards']).length, 0);
+});
+
+test('follow-up pages are kept only for parts a card still shows', () => {
+  const chase = PROGRAMS.find((program) => program.id === 'chase');
+  const card = (suffix, hidden) => ({ program: 'chase', accountKey: `chase:${suffix}`, account: { memberSuffix: suffix }, ...(hidden && { hidden }) });
+  const follow = { pages: [{ url: 'home-0075', card: '0075' }, { url: 'home-6004', card: '6004' },
+    { url: 'benefits-2468', card: '2468', page: 'benefits', open: true }], back: 'home-1111' };
+  const kept = (saved) => wantedFollow(chase, follow, saved);
+  assert.deepEqual(kept([card('0075'), card('6004'), card('2468')]), follow);
+  assert.deepEqual(kept([card('0075'), card('6004', ['quarterly']), card('2468', ['chaseHotelCredit'])]),
+    { pages: [follow.pages[0]], back: 'home-1111' });
+  assert.deepEqual(kept([card('0075', ['quarterly']), card('6004', ['quarterly']), card('2468')]),
+    { pages: [follow.pages[2]], back: null }, 'no home opened: nothing to go back from');
+  assert.equal(kept([card('0075', ['quarterly']), card('6004', ['quarterly']), card('2468', ['chaseHotelCredit'])]), null);
+  assert.deepEqual(kept([]), follow, 'cards not saved yet: every page');
 });

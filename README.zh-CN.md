@@ -84,7 +84,7 @@ chrome://extensions  →  打开「开发者模式」  →  「加载已解压�
 
 ### 只显示你关心的
 
-卡片的「…› 调整显示内容」里，点卡片的任意一部分就能关掉或打开：积分、各项余额、会籍进度、本季进度、券列表（点列表里的一行，切换的是它所属的那一部分）。每部分左侧有一个小勾，表示是否显示，卡片上的内容不会移动。关掉的部分在原位变淡，点「完成」后就不再出现在卡片、顶部汇总、工具栏数字、提醒和 CSV 导出里。数据照常读取和保存，重新打开马上就回来。默认全部显示。Chase、BofA、Discover 一个登录下的几张卡，在整组的「…」里一起调整，每张卡各管各的：比如 Freedom Flex 的 5% 进度条、Sapphire Preferred 的酒店额度。
+卡片的「…› 调整显示内容」里，点卡片的任意一部分就能关掉或打开：积分、各项余额、会籍进度、本季进度、券列表（点列表里的一行，切换的是它所属的那一部分）。每部分左侧有一个小勾，表示是否显示，卡片上的内容不会移动。关掉的部分在原位变淡，点「完成」后就不再出现在卡片、顶部汇总、工具栏数字、提醒和 CSV 导出里。只为关掉的部分打开的页面不再打开（Delta 关掉券列表后，也改在后台标签读取，不再弹到前台）；上次读到的内容会保留，重新打开马上就回来，标着「x 天前」，下次刷新后更新。默认全部显示。Chase、BofA、Discover 一个登录下的几张卡，在整组的「…」里一起调整，每张卡各管各的：比如 Freedom Flex 的 5% 进度条、Sapphire Preferred 的酒店额度。
 
 <table>
   <tr>
@@ -151,7 +151,7 @@ sh scripts/screenshots.sh        # 重新生成 docs/images（需要上面的服
 
 **预览。** [`dev/preview.html`](dev/preview.html) 用模拟的 `chrome.*`（[`dev/mock-chrome.js`](dev/mock-chrome.js)）加载真正的弹窗，账户是用真正的解析器从 `test/fixtures/` 里编造的页面读出来的。查询参数有 `?all=1`（所有网站）、`?sites=hyatt,united`、`?empty=1`、`&lang=en|zh`、`&theme=light|dark`、`&masked=1`、`?login=0`（全部没登录）、`?twohyatt=1` 等，完整列表在 `mock-chrome.js` 开头。
 
-**一个网站怎么读。** [`src/lib/programs.js`](src/lib/programs.js) 里每个计划声明要打开哪些页面、等什么出现、点开哪些面板、怎么判断已登录。后台在后台标签页里打开它们（Delta、Bilt 和 Chase 在前台，依次进行），注入 [`src/page/read-page.js`](src/page/read-page.js)，把页面交给 `src/lib/<计划>.js` 的解析器。[`src/lib/capture-policy.js`](src/lib/capture-policy.js) 决定读到的结果怎么处理：保存、保留上次的列表，还是提示登录。每个解析器开头的注释写着它读什么、哪些地方对照真实页面核对过。
+**一个网站怎么读。** [`src/lib/programs.js`](src/lib/programs.js) 里每个计划声明要打开哪些页面、等什么出现、点开哪些面板、怎么判断已登录。后台在后台标签页里打开它们（Bilt 和 Chase 在前台，依次进行；Delta 读券时也在前台），注入 [`src/page/read-page.js`](src/page/read-page.js)，把页面交给 `src/lib/<计划>.js` 的解析器。[`src/lib/capture-policy.js`](src/lib/capture-policy.js) 决定读到的结果怎么处理：保存、保留上次的列表，还是提示登录。每个解析器开头的注释写着它读什么、哪些地方对照真实页面核对过。
 
 **测试**分几层：解析器对合成页面（`test/<计划>.test.js`）；jsdom 里跑 `readPage()`（`read-page-dom.test.js`）；选择器对真实页面结构，不含文字（`page-structure.test.js`、`test/fixtures/outlines/`）；在模拟的 Chrome 里跑整个后台（`background-*.test.js`、[`test-support/fake-chrome.js`](test-support/fake-chrome.js)）；jsdom 里渲染弹窗。每个测试都从全新安装开始，可以单独跑：`node --test --test-name-pattern="…" test/文件.test.js`。
 

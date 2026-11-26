@@ -618,3 +618,22 @@ test('a run that ends after everything was cleared writes no data back', async (
     chrome.scripting.executeScript = executeScript;
   }
 });
+
+test("a page read only for parts the account turned off is not opened: United's TravelBank, Delta's certificates, Delta then in the background", async () => {
+  await readAll();
+  const keyOf = (program) => Object.values(local.dump().records).find((record) => record.program === program).accountKey;
+  const pages = async (program) => (await send({ type: 'oneClick', programIds: [program] })).results[0].steps.map(({ page }) => page);
+  const frontLines = async () => (await send({ type: 'debugLog' })).text.match(/ run\.start program=delta source=one-click foreground=\w+/g);
+
+  assert.deepEqual(await pages('united'), ['overview', 'travel-bank']);
+  await send({ type: 'setSectionShown', accountKey: keyOf('united'), section: 'travelBank', shown: false });
+  assert.deepEqual(await pages('united'), ['overview'], 'TravelBank is off: its page is not opened');
+  assert.ok(local.dump().records[keyOf('united')].credits.travelBank, 'what it showed last is kept');
+
+  await send({ type: 'setSectionShown', accountKey: keyOf('delta'), section: 'awards', shown: false });
+  assert.deepEqual(await pages('delta'), ['overview']);
+  assert.match((await frontLines()).at(-1), /foreground=false/, 'nothing left that needs a visible tab');
+  await send({ type: 'setSectionShown', accountKey: keyOf('delta'), section: 'awards', shown: true });
+  assert.deepEqual(await pages('delta'), ['overview', 'awards']);
+  assert.match((await frontLines()).at(-1), /foreground=true/);
+});

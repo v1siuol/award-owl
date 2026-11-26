@@ -1,8 +1,10 @@
 // The parts of an account card the user can turn off, in the card's "…" › 调整显示内容. A part
 // turned off (its key in record.hidden) is left off the card, the summary at the top, the toolbar
-// count, reminders, the change summary and the CSV export. It is still read and kept (but for tier
-// progress, whose own pages are skipped: programs.js progressOnly), so turning it back on shows it
-// at once. Everything is shown until the user turns it off: there are no defaults to keep up.
+// count, reminders, the change summary and the CSV export. A page read only for parts that are all
+// off is not opened (programs.js page.parts, followUp.parts): what it showed last is kept, so turning
+// the part back on shows that at once, marked as old until the next read. A part read on a page that
+// is read anyway (an account's first page) stays up to date. Everything is shown until the user
+// turns it off: there are no defaults to keep up.
 //
 // Keys: 'points'; a declared balance's key under record.credits (programs.js balances: 'travelBank',
 // 'biltCash', ...), which covers its dated entries too, and so does a credit that is a part of its
@@ -11,6 +13,7 @@
 // (Amex's monthly credits); 'awards' (the card's list: the awards, and the dated entries of credits
 // with no balance of their own, such as United's travel credits and Club passes).
 
+import { compatibleMemberSuffix } from './member-suffix.js';
 import { programById } from './programs.js';
 
 export const sectionShown = (record, key) => !record?.hidden?.includes(key);
@@ -42,6 +45,26 @@ export function shownRecord(record, hidden = record?.hidden) {
   const section = creditSection(record);
   if (shown.credits) shown.credits = Object.fromEntries(Object.entries(shown.credits).filter(([key]) => !off.has(section(key))));
   return shown;
+}
+
+// Whether a page read only for some parts of a card (programs.js page.parts) is still wanted for this
+// account: not once the user turned all of them off. Without a record (an account not saved yet),
+// every page is.
+export const pageWanted = (record, parts) => !record || !parts?.length || parts.some((key) => sectionShown(record, key));
+
+// The follow-up pages (programs.js followUp: a card's own page, picked from what the first page
+// showed) still wanted: a page for a card whose parts it is read for are all off is left out. saved:
+// the records as the read left them. `back`, which puts the site back on the card it showed, stays
+// only while a page of followUp's own kind (the one that moves it to another card) is left.
+export function wantedFollow(program, follow, saved = []) {
+  if (!follow?.pages?.length) return follow ?? null;
+  const partsOf = (pageId) => (pageId ? program.followUp.more?.find((more) => more.page === pageId) : program.followUp)?.parts;
+  const recordOf = (card) => saved.find((record) => record.program === program.id && card &&
+    record.account?.memberSuffix && compatibleMemberSuffix(record.account.memberSuffix, card));
+  const pages = follow.pages.filter(({ card, page }) => pageWanted(recordOf(card), partsOf(page)));
+  if (!pages.length) return null;
+  const moved = pages.filter(({ page }) => !page);
+  return { ...follow, pages, back: moved.length && follow.back !== moved.at(-1).url ? follow.back : null };
 }
 
 // Every dated entry (awards.js rewardEntries), each with the part it belongs to.

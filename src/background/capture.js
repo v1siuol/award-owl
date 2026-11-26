@@ -10,7 +10,7 @@ import { CHASE, chaseCardKeys, chaseHomeCardKey, markMissingChaseCards } from '.
 import { todayISO } from '../lib/dates.js';
 import { stepSummary } from '../lib/dialog-block.js';
 import { PROGRAMS, canSyncProgram, programFor } from '../lib/programs.js';
-import { sectionShown } from '../lib/sections.js';
+import { pageWanted, wantedFollow } from '../lib/sections.js';
 import { signedInKeys } from '../lib/signed-in.js';
 import { applyCapture } from '../lib/store.js';
 import { isSignedIn, pageOutline, pageState, readPage, readProgress } from '../page/read-page.js';
@@ -211,7 +211,9 @@ async function captureOnce(tabId, source, deadline,
     await runChecksUnlocked();
     // follow: what a run reads next in its own tab (programs.js followUp).
     // saved: the records as this read left them, earlier reads' fields included.
-    const follow = program.followUp?.pick({ read, parsed, saved: saves.map(({ after }) => after), today: todayISO() }) ?? null;
+    // A card's page for parts it turned off is left out (lib/sections.js).
+    const saved = saves.map(({ after }) => after);
+    const follow = wantedFollow(program, program.followUp?.pick({ read, parsed, saved, today: todayISO() }) ?? null, saved);
     return { ...outcome, saves, dashboard: await dashboardData(), ...(follow && { follow }) };
   });
 }
@@ -322,7 +324,7 @@ export const outlineFields = (outline) => (outline ? { visible: outline.visible,
 // or another page of the site. Nothing for another site or a host AwardOwl may not see.
 const landedPathOf = (step, url) => (step.landed === 'same-site' || step.landed === 'sign-in' ? url : undefined);
 
-async function readAccountPagesOnce(program, source, onPage, another, followOnly = null) {
+async function readAccountPagesOnce(program, source, onPage, another, followOnly = null, foreground = false) {
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
   const steps = [];
@@ -335,7 +337,6 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
   let memberRead;
   let currentPage = 'error';
   let timedOut = false;
-  const foreground = readsInFront(program, source);
   logEvent('run.start', { program: program.id, source, foreground });
   let returnTo = null;
   let handedBack = false; // a read in front switched the user back to their own tab
@@ -420,7 +421,8 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
           break;
         }
         if (shouldVisit && !shouldVisit(accountRecord)) continue;
-        if (page.progressOnly && !sectionShown(accountSaved, 'progress')) continue;
+        // A page read only for parts of the card the account turned off (lib/sections.js).
+        if (!pageWanted(accountSaved, page.parts)) continue;
         const overview = requiresOverviewMember ? memberRead : null;
         const overviewMember = overview?.record.account?.memberSuffix;
         if (requiresOverviewMember && !overviewMember) {
@@ -582,8 +584,17 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
 
 // Some sites load account data only in a visible tab. For a run the user asked for (one-click, a
 // card's refresh, the read right after a sign-in) such a program is read in a foreground tab, and the
-// user's tab is brought back after.
-const readsInFront = (program, source) => Boolean(program.foregroundRead) && (source === 'one-click' || source === 'login-resume');
+// user's tab is brought back after. A program that needs it for one page only (page.foreground:
+// Delta's certificates) is read in front while a stored account of it still wants that page (its
+// parts not all turned off, lib/sections.js), or none is stored yet.
+async function readsInFront(program, source) {
+  if (source !== 'one-click' && source !== 'login-resume') return false;
+  if (program.foregroundRead) return true;
+  const pages = program.pages.filter((page) => page.foreground);
+  if (!pages.length) return false;
+  const accounts = Object.values((await loadState()).records || {}).filter((record) => record.program === program.id);
+  return !accounts.length || pages.some((page) => accounts.some((record) => pageWanted(record, page.parts)));
+}
 
 // Foreground reads take turns, whichever run they belong to: each one brings the user's tab back
 // before the next switches away from it. A read's time limit starts when its turn comes.
@@ -635,10 +646,12 @@ export function readAccountPages(program, source, onPage, { another = false, fol
   }
   const run = { source, onPage, label: null, promise: null };
   runs.set(program.id, run);
-  const read = () => readAccountPagesOnce(program, source, (label) => {
+  const read = (foreground) => () => readAccountPagesOnce(program, source, (label) => {
     run.label = label;
     run.onPage?.(label);
-  }, another, follow);
-  run.promise = (readsInFront(program, source) ? inFrontTurn(read) : inBackgroundTurn(read)).finally(() => runs.delete(program.id));
+  }, another, follow, foreground);
+  run.promise = readsInFront(program, source)
+    .then((foreground) => (foreground ? inFrontTurn(read(true)) : inBackgroundTurn(read(false))))
+    .finally(() => runs.delete(program.id));
   return run.promise;
 }
