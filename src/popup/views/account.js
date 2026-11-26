@@ -54,7 +54,10 @@ function expiryLines(p, program, tier) {
       ? t('推算：{how}', { how: program?.inferredNote?.(p.lastActivity) || t('最后一次积分活动 {date}。', { date: p.lastActivity }) })
       : `${t('网站显示的过期日')}${p.lastActivity ? `\n${t('最后一次积分活动 {date}', { date: p.lastActivity })}` : ''}`;
     return [
-      line(h('span', { class: `date info${p.expiresInferred ? ' inferred' : ''}`, 'data-tip': tip }, t('{date} 到期', { date: p.expiresAt })),
+      // Only part of the balance expires then (JAL lists its miles by month): how many, before the date.
+      line(h('span', { class: `date info${p.expiresInferred ? ' inferred' : ''}`, 'data-tip': tip },
+        p.expiringBalance != null && p.expiringBalance < p.balance
+          ? t('{n} 于 {date} 到期', { n: shownNumber(p.expiringBalance), date: p.expiresAt }) : t('{date} 到期', { date: p.expiresAt })),
         p.expiresInferred ? h('span', { class: 'tag' }, t(' · 推算')) : null),
       timeLeft(p.expiresAt) ? line(timeLeft(p.expiresAt)) : null,
     ];

@@ -39,7 +39,8 @@ function progressChanges(before, after) {
   if (tierProgress) {
     const previous = before?.tierProgress?.year === tierProgress.year ? before.tierProgress : null;
     const labels = { nights: t('{year} 年房晚', { year: tierProgress.year }), basePoints: t('基础积分'), qualifyingPoints: t('合格积分'),
-      stays: t('入住次数'), eligibleSpend: t('合格消费'), mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points', sqc: 'SQC' };
+      stays: t('入住次数'), eligibleSpend: t('合格消费'), mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points', sqc: 'SQC',
+      flyOnPoints: 'FLY ON Points' };
     const changesToProgress = Object.entries(labels).flatMap(([key, label]) => {
       const value = tierProgress[key];
       const old = previous?.[key];

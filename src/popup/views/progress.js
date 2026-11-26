@@ -91,7 +91,8 @@ export function tierProgressMetric(acc, mark = null) {
   const { program, account } = acc;
   const tiers = { current: account?.tier, next: nextTierName(program, account?.tier) };
   const units = { nights: t('晚'), basePoints: t('基础积分'), qualifyingPoints: t('合格积分'), stays: t('次入住'), eligibleSpend: t('合格消费'),
-    mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points', sqc: 'SQC' };
+    mqd: 'MQD', loyaltyPoints: 'Loyalty Points', statusPoints: 'Status Points', sqc: 'SQC',
+    flyOnPoints: 'FLY ON Points' };
   const dollars = (value) => `$${fmtNumber(value)}`;
   // Measures in dollars (eligible spend, Delta's MQD) are money: hidden with the other amounts.
   const money = (key) => key === 'eligibleSpend' || key === 'mqd';

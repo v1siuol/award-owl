@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { AEROPLAN, aeroplanReadOptions, aeroplanSignedIn, parseAeroplanPage } from '../src/lib/aeroplan.js';
 import { CATHAY, cathayReadOptions, cathaySignedIn, parseCathayPage } from '../src/lib/cathay.js';
 import { CHASE, chaseReadOptions, chaseSignedIn } from '../src/lib/chase.js';
+import { JAL, jalReadOptions, jalSignedIn, parseJalPage } from '../src/lib/jal.js';
 import { checkableSelector, findDeep, outlineDom } from '../test-support/outline-dom.js';
 
 const outline = (name) => readFileSync(new URL(`./fixtures/outlines/${name}.txt`, import.meta.url), 'utf8');
@@ -109,6 +110,37 @@ test('Cathay Membership summary (November 2026): the header\'s number, the summa
   assert.equal(parsed.record.account.memberSuffix, '99999');
   assert.equal(parsed.record.points.balance, 9);
   assert.deepEqual(parsed.record.tierProgress, { year: 2026, statusPoints: 9 });
+});
+
+// JAL (November 2026), an account with no miles and no status. Mileage: the dashboard its scripts
+// draw once signed in ("9" for every number, "-" for no FLY ON status). Mileage Statement: the
+// balance, and the hidden form with the miles by expiry month, whose values an outline leaves out.
+test('JAL Mileage and Mileage Statement (November 2026): the numbers, the status and the expiry form', () => {
+  const read = (name) => {
+    const { document, location } = outlineDom(outline(name));
+    return { document, location, find: (selector) => document.querySelectorAll(checkableSelector(selector, document)) };
+  };
+  const mileage = read('jal-mileage-2026-11');
+  assert.equal(mileage.location.href, JAL.mileageUrl);
+  const ready = jalReadOptions(mileage.location.href).ready;
+  const [miles] = mileage.find(ready.selector);
+  assert.match(miles.textContent.trim(), new RegExp(ready.selectorText));
+  assert.ok([...mileage.find(jalSignedIn.selector)].some((el) => new RegExp(jalSignedIn.text).test(el.textContent.trim())));
+  for (const selector of ['#JS_fopCurrentJmbStatusText', '#JS_fopFlyonPoint', '#JS_fopTermDate']) assert.equal(mileage.find(selector).length, 1, selector);
+  const status = parseJalPage({ html: mileage.document.body.innerHTML, url: mileage.location.href, today: '2026-11-26', capturedAt: '2026-11-26T00:00:00Z' });
+  assert.equal(status.ok, true);
+  assert.deepEqual([status.record.account.tier, status.record.points.balance, status.record.tierProgress], ['JMB', 9, { year: 2026, flyOnPoints: 9 }], 'the shape "9999" is no year: this year instead');
+
+  const statement = read('jal-statement-2026-11');
+  assert.equal(statement.location.href, JAL.statementUrl);
+  assert.equal(statement.find(jalReadOptions(statement.location.href).ready.selector).length, 1);
+  assert.ok([...statement.find(jalSignedIn.selector)].some((el) => new RegExp(jalSignedIn.text).test(el.textContent.trim())));
+  assert.equal(statement.find('form[name="mlgDetails"] input[name="expMlg"]').length, 37);
+  assert.equal(statement.find('form[name="mlgDetails"] input[name="expMlgDate"]').length, 37);
+  const balance = parseJalPage({ html: statement.document.body.innerHTML, url: statement.location.href, today: '2026-11-26', capturedAt: '2026-11-26T00:00:00Z' });
+  assert.equal(balance.ok, true);
+  assert.equal(balance.record.points.balance, 9);
+  assert.deepEqual(balance.record.warnings, ['没读到 JAL 里程的过期明细。'], 'the outline keeps no input values');
 });
 
 test('outline selectors keep only the attribute conditions the outline can answer', () => {

@@ -70,7 +70,7 @@ export function maskRecords(records) {
       ...(record.chaseQuarterlyProgress && { chaseQuarterlyProgress: null }),
       ...(record.amexCredits && { amexCredits: record.amexCredits.map((c) => ({ ...c, value: null })) }),
       ...(record.discoverQuarterly?.status === 'active' && { discoverQuarterly: { ...record.discoverQuarterly, earned: null, cap: null } }),
-      ...(record.points && { points: { ...record.points, balance: null } }),
+      ...(record.points && { points: { ...record.points, balance: null, ...(record.points.expiringBalance != null && { expiringBalance: null }) } }),
       ...((record.tierProgress?.eligibleSpend != null || record.tierProgress?.mqd != null) &&
         { tierProgress: { ...record.tierProgress, eligibleSpend: null, mqd: null } }),
       awards: (record.awards || []).map(maskEntry),

@@ -70,8 +70,11 @@ export function dueReminders({ records, settings, notified, today, auto = {} }) 
       if (threshold !== undefined) {
         const how = r.points.expiresInferred ? t('（按最后活动 {date} 推算）', { date: r.points.lastActivity }) : '';
         const label = program?.balanceLabel || t('积分');
+        // Only part of the balance expires then (JAL): how many.
+        const { expiringBalance: part, balance } = r.points;
+        const what = part != null && part < balance ? `${part.toLocaleString('en-US')} ${label}` : label;
         fire(`points|${r.accountKey}|${r.points.expiresAt}|${threshold}`, t('{title}：{label}快过期', { title, label }),
-          `${t('{label}在 {date} 过期，{left}', { label, date: r.points.expiresAt, left: leftText(left, today, r.points.expiresAt) })}${how}`);
+          `${t('{label}在 {date} 过期，{left}', { label: what, date: r.points.expiresAt, left: leftText(left, today, r.points.expiresAt) })}${how}`);
       }
     }
 

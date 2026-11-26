@@ -46,6 +46,7 @@ import { parseHotelCredit } from '../src/lib/chase-benefits.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
+import { JAL } from '../src/lib/jal.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
 import { ALL_ORIGINS, PROGRAMS, programFor, syncablePrograms } from '../src/lib/programs.js';
 import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
@@ -87,6 +88,8 @@ const fixtures = {
   [AEROPLAN.activityUrl]: await (await fetch('../test/fixtures/aeroplan-activity.html')).text(),
   [AEROPLAN.eUpgradesUrl]: await (await fetch('../test/fixtures/aeroplan-eupgrades.html')).text(),
   [CATHAY.summaryUrl]: await (await fetch('../test/fixtures/cathay-summary.html')).text(),
+  [JAL.statementUrl]: await (await fetch('../test/fixtures/jal-statement.html')).text(),
+  [JAL.mileageUrl]: await (await fetch('../test/fixtures/jal-mileage.html')).text(),
   [amex.openUrl]: await (await fetch('../test/fixtures/amex-benefits.html')).text(),
 };
 

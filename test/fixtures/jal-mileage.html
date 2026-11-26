@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- JAL › Mileage, laid out as the real page once its scripts have drawn the dashboard
+     (test/fixtures/outlines/jal-mileage-2026-11.txt). Sample data only. -->
+<html lang="en">
+<head><title>JAL | Mileage</title></head>
+<body>
+<header id="js-global-header-container" class="ds-header">
+  <div class="ds-header__list u-hide--sp">
+    <div class="ds-header__item">
+      <div class="ds-button btnRD btnSml ds-header__link ds-header__link--login JS_headerLoginModalOpen is-hide"><button class="ds-button__trigger JS_ctrlLoginModalArea"><span class="ds-header__linkTxt">Login/Join</span></button></div>
+      <a class="ds-header__link ds-header__link--logout JS_ctrlLogoutBtn" href="javascript:void(0);"><span class="ds-header__linkTxt JS_hdrLogout">Log Out</span></a>
+    </div>
+  </div>
+</header>
+<main class="contents">
+  <h1 class="ds-heading__title">Mileage</h1>
+  <div class="p-dashboard">
+    <div id="JS_clientInfoAreaWrapper" class="p-dashboard__container p-dashboard__container--default">
+      <div class="p-dashboard__inner"><div class="p-dashboard__box">
+        <div id="JS_123_jmbStsError" class="p-dashboard__error is-hide dis-hide"><div class="text"><p>We were unable to retrieve your information.</p></div></div>
+        <div class="p-dashboard__header JS_123_jmbStsBoxB">
+          <div class="p-dashboard__user"><p class="p-dashboard__name"><span id="JS_123_dispMemName" class="p-dashboard__name">MR SAMPLE MEMBER</span><span class="p-dashboard__message">Thank you for flying with JAL.</span></p></div>
+          <div class="p-dashboard__gradeWrap">
+            <div id="JS_starGrade" class="p-dashboard__grade"><p>Star Grade</p><span id="JS_jgcStatusText" class="p-dashboard__grade--grade">-</span></div>
+            <img id="JS_123_jmbStatus" class="p-dashboard__statusImg">
+          </div>
+        </div>
+        <div class="p-dashboard__body p-dashboard__body--master JS_123_jmbStsBoxB">
+          <div class="p-dashboard__left"><div class="p-dashboard__mile"><div class="p-dashboard__mile-inner">
+            <div class="p-dashboard__mile-title">Valid Miles</div>
+            <a class="JS_CngMlgLink p-dashboard__link" href="javascript:void(0);"><span id="JS_123_mileBalance" class="p-dashboard__link--mile">48,250</span>miles</a>
+          </div><div class="p-dashboard__alert"><span id="rt_y24_ja_expireMilesAlert1" class="p-dashboard__alert-text"></span></div></div></div>
+          <div class="p-dashboard__right">
+            <p class="p-dashboard__right-title">Status Determination Points</p>
+            <div class="p-dashboard__status"><div class="p-dashboard__status-inner">
+              <div class="p-dashboard__status-title">Life Status Points</div>
+              <a class="p-dashboard__link" href="https://www121.jal.co.jp/JmbWeb/LspDetails_en.do"><span id="JS_123_ltpPoint" class="p-dashboard__link--point">86</span>points</a>
+            </div></div>
+            <div class="p-dashboard__status"><div class="p-dashboard__status-inner">
+              <div class="p-dashboard__status-title">FLY ON Points</div>
+              <a class="JS_CngMlgLink p-dashboard__link" href="javascript:void(0)"><span id="JS_123_flyonPoint" class="p-dashboard__link--point">36,420</span>points</a>
+              <div class="p-dashboard__judgement"><p class="p-dashboard__judgementTitle">Number of flights taken</p><p class="p-dashboard__judgementPointLink"><span id="JS_123_flyonCount" class="p-dashboard__judgementCount">21</span>flights</p></div>
+            </div></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+  <div class="p-status p-status--flyon">
+    <div id="JS_fopCuurentStatusArea" class="p-statusFlyon">
+      <div class="p-statusFlyon__textWrap"><p class="p-statusFlyon__heading">Current Status</p><p id="JS_fopCurrentJmbStatusText" class="p-status__flyon">JMB Crystal</p></div>
+    </div>
+    <div class="p-statusAddition">
+      <div class="p-statusAddition__header"><div id="JS_fopTermDate" class="p-statusAddition__title">Total accrued January-December 2026</div></div>
+      <dl class="p-statusAddition__table">
+        <dt class="p-statusAddition__tableTtl">FLY ON Points</dt><dd class="p-statusAddition__tableDtl"><span id="JS_fopFlyonPoint" class="p-statusAddition__point">36,420</span>points</dd>
+        <dt class="p-statusAddition__tableTtl">Number of flights taken</dt><dd class="p-statusAddition__tableDtl"><span id="JS_fopFlyonCount" class="p-statusAddition__count">21</span>times</dd>
+      </dl>
+    </div>
+    <div id="JS_fopNextStatusArea" class="p-statusNextStatus"><div class="p-statusNextStatus__title"><p id="JS_fopNextStatusText">JMB/JGC SAPPHIRE</p></div></div>
+  </div>
+</main>
+</body>
+</html>

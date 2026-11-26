@@ -24,6 +24,7 @@ AwardOwl reads only the sites you allow, and only the account pages you are sign
 | Alaska Airlines Atmos Rewards | `www.alaskaair.com` |
 | Air Canada Aeroplan | `www.aircanada.com` |
 | Cathay Asia Miles | `www.cathaypacific.com` |
+| JAL Mileage Bank | `www.jal.co.jp`, `www121.jal.co.jp`, `jallogin.jal.co.jp` (sign-in only, passed through) |
 | Bilt Rewards | `www.bilt.com` |
 | Chase | `ultimaterewardspoints.chase.com`, `secure.chase.com` |
 | Discover (managed on Capital One's site) | `myaccounts.capitalone.com` |

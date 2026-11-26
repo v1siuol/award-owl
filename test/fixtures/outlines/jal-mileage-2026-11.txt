@@ -1,0 +1,279 @@
+https://www.jal.co.jp/en-us/mileage.html
+<div class="ds-header__list u-hide--sp">
+  <div class="ds-header__item">
+    <button class="ds-header__link ds-header__link--region ds-modal__trigger JS_ctrlModalRegion" type="button">
+      <span class="ds-header__linkIcon">
+        <svg class="ds-icon--regionOutlined ds-icon">
+      <span class="ds-header__linkTxt">
+        "AAA - AA"
+  <div class="ds-header__item">
+    <div class="ds-button btnRD btnSml ds-header__link ds-header__link--login JS_headerLoginModalOpen is-hide">
+      <button class="ds-button__trigger JS_ctrlLoginModalArea">
+        <span class="ds-header__linkIcon">
+          <svg class="ds-icon--accountOutlined ds-icon">
+        <span class="ds-header__linkTxt">
+          "Aaaaa/Aaaa"
+    <a class="ds-header__link ds-header__link--logout JS_ctrlLogoutBtn" href="javascript:void(0);">
+      <span class="ds-header__linkIcon">
+        <svg class="ds-icon--logoutOutlined ds-icon">
+      <span class="ds-header__linkTxt JS_hdrLogout">
+        "Aaa Aaa"
+  <div class="ds-header__item">
+    <a class="ds-header__link ds-header__link--info" href="https://www.jal.co.jp/en-us/news.html">
+      <span class="ds-header__linkIcon">
+        <svg class="ds-icon--notificationOutlined ds-icon">
+      <span class="ds-header__linkTxt">
+        "Aaaaaaa"
+  <div class="ds-header__item">
+    <a class="ds-header__link ds-header__link--support" href="/jp/en/jalpri/">
+      <span class="ds-header__linkIcon">
+        <svg class="ds-icon--wheelchairOutlined ds-icon">
+      <span class="ds-header__linkTxt">
+        "Aaaaaaa Aaaaaaaaaa"
+  <form id="JS_spLogin" name="memLogin">
+    <input type="hidden" name="TopCategory">
+    <input type="hidden" name="country">
+    <input type="hidden" name="language">
+<div class="p-dashboard">
+  <div id="JS_clientInfoAreaWrapper" class="p-dashboard__container p-dashboard__container--default">
+    <div class="p-dashboard__inner">
+      <div class="p-dashboard__box">
+        <div id="JS_#_jmbStsError" class="p-dashboard__error is-hide dis-hide">
+          <div class="text">
+            <p>
+              "Aa aaaa aaaaaa aaaaaaaaaaa aa aaa aaaaaaaaa, aaaaaa aaaaa aa"
+          <div class="ds-button">
+            <a id="JS_reloadBtn" class="ds-button__trigger" role="button" href="javascript:void(0);">
+              <span class="ds-button__label">
+                "Aaaaaa"
+          <div class="ds-textLink">
+            <a class="ds-textLink__link ds-textLink__link--sizeMedium ds-textLink__link--linkBlank" href="https://faq-jp.jal.co.jp/en/s/article/jdsp#R#jmb">
+              "Aaa aaaa aaaaaaa"
+              <span class="ds-textLink__icon">
+                <svg class="ds-icon" role="img">
+        <div class="p-dashboard__header JS_#_jmbStsBoxB">
+          <div class="p-dashboard__user">
+            <p class="p-dashboard__name">
+              <span id="JS_#_dispMemName" class="p-dashboard__name">
+                "AA AAAAAAAA AAA"
+              <span class="p-dashboard__message">
+                "Aaaaa aaa aaa aaaaaa aaaa AAA."
+            <div class="ds-modal">
+              <div class="ds-textLink">
+                <a class="ds-textLink__link ds-textLink__link--linkBlank fwB ds-modal__trigger popup-modal" href="">
+                  "Aaaaaa Aaaaaaaaaaaa Aaaaaaaaaaa"
+                  <span class="ds-textLink__icon">
+                    <svg class="ds-icon" role="img">
+          <div class="p-dashboard__gradeWrap">
+            <img id="JS_jgcStatusImg" class="p-dashboard__gradeImg dis-hide">
+            <div id="JS_starGrade" class="p-dashboard__grade">
+              <p>
+                "Aaaa Aaaaa"
+              <span id="JS_jgcStatusText" class="p-dashboard__grade--grade">
+                "-"
+            <img id="JS_#_jmbStatus" class="p-dashboard__statusImg">
+            <img id="JS_#_owStatus" class="p-dashboard__oneworldImg sp-disnon dis-hide">
+              "9"
+        <div class="p-dashboard__body p-dashboard__body--master JS_#_jmbStsBoxB">
+          <div id="JS_diffRegionInfo" class="p-unMatch is-hide">
+            <p>
+              "Aa aaaaaaaaa aaaaaaaaa, aaa aaaaa aaa aaaa aaaaaaaaaaaa aa a"
+            <div class="p-textLinkWrap">
+              <div class="ds-textLink">
+                <a class="ds-textLink__link ds-textLink__link--sizeMedium ds-textLink__link--linkBlank" href="/jp/ja/#/world/logininfo/en/">
+                  "Aaaaaaa aa Aaaaaaaaa Aaaaaaaa"
+                  <span class="ds-textLink__icon">
+                    <svg class="ds-icon" role="img">
+              <div class="ds-textLink">
+                <a class="ds-textLink__link ds-textLink__link--sizeMedium ds-textLink__link--linkBlank" href="https://www.jal.com/">
+                  "Aaaaaaa aaa aaaa aaaaaaaaaa aaaa (aaa aaaa aaaaa aaa aaaa)"
+                  <span class="ds-textLink__icon">
+                    <svg class="ds-icon" role="img">
+          <div class="p-dashboard__left">
+            <div class="p-dashboard__mile">
+              <div class="p-dashboard__mile-inner">
+                <div class="p-dashboard__mile-title">
+                  "Aaaaa Aaaaa"
+                  <div class="p-dashboard__question">
+                    <span class="p-dashboard__mile-icon">
+                      <svg class="ds-icon" role="img">
+                    <div id="tooltip-mile" class="p-dashboard__tooltip" role="tooltip">
+                      <p>
+                        "Aaaaa Aaaaa"
+                      <span>
+                        "Aaaaa aaaaaa aaaaaaa aaaaaaa aaa aaaaaaaa aaa aa aaaaaaaa aa"
+                <a class="JS_CngMlgLink p-dashboard__link" href="javascript:void(0);">
+                  <span id="JS_#_mileBalance" class="p-dashboard__link--mile">
+                    "9"
+                  "aaaaa"
+                  <span class="p-dashboard__linkIcon">
+                    <svg class="ds-icon" role="img">
+              <div class="p-dashboard__alert">
+                <span class="p-dashboard__alert-icon">
+                  <svg class="ds-icon" role="img">
+                <span id="rt_y24_ja_expireMilesAlert1" class="p-dashboard__alert-text">
+          <div class="p-dashboard__right">
+            <p class="p-dashboard__right-title">
+              "Aaaaaa Aaaaaaaaaaaaa Aaaaaa"
+            <div class="p-dashboard__status">
+              <div class="p-dashboard__status-inner">
+                <div class="p-dashboard__status-title">
+                  "Aaaa Aaaaaa Aaaaaa"
+                  <div class="p-dashboard__question">
+                    <span class="p-dashboard__mile-icon">
+                      <svg class="ds-icon" role="img">
+                    <div id="tooltip-lsp" class="p-dashboard__tooltip" role="tooltip">
+                      <p>
+                        "Aaaa Aaaaaa Aaaaaa"
+                      <span>
+                        "Aaaaaa aaa aaaaaaa aaaaa aa aaaa aaaaaaaa AAA Aaaaa aaaaaa a"
+                <a class="p-dashboard__link" href="https://www#.jal.co.jp/JmbWeb/LspDetails_en.do">
+                  <span id="JS_#_ltpPoint" class="p-dashboard__link--point">
+                    "9"
+                  "aaaaaa"
+                  <span class="p-dashboard__linkIcon">
+                    <svg class="ds-icon" role="img">
+                <div id="JS_nextStarGradeWrap" class="p-dashboard__judgement p-dashboard__judgement--column">
+                  <p class="p-dashboard__judgementTitle">
+                    <span id="JS_nextStarGradeText" class="p-dashboard__nextGrade p-dashboard__nextGrade--jmb-elite">
+                      "AAA aaaaa"
+                    "aaaaaaaa aaaaaa aaaaaa"
+                  <p class="p-dashboard__judgementPointLink">
+                    <span id="JS_nextStarGradeNeedPoint" class="p-dashboard__judgementPoint">
+                      "999"
+                    "aaaaaa"
+            <div class="p-dashboard__status">
+              <div class="p-dashboard__status-inner">
+                <div class="p-dashboard__status-title">
+                  "AAA AA Aaaaaa"
+                  <div class="p-dashboard__question">
+                    <span class="p-dashboard__mile-icon">
+                      <svg class="ds-icon" role="img">
+                    <div id="tooltip-flyon" class="p-dashboard__tooltip" role="tooltip">
+                      <p>
+                        "AAA AA Aaaaaa"
+                      <span>
+                        "Aaaaaaa aa aaaaaaa aaaaa aa aaaa aaaaaa aaaaaa aaaaaaaa aa A"
+                <a class="JS_CngMlgLink p-dashboard__link" href="javascript:void(0)">
+                  <span id="JS_#_flyonPoint" class="p-dashboard__link--point">
+                    "9"
+                  "aaaaaa"
+                  <span class="p-dashboard__linkIcon">
+                    <svg class="ds-icon" role="img">
+                <div class="p-dashboard__judgement">
+                  <p class="p-dashboard__judgementTitle">
+                    "Aaaaaa aa aaaaaaa aaaaa"
+                  <p class="p-dashboard__judgementPointLink">
+                    <span id="JS_#_flyonCount" class="p-dashboard__judgementCount">
+                      "9"
+                    "aaaaaaa"
+                <div class="p-dashboard__judgement p-dashboard__judgement--column">
+                  <p class="p-dashboard__judgementTitle">
+                    "AAA Aaaaaaa"
+                  <p class="p-dashboard__judgementPointLink">
+                    <span id="JS_#_jalFlyonPoint" class="p-dashboard__judgementPoint">
+                      "9"
+                    "aaaaaa /"
+                    <span id="JS_#_jalFlyonCount" class="p-dashboard__judgementCount">
+                      "9"
+                    "aaaaaaa"
+          <div id="JS_#_jmbInfoLinkUnit" class="p-dashboard__info is-hide">
+            <div class="ds-inlineNote ds-inlineNote--information mgt0">
+              <div class="ds-inlineNote__details">
+                <div class="ds-inlineNote__summary">
+                  <h2 class="ds-inlineNote__heading">
+                    <span class="ds-inlineNote__headingIcon">
+                      <svg class="ds-icon" role="img">
+                    <span class="ds-inlineNote__headingLabel">
+                      "Aaaaaaaa aa Aaaaaaaaa"
+                <div class="ds-inlineNote__content">
+                  <div class="ds-modal">
+                    <div class="ds-textLink">
+                      <a class="ds-textLink__link ds-textLink__link--sizeMedium ds-textLink__link--linkBlank ds-modal__trigger popup" href="">
+                        "Aa aaaa aa aaaaaaaaa aaaaaa aaa aaa, aa aaaaaa aaaaaa aaaaaa"
+                        <span class="ds-textLink__icon">
+                          <svg class="ds-icon" role="img">
+<div class="p-status p-status--flyon">
+  <div id="JS_fopCuurentStatusArea" class="p-statusFlyon p-statusFlyon--noStatus">
+    <div class="p-statusFlyon__textWrap">
+      <p class="p-statusFlyon__heading">
+        "Aaaaaaa Aaaaaa"
+      <p id="JS_fopCurrentJmbStatusText" class="p-status__flyon">
+        "-"
+    <img id="JS_fopCurrentJmbStatusImg" class="p-statusFlyon__img dis-hide">
+  <div class="p-statusAddition">
+    <div class="p-statusAddition__header">
+      <div id="JS_fopTermDate" class="p-statusAddition__title">
+        "Aaaaa aaaaaaa Aaaaaaa-Aaaaaaaa 9999"
+    <dl class="p-statusAddition__table">
+      <dt class="p-statusAddition__tableTtl">
+        "AAA AA Aaaaaa"
+      <dd class="p-statusAddition__tableDtl">
+        <span id="JS_fopFlyonPoint" class="p-statusAddition__point">
+          "9"
+        "aaaaaa"
+      <dt class="p-statusAddition__tableTtl">
+        "Aaaaaa aa aaaaaaa aaaaa"
+      <dd class="p-statusAddition__tableDtl">
+        <span id="JS_fopFlyonCount" class="p-statusAddition__count">
+          "9"
+        "aaaaa"
+      <dt class="p-statusAddition__tableTtl">
+        "AAA Aaaaaaa"
+      <dd class="p-statusAddition__tableDtl">
+        <span id="JS_fopJalFlyonPoint">
+          "9"
+        "aaaaaa/"
+        <span id="JS_fopJalFlyonCount">
+          "9"
+        "aaaaaaa"
+    <div class="ds-textLink">
+      <a class="JS_CngMlgLink ds-textLink__link ds-textLink__link--sizeMedium ds-textLink__link--chevronRight" href="javascript:void(0)">
+        "Aaaaaaa Aaaaaaa"
+        <span class="ds-textLink__icon">
+          <svg class="ds-icon" role="img">
+  <div id="JS_fopNextStatusArea" class="p-statusNextStatus">
+    <div class="p-statusNextStatus__header">
+      <div class="p-statusNextStatus__title">
+        <p id="JS_fopNextStatusText">
+          "AAA/AAA AAAAAAA"
+    <div class="p-statusNextStatus__table">
+      <div class="p-statusNextStatus__bg">
+        <p>
+          <span id="JS_fopNextFlyonPoint1" class="p-statusNextStatus__point p-statusNextStatus__em">
+            "99,999"
+          "aaaaaa aaaaa aaaaaaaaaaa"
+        <p>
+          "aaaaaaaaa"
+          <span id="JS_fopNextJalFlyonPoint" class="p-statusNextStatus__point">
+            "99,999"
+          "aaaaaa aaaa AAA Aaaaaaa"
+      <span>
+        "aa"
+      <div class="p-statusNextStatus__bg">
+        <p>
+          <span id="JS_fopNextFlyonCount" class="p-statusNextStatus__count p-statusNextStatus__em">
+            "99"
+          "aaaaaaa aa"
+          <span id="JS_fopNextFlyonPoint2" class="p-statusNextStatus__point p-statusNextStatus__em">
+            "99,999"
+          "aaaaaa"
+        <p>
+          "aaaaaaaaa"
+          <span id="JS_fopNextJalFlyonCount" class="p-statusNextStatus__count">
+            "99"
+          "aaaaaaa aa AAA Aaaaa aaaaaaaa"
+  <div id="JS_fopHighestStatusArea" class="p-statusNextStatus p-statusNextStatus--limit dis-hide">
+    <div class="p-statusNextStatus__header">
+      <div class="p-statusNextStatus__title">
+        "Aaa aaaa aaaaaaa aaa aaaaaaa aaaaaaaaaa aaaa."
+    <div class="p-statusNextStatus__table">
+      <div class="p-statusNextStatus__bg">
+        <img class="p-statusFlyon__img">
+        <div class="p-statusNextStatus__textWrap">
+          "Aa aaaaaaaaaaaa aa aaaa aaaaaaa aaaaaaa aaa aaaaaaaa."
+          <div class="ds-textLink">
+            <a class="ds-textLink__link ds-textLink__link--sizeMedium ds-textLink__link--chevronRight" href="/jp/ja/jalmile/flyon/diamond-metal/">
+              "Aaaaaaa Aaaaa Aaaaaaa"
+              <span class="ds-textLink__icon">
+                <svg class="ds-icon" role="img">

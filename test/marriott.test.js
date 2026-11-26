@@ -94,8 +94,8 @@ test('a newer Marriott capture replaces the shown expiry even without a last-act
 });
 
 test('programs registry', () => {
-  assert.deepEqual(PROGRAMS.map((p) => p.id), ['hyatt', 'marriott', 'hilton', 'ihg', 'united', 'delta', 'american', 'alaska', 'aeroplan', 'cathay', 'bilt', 'chase', 'discover', 'boa', 'amex']);
-  assert.deepEqual(ALL_ORIGINS, ['https://*.hyatt.com/*', 'https://*.marriott.com/*', 'https://*.hilton.com/*', 'https://*.ihg.com/*', 'https://www.united.com/*', 'https://www.delta.com/*', 'https://www.aa.com/*', 'https://www.alaskaair.com/*', 'https://www.aircanada.com/*', 'https://www.cathaypacific.com/*', 'https://www.bilt.com/*', 'https://ultimaterewardspoints.chase.com/*', 'https://secure.chase.com/*', 'https://myaccounts.capitalone.com/*', 'https://secure.bankofamerica.com/*', 'https://global.americanexpress.com/*']);
+  assert.deepEqual(PROGRAMS.map((p) => p.id), ['hyatt', 'marriott', 'hilton', 'ihg', 'united', 'delta', 'american', 'alaska', 'aeroplan', 'cathay', 'jal', 'bilt', 'chase', 'discover', 'boa', 'amex']);
+  assert.deepEqual(ALL_ORIGINS, ['https://*.hyatt.com/*', 'https://*.marriott.com/*', 'https://*.hilton.com/*', 'https://*.ihg.com/*', 'https://www.united.com/*', 'https://www.delta.com/*', 'https://www.aa.com/*', 'https://www.alaskaair.com/*', 'https://www.aircanada.com/*', 'https://www.cathaypacific.com/*', 'https://www.jal.co.jp/*', 'https://www121.jal.co.jp/*', 'https://jallogin.jal.co.jp/*', 'https://www.bilt.com/*', 'https://ultimaterewardspoints.chase.com/*', 'https://secure.chase.com/*', 'https://myaccounts.capitalone.com/*', 'https://secure.bankofamerica.com/*', 'https://global.americanexpress.com/*']);
   assert.equal(programFor('https://www.marriott.com/default.mi').id, 'marriott');
   assert.equal(programFor('https://www.hyatt.com/loyalty/en-US').id, 'hyatt');
   assert.equal(programFor('https://example.com/'), null);

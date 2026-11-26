@@ -20,6 +20,7 @@ import { DISCOVER, discoverRewardsUrl } from '../src/lib/discover.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
+import { JAL } from '../src/lib/jal.js';
 import { MARRIOTT } from '../src/lib/marriott.js';
 import { PROGRAMS } from '../src/lib/programs.js';
 import { htmlElements, htmlToLines } from '../src/lib/text.js';
@@ -70,6 +71,8 @@ export const PAGES = {
   [AEROPLAN.activityUrl]: fixture('aeroplan-activity'),
   [AEROPLAN.eUpgradesUrl]: fixture('aeroplan-eupgrades'),
   [CATHAY.summaryUrl]: fixture('cathay-summary'),
+  [JAL.statementUrl]: fixture('jal-statement'),
+  [JAL.mileageUrl]: fixture('jal-mileage'),
   [BILT.profileUrl]: fixture('bilt-profile'),
   [BILT.walletUrl]: fixture('bilt-wallet'),
   [BILT.statusUrl]: fixture('bilt-status'),

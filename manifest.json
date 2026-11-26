@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AwardOwl",
   "version": "0.2.0",
-  "description": "Track Hyatt, Marriott, Hilton, IHG, United, Delta, American, Alaska, Aeroplan, Cathay, Bilt, Chase, Discover, Bank of America and American Express rewards. Data stays in this browser.",
+  "description": "Track Hyatt, Marriott, Hilton, IHG, United, Delta, American, Alaska, Aeroplan, Cathay, JAL, Bilt, Chase, Discover, Bank of America and American Express rewards. Data stays in this browser.",
   "minimum_chrome_version": "123",
   "permissions": [
     "scripting",
@@ -23,6 +23,9 @@
     "https://www.alaskaair.com/*",
     "https://www.aircanada.com/*",
     "https://www.cathaypacific.com/*",
+    "https://www.jal.co.jp/*",
+    "https://www121.jal.co.jp/*",
+    "https://jallogin.jal.co.jp/*",
     "https://www.bilt.com/*",
     "https://ultimaterewardspoints.chase.com/*",
     "https://secure.chase.com/*",

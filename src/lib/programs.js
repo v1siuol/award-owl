@@ -74,6 +74,8 @@ import { HILTON, hiltonReadOptions, hiltonSignedIn, isHiltonAccountPage, isHilto
 import { HYATT, isAccountOverviewPage, isActivityPage, isAwardsPage, isHyattUrl, parseHyattPage } from './hyatt.js';
 import { IHG, ihgReadOptions, ihgSignedIn, isIhgActivityPage, isIhgAwardsPage, isIhgElite,
   isIhgOverviewPage, isIhgProgressPage, isIhgUrl, parseIhgPage } from './ihg.js';
+import { JAL, JAL_ANCHORS, isJalAccountPage, isJalMileage, isJalSignInHop, isJalStatement, isJalUrl, jalReadOptions, jalSignedIn,
+  parseJalPage } from './jal.js';
 import { MARRIOTT, MARRIOTT_BALANCE_MISSING, MARRIOTT_POINTS_BALANCE, isMarriottUrl, isOverviewPage, parseMarriottPage } from './marriott.js';
 import {
   UNITED, UNITED_SIGNED_IN_SELECTOR, isUnitedAccountPage, isUnitedPlusPointsPage, isUnitedTravelBankPage,
@@ -377,6 +379,34 @@ const cathay = {
   get pointsNote() { return t('国泰不显示 Asia Miles 过期日：只要每 18 个月内赚过或用过一次里程，里程就一直有效。'); },
 };
 
+// JAL miles expire at the end of the 36th month after the month they were earned; Mileage Statement
+// lists them by month, 37 months from this one (checked November 2026: 2026/11/30 to 2029/11/30).
+// FLY ON status (FLY ON Points earned January to December decide the next year's level):
+// https://www.jal.co.jp/jp/en/jalmile/flyon/status_conditions.html
+const jal = {
+  id: JAL.id,
+  name: JAL.name,
+  site: 'jal.co.jp',
+  origins: JAL.origins,
+  visitOrigins: JAL.visitOrigins,
+  openUrl: JAL.mileageUrl,
+  isSiteUrl: isJalUrl,
+  isAccountPage: isJalAccountPage,
+  pages: [
+    // First: signed out, it stays on JAL's sign-in page, which says so plainly.
+    { page: 'overview', label: 'Mileage Statement', url: JAL.statementUrl, matches: isJalStatement, via: isJalSignInHop },
+    { page: 'status', label: 'Mileage', url: JAL.mileageUrl, matches: isJalMileage },
+  ],
+  readOptions: jalReadOptions,
+  signedIn: jalSignedIn,
+  anchors: JAL_ANCHORS,
+  parse: parseJalPage,
+  tracksAwards: false,
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
+  get pointsNote() { return t('JAL 里程在获得月份起第 36 个月的月底过期。读取 Mileage Statement 后会显示最早一批的过期日和里程数。'); },
+};
+
 // Status: https://support.biltrewards.com/hc/en-us/articles/5536520671117-How-do-you-earn-Bilt-Elite-Status
 // Bilt Cash expires per amount, 12 months after the month it was earned (from October 2026), oldest
 // first; bilt.com shows only the total, so it is kept as a balance with no reminder (expiryNote).
@@ -498,7 +528,7 @@ const discover = {
   tracksPoints: false,
 };
 
-export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, aeroplan, cathay, bilt, chase, discover, boa, amex];
+export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, aeroplan, cathay, jal, bilt, chase, discover, boa, amex];
 export const ALL_ORIGINS = PROGRAMS.flatMap((p) => p.origins);
 export function selectedPrograms(settings) {
   const ids = Array.isArray(settings?.syncPrograms) ? settings.syncPrograms : [];

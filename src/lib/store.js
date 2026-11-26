@@ -111,6 +111,8 @@ export function mergeRecord(prev, next) {
       lastActivity: activitySource.lastActivity ?? null,
       expiresAt: expiryExempt ? null : activitySource.expiresAt ?? null,
       expiresInferred: !expiryExempt && Boolean(activitySource.expiresInferred),
+      // How many of the points expire on that date, where the site lists them by date (JAL).
+      ...(!expiryExempt && activitySource.expiresAt && activitySource.expiringBalance != null && { expiringBalance: activitySource.expiringBalance }),
       ...(accountExpiryExempt && { expiryExempt: true }),
     },
     // The awards page is the only source for awards, and a new capture of it replaces the old list.

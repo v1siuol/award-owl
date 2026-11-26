@@ -1,0 +1,243 @@
+https://www121.jal.co.jp/JmbWeb/AR/CnfMlg_en.do
+<div class="myAreaA01">
+  <div class="cardStatus">
+    <div class="memberStatus">
+      <img>
+    <span class="oneworld-status">
+      <img>
+    <span class="cardName fcJMB">
+      "AAA AAAAAAA AAAA"
+  <div class="memberNameBox">
+    <p>
+      <em class="memberName">
+        "AA AAAAAAAA AAA"
+    <p class="memberMesseage">
+      "Aaaaa aaa aaa aaaaaa aaaa Aaaaa Aaaaaaaa."
+<div id="maincontentsLeft">
+  <h2 class="blueBox">
+    "Aaaaaaaaaa Aaaaaaa"
+  <div class="blueBoxBg">
+    <dl class="balancemile">
+      <dt>
+        <em>
+          "Aaaaaaa Aaaaaaa Aaaaaaa"
+        "（aa aa Aaa 99, 9999）"
+      <dd>
+        <span class="s5">
+          <em class="inPara">
+            "9"
+        "aaaaa"
+    <div class="spacer clr">
+      <img>
+    <table class="tableA02 termmile">
+      <thead>
+        <tr>
+          <th class="pseudo-lastChild">
+            <em class="inPara">
+              "Aaaaaaa Aaaaaaa aa Aaaaaaaaaa Aaaa"
+            "（"
+            <a class="withIconA" href="Javascript:void(0);">
+              <img>
+              "Aaaaaaa Aaaaaaa Aaaaaaa aa Aaaaaaaaaa Aaaa"
+            "）"
+      <tbody>
+        <tr>
+          <th>
+            "Aaaaaaaaaa Aaaa"
+          <td>
+            "9999/99/99"
+          <td>
+            "9999/99/99"
+          <td>
+            "9999/99/99"
+          <td class="pseudo-lastChild2">
+            "aaaaa 9999/99/99"
+        <tr>
+          <th>
+            "Aaaaaaaaa Aaaaaaa"
+          <td>
+            "9aaaaa"
+          <td>
+            "9aaaaa"
+          <td>
+            "9aaaaa"
+          <td class="pseudo-lastChild2">
+            "9aaaaa"
+    <div class="spacer clr">
+      <img>
+    <div class="arrivemileBox">
+      <dl class="arrivemile wpL">
+        <dt>
+          <em>
+            "【Aaaaaaa Aaaaaaaaaa Aaaaaaaaaaa】"
+        <dd>
+          "Aa aaaaaa"
+          <em class="inPara">
+            "99,999"
+          "aaaaa,"
+          <br>
+          "aaa aaaa aaaaa aaaa"
+          <span class="mile">
+            <em class="inPara">
+              "99,999 aaaaa"
+          "."
+      <div class="bannerBlockB wpR">
+        <p>
+    <form name="fm1">
+    <div class="lspointBox">
+      <dl class="lspoint">
+        <dt>
+          <em class="inPara">
+            "Aaaa Aaaaaa Aaaaaa aaaaaaaaaaaa"
+          <br>
+          "（"
+          <a class="withIconA" href="javascript:void(0)">
+            <img>
+            "Aaaa Aaaaaa Aaaaaa aaaaaaaaaaaa"
+          "）"
+        <dd>
+          <span class="s5">
+            <em class="inPara">
+              "9"
+          "aaaaaa"
+  <div class="blueBoxBg">
+  <div class="blueBoxBtm">
+  <p class="s3">
+    <em>
+      <span>
+        "Aaaaa aaaa aaaa aa aaaa aa aaaaaaaaa aaa aaaaaaa aaaaaaaaaa "
+    <br>
+    "Aaaa aaaaaaa aaaaaaa aaaaaaa aaa aaaa aaaaaaa aaaaa aaaa aaa"
+<div id="maincontentsRight">
+  <div class="mebersFunctionBlockA01">
+    <h2 class="heading">
+      "Aaaaaa aa AAA AA Aaaaaaa"
+    <p class="date">
+      <span class="n2">
+        "aa aa Aaa 99, 9999"
+    <div class="results">
+      <h3>
+        "Aaaaaa aa 9999"
+      <p>
+        <em>
+          "9 aaaaaaa"
+        <br>
+        <span class="n2">
+          "(AAA Aaaaa："
+          <em>
+            "9 aaaaaaa"
+          ")"
+      <p>
+        <em>
+          "9"
+        "AAA AA aaaaaa"
+        <br>
+        <span class="n2">
+          "(AAA Aaaaa："
+          <em>
+            "9"
+          "AAA AA aaaaaa)"
+    <div class="results">
+      <h3>
+        "Aaaaaa aa 9999"
+      <p>
+        <em>
+          "9 aaaaaaa"
+        <br>
+        <span class="n2">
+          "(AAA Aaaaa："
+          <em>
+            "9 aaaaaaa"
+          ")"
+      <p>
+        <em>
+          "9"
+        "AAA AA aaaaaa"
+        <br>
+        <span class="n2">
+          "(AAA Aaaaa："
+          <em>
+            "9"
+          "AAA AA aaaaaa)"
+    <div class="divide">
+      <img>
+<form name="mlgDetails">
+  <input type="hidden" name="subClubStatus">
+  <input type="hidden" name="balanceDate">
+  <input type="hidden" name="jfcFlg">
+  <input type="hidden" name="effeMlg">
+  <input type="hidden" name="noTimeLimitMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlg">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">
+  <input type="hidden" name="expMlgDate">

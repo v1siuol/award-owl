@@ -113,6 +113,19 @@ const LADDERS = {
       { name: 'Cathay Diamond Exec', statusPoints: 2400 },
     ],
   },
+  // https://www.jal.co.jp/jp/en/jalmile/flyon/status_conditions.html: FLY ON Points earned January to
+  // December. Each level also needs half of them on JAL Group flights, or a number of flights instead
+  // (Crystal 30 flights and 10,000 points), which the bars leave out. JGC Premier is for JAL Global
+  // Club members only, so a JMB member's next level after Sapphire is Diamond.
+  jal: {
+    site: 'JAL',
+    baseTier: 'jmb',
+    tiers: [
+      { name: 'JMB Crystal', flyOnPoints: 30000 },
+      { name: 'JMB Sapphire', flyOnPoints: 50000 },
+      { name: 'JMB Diamond', flyOnPoints: 100000 },
+    ],
+  },
 };
 
 const n = (v) => v.toLocaleString('en-US');
@@ -126,19 +139,23 @@ const AMOUNTS = {
   loyaltyPoints: (v) => `${n(v)} Loyalty Points`,
   statusPoints: (v) => `${n(v)} Status Points`,
   sqc: (v) => `${n(v)} SQC`,
+  flyOnPoints: (v) => `${n(v)} FLY ON Points`,
 };
 
 // Colour family for a tier chip, shared across programs so the same level looks the same:
 // silver, gold, platinum, titanium (also United 1K), the top tiers (Globalist, Ambassador,
 // Global Services), Hyatt's Discoverist / Explorist, and Bilt Blue. Base membership: null. Aeroplan's
 // levels go by their SQC: 25K silver, 35K gold, 50K platinum, 75K titanium, Super Elite top. Cathay's
-// Diamond is platinum, its Diamond Exec top.
+// Diamond is platinum, its Diamond Exec top. JAL's (JMB or JGC): Crystal silver, Sapphire gold, JGC
+// Premier platinum, Diamond top.
 export function tierTone(tier) {
   const t = String(tier || '').toLowerCase().replace(/[®™℠]/g, '').replace(/^lifetime\s+/, '').trim();
-  if (/globalist|ambassador|global services|^(?:delta 360|conciergekey|executive platinum|atmos titanium|aeroplan super elite|cathay diamond exec|diamond (?:reserve|elite|medallion))$/.test(t)) return 'top';
+  if (/globalist|ambassador|global services|^(?:delta 360|conciergekey|executive platinum|atmos titanium|aeroplan super elite|cathay diamond exec|j(?:mb|gc) diamond|diamond (?:reserve|elite|medallion))$/.test(t)) return 'top';
   const aeroplan = { 'aeroplan 25k': 'silver', 'aeroplan 35k': 'gold', 'aeroplan 50k': 'platinum', 'aeroplan 75k': 'titanium' }[t];
   if (aeroplan) return aeroplan;
   if (t === 'cathay diamond') return 'platinum';
+  const jal = t.match(/^j(?:mb|gc) (crystal|sapphire|premier)$/)?.[1];
+  if (jal) return { crystal: 'silver', sapphire: 'gold', premier: 'platinum' }[jal];
   if (/titanium|\b1k\b|^platinum pro$/.test(t)) return 'titanium';
   if (/platinum|^diamond$/.test(t)) return 'platinum';
   if (/gold/.test(t)) return 'gold';
