@@ -6,6 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 
+import { AEROPLAN } from '../src/lib/aeroplan.js';
 import { ALASKA } from '../src/lib/alaska.js';
 import { amex } from '../src/lib/amex.js';
 import { AMERICAN } from '../src/lib/american.js';
@@ -64,6 +65,9 @@ export const PAGES = {
   [AMERICAN.travelCreditsUrl]: fixture('american-travel-credits'),
   [ALASKA.overviewUrl]: fixture('alaska-overview'),
   [ALASKA.walletUrl]: fixture('alaska-wallet'),
+  [AEROPLAN.overviewUrl]: fixture('aeroplan-overview'),
+  [AEROPLAN.activityUrl]: fixture('aeroplan-activity'),
+  [AEROPLAN.eUpgradesUrl]: fixture('aeroplan-eupgrades'),
   [BILT.profileUrl]: fixture('bilt-profile'),
   [BILT.walletUrl]: fixture('bilt-wallet'),
   [BILT.statusUrl]: fixture('bilt-status'),

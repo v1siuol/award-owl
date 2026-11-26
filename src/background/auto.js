@@ -98,9 +98,9 @@ async function onSiteVisit(tabId, program) {
   if (!visit.due) return visitDecision(tabId, program, false, visit.reason);
   if (!(await hasHostPermission(program.origins))) return visitDecision(tabId, program, false, 'no-permission');
   if (busy(tabId, program)) return visitDecision(tabId, program, false, 'busy');
-  const { selector, text, attribute } = program.signedIn;
+  const { selector, text, attribute, signedOut } = program.signedIn;
   const [probe] = await chrome.scripting.executeScript({
-    target: { tabId }, func: isSignedIn, args: [selector, 8000, text ?? null, attribute ?? null],
+    target: { tabId }, func: isSignedIn, args: [selector, 8000, text ?? null, attribute ?? null, signedOut ?? null],
   });
   if (!probe?.result) return visitDecision(tabId, program, false, 'signed-out');
   if (busy(tabId, program)) return visitDecision(tabId, program, false, 'busy');

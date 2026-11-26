@@ -22,6 +22,7 @@ AwardOwl 是一个只在你自己电脑上运行的 Chrome 插件。它读取你
 | Delta SkyMiles | `www.delta.com` |
 | American Airlines AAdvantage | `www.aa.com` |
 | Alaska Airlines Atmos Rewards | `www.alaskaair.com` |
+| Air Canada Aeroplan | `www.aircanada.com` |
 | Bilt Rewards | `www.bilt.com` |
 | Chase | `ultimaterewardspoints.chase.com`、`secure.chase.com` |
 | Discover（在 Capital One 官网管理） | `myaccounts.capitalone.com` |

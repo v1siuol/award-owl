@@ -7,7 +7,7 @@
 ### 积分不会敲门告别，猫头鹰替你守夜。
 
 **酒店房晚、航空里程、信用卡额度，收进一个安静的弹窗。**<br>
-Hyatt、Marriott、Hilton、IHG、United、Delta、American、Alaska、Bilt、Chase、Discover、Bank of America 和 American Express：<br>
+Hyatt、Marriott、Hilton、IHG、United、Delta、American、Alaska、Aeroplan、Bilt、Chase、Discover、Bank of America 和 American Express：<br>
 从你已经登录的页面读取，只存在你的浏览器里，快到期前提醒你。
 
 ![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-111111?logo=googlechrome&logoColor=white)
@@ -64,6 +64,7 @@ chrome://extensions  →  打开「开发者模式」  →  「加载已解压�
 | **Delta SkyMiles** | 里程、Medallion 会籍和 MQD、Companion Certificate、eCredit |
 | **American AAdvantage** | 里程及过期日、会籍和 Loyalty Points、旅行额度 |
 | **Alaska Atmos Rewards** | 积分、会籍和 Status Points、Wallet 余额、升级券、同伴票 |
+| **Air Canada Aeroplan** | 积分、精英会籍和 SQC、eUpgrade 升舱券及到期日；积分过期日按 Activity 推算 |
 | **Bilt Rewards** | 积分、会籍进度、Bilt Cash；积分过期日按最近活动推算 |
 | **Chase Ultimate Rewards** | 每张卡的积分、Freedom 季度 5% 进度、Sapphire Preferred 的 Chase Travel 酒店额度 |
 | **Discover**（在 Capital One） | 返现、本季 5% 进度和是否已激活 |

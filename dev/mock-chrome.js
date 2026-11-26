@@ -33,6 +33,7 @@ import { loginAction } from '../src/lib/login-wait.js';
 import { maskRecords, memberText } from '../src/lib/mask.js';
 import { todayISO } from '../src/lib/dates.js';
 import { sentences, t } from '../src/lib/i18n.js';
+import { AEROPLAN } from '../src/lib/aeroplan.js';
 import { ALASKA } from '../src/lib/alaska.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
@@ -81,6 +82,9 @@ const fixtures = {
   [AMERICAN.travelCreditsUrl]: await (await fetch('../test/fixtures/american-travel-credits.html')).text(),
   [ALASKA.overviewUrl]: await (await fetch('../test/fixtures/alaska-overview.html')).text(),
   [ALASKA.walletUrl]: await (await fetch('../test/fixtures/alaska-wallet.html')).text(),
+  [AEROPLAN.overviewUrl]: await (await fetch('../test/fixtures/aeroplan-overview.html')).text(),
+  [AEROPLAN.activityUrl]: await (await fetch('../test/fixtures/aeroplan-activity.html')).text(),
+  [AEROPLAN.eUpgradesUrl]: await (await fetch('../test/fixtures/aeroplan-eupgrades.html')).text(),
   [amex.openUrl]: await (await fetch('../test/fixtures/amex-benefits.html')).text(),
 };
 

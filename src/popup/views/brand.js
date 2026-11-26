@@ -15,6 +15,7 @@ const BRANDS = {
   delta: { color: '#b3172d', initials: 'Δ' },
   american: { color: '#36495a', initials: 'AA' },
   alaska: { color: '#01426a', initials: 'AS' },
+  aeroplan: { color: '#d22630', initials: 'AC' },
   bilt: { color: '#111111', initials: 'B' },
   chase: { color: '#0f4f9c', initials: 'C' },
   boa: { color: '#a91930', initials: 'BA' },

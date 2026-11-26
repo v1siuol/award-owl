@@ -89,6 +89,18 @@ const LADDERS = {
       { name: 'Atmos Titanium', statusPoints: 135000 },
     ],
   },
+  // https://www.aircanada.com/elite2026: Status Qualifying Credits, January 1 to December 31.
+  aeroplan: {
+    site: 'Aeroplan',
+    baseTier: 'aeroplan member',
+    tiers: [
+      { name: 'Aeroplan 25K', sqc: 25000 },
+      { name: 'Aeroplan 35K', sqc: 35000 },
+      { name: 'Aeroplan 50K', sqc: 50000 },
+      { name: 'Aeroplan 75K', sqc: 75000 },
+      { name: 'Aeroplan Super Elite', sqc: 125000 },
+    ],
+  },
 };
 
 const n = (v) => v.toLocaleString('en-US');
@@ -101,14 +113,18 @@ const AMOUNTS = {
   mqd: (v) => `$${n(v)} MQD`,
   loyaltyPoints: (v) => `${n(v)} Loyalty Points`,
   statusPoints: (v) => `${n(v)} Status Points`,
+  sqc: (v) => `${n(v)} SQC`,
 };
 
 // Colour family for a tier chip, shared across programs so the same level looks the same:
 // silver, gold, platinum, titanium (also United 1K), the top tiers (Globalist, Ambassador,
-// Global Services), Hyatt's Discoverist / Explorist, and Bilt Blue. Base membership: null.
+// Global Services), Hyatt's Discoverist / Explorist, and Bilt Blue. Base membership: null. Aeroplan's
+// levels go by their SQC: 25K silver, 35K gold, 50K platinum, 75K titanium, Super Elite top.
 export function tierTone(tier) {
   const t = String(tier || '').toLowerCase().replace(/[®™℠]/g, '').replace(/^lifetime\s+/, '').trim();
-  if (/globalist|ambassador|global services|^(?:delta 360|conciergekey|executive platinum|atmos titanium|diamond (?:reserve|elite|medallion))$/.test(t)) return 'top';
+  if (/globalist|ambassador|global services|^(?:delta 360|conciergekey|executive platinum|atmos titanium|aeroplan super elite|diamond (?:reserve|elite|medallion))$/.test(t)) return 'top';
+  const aeroplan = { 'aeroplan 25k': 'silver', 'aeroplan 35k': 'gold', 'aeroplan 50k': 'platinum', 'aeroplan 75k': 'titanium' }[t];
+  if (aeroplan) return aeroplan;
   if (/titanium|\b1k\b|^platinum pro$/.test(t)) return 'titanium';
   if (/platinum|^diamond$/.test(t)) return 'platinum';
   if (/gold/.test(t)) return 'gold';

@@ -27,6 +27,8 @@ import { boa } from './boa.js';
 // readOptions: what readPage should wait for and click on a given page (contract: read-options.js).
 // signedIn:    a selector whose text is the member's name when signed in, and says
 //              "Sign In / Join" when not.
+//              Optional signedOut: a selector only a signed-out page has (Aeroplan's "Sign in" header),
+//              which ends a wait for signed-out early (never one for a sign-in, login-wait.js).
 //
 // Optional hooks, so shared code never asks which program it is looking at:
 // balances:       money or counts kept under record.credits besides the points balance; expiryNote:
@@ -53,6 +55,8 @@ import { boa } from './boa.js';
 // refreshOnVisit: false for a site a visit never reads, in place or in a background tab: it is read
 //                 only when the user asks (background/auto.js registers no visit script there).
 
+import { AEROPLAN, AEROPLAN_ANCHORS, aeroplanReadOptions, aeroplanSignedIn, isAeroplanAccountPage, isAeroplanActivity, isAeroplanElite,
+  isAeroplanEUpgrades, isAeroplanOverview, isAeroplanUrl, parseAeroplanPage } from './aeroplan.js';
 import { ALASKA, alaskaReadOptions, alaskaSignedIn, isAlaskaOverview, isAlaskaUrl, isAlaskaWallet, parseAlaskaPage } from './alaska.js';
 import { AMERICAN, americanReadOptions, americanSignedIn, isAmericanOverview, isAmericanTravelCredits,
   isAmericanUrl, parseAmericanPage } from './american.js';
@@ -314,6 +318,40 @@ const alaska = {
   balances: [{ key: 'alaskaWallet', get label() { return t('Wallet 可用余额'); }, get changeLabel() { return t('Wallet 余额'); }, exportType: 'alaska-wallet-balance', money: true }],
 };
 
+// Points expire after 18 months without earning, redeeming, donating, transferring or converting,
+// except for Aeroplan Elite members and primary Aeroplan credit cardholders (TD, CIBC, Amex):
+// https://www.aircanada.com/ca/en/aco/home/aeroplan/your-aeroplan/inactivity-policy.html
+// Status (SQC, calendar year; Super Elite 125,000): https://www.aircanada.com/elite2026
+// eUpgrade credits: https://www.aircanada.com/ca/en/aco/home/aeroplan/status/eupgrades.html
+const aeroplan = {
+  id: AEROPLAN.id,
+  name: AEROPLAN.name,
+  site: 'aircanada.com',
+  origins: AEROPLAN.origins,
+  openUrl: AEROPLAN.overviewUrl,
+  isSiteUrl: isAeroplanUrl,
+  isAccountPage: isAeroplanAccountPage,
+  pages: [
+    { page: 'overview', label: 'My Aeroplan', url: AEROPLAN.overviewUrl, matches: isAeroplanOverview },
+    // Activity dates the points' expiry, which an Elite member's points don't have.
+    { page: 'activity', label: 'Activity', url: AEROPLAN.activityUrl, matches: isAeroplanActivity, requiresOverviewMember: true,
+      parts: ['points'], shouldVisit: (record) => !isAeroplanElite(record?.account?.tier) },
+    // The eUpgrade credits are the card's list (credits.eUpgrades: passes by expiry date, no balance of their own).
+    { page: 'eupgrades', label: 'eUpgrades', url: AEROPLAN.eUpgradesUrl, matches: isAeroplanEUpgrades, requiresOverviewMember: true,
+      parts: ['awards'] },
+  ],
+  readOptions: aeroplanReadOptions,
+  signedIn: aeroplanSignedIn,
+  anchors: AEROPLAN_ANCHORS,
+  parse: parseAeroplanPage,
+  tracksAwards: false,
+  pointsNeverExpire: isAeroplanElite,
+  get pointsNeverExpireLabel() { return t('精英会籍期间不过期'); },
+  inferredNote: (date) => t('最近一次积分活动 {date} + 18 个月。持有 Aeroplan 联名信用卡（主卡）的会员积分不过期。', { date }),
+  get inactivityRule() { return t('连续 18 个月没有赚分、用分或转分，积分才会过期'); },
+  get pointsNote() { return t('Aeroplan 不显示积分过期日：连续 18 个月没有积分活动才清零，精英会员和联名卡主卡持卡人不过期。点卡片上的刷新图标会按 Activity 里最近的记录推算。'); },
+};
+
 // Status: https://support.biltrewards.com/hc/en-us/articles/5536520671117-How-do-you-earn-Bilt-Elite-Status
 // Bilt Cash expires per amount, 12 months after the month it was earned (from October 2026), oldest
 // first; bilt.com shows only the total, so it is kept as a balance with no reminder (expiryNote).
@@ -435,7 +473,7 @@ const discover = {
   tracksPoints: false,
 };
 
-export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, bilt, chase, discover, boa, amex];
+export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, aeroplan, bilt, chase, discover, boa, amex];
 export const ALL_ORIGINS = PROGRAMS.flatMap((p) => p.origins);
 export function selectedPrograms(settings) {
   const ids = Array.isArray(settings?.syncPrograms) ? settings.syncPrograms : [];

@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- My Aeroplan › Status, laid out as the real page (test/fixtures/outlines/aeroplan-dashboard-2026-11.txt),
+     with the account menu opened as a read leaves it. Sample data only. -->
+<html lang="en">
+<head><title>Air Canada - Official website - Aeroplan Status</title></head>
+<body>
+<header>
+  <ac-account-menu>
+    <div class="ac-account-menu">
+      <div class="ac-account-menu-button ac-account-menu-button-logged-in">
+        <button class="ac-account-menu-logged-in-button ac-skeleton-item" type="button" aria-expanded="true">
+          <div class="ac-account-menu-user-name-points">
+            <span class="ac-labels-l-semi-bold">Sample</span>
+            <span class="ac-labels-l-bold">87,654 pts</span>
+          </div>
+        </button>
+      </div>
+      <div class="ac-account-menu-dialog ac-account-menu-dialog-visible" role="dialog">
+        <div class="ac-account-menu-dialog-close-button">
+          <ac-dialog-close-button><button class="ac-dialog-close-button" type="button"></button></ac-dialog-close-button>
+        </div>
+        <div class="ac-account-menu-dialog-body">
+          <div class="ac-account-menu-dialog-card-container">
+            <div class="ac-account-menu-dialog-user-info">
+              <p class="ac-labels-xl-bold">Sample</p>
+              <ac-copy-to-clipboard class="ac-account-menu-copy-to-clipboard">
+                <ac-button class="ac-copy-to-clipboard-button" type="tertiary">
+                  <button class="ac-button ac-button-size-standard ac-button-type-tertiary ac-labels-l-bold" type="button">
+                    <span class="ac-button-text">100 200 345</span>
+                    <span class="ac-button-sr-only"></span>
+                  </button>
+                </ac-button>
+              </ac-copy-to-clipboard>
+            </div>
+          </div>
+          <div class="ac-account-menu-dialog-info-section">
+            <div class="ac-account-menu-dialog-info-row">
+              <p class="ac-labels-l-regular">Aeroplan 35K valid until:</p>
+              <p class="ac-labels-l-semi-bold">Dec 31, 2027</p>
+            </div>
+          </div>
+          <hr>
+          <div class="ac-account-menu-dialog-info-section">
+            <div class="ac-account-menu-dialog-info-row">
+              <p class="ac-labels-l-regular">Aeroplan points:</p>
+              <span class="ac-labels-l-semi-bold" role="group">87,654 pts</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ac-account-menu>
+</header>
+<main class="page-container">
+  <dashboard-page>
+    <div class="dashboard-container">
+      <kilo-elite-dashboard-page>
+        <section id="mainContainer" class="main-container status-tab">
+          <div class="banner-container tier-P35K">
+            <kilo-elite-membership-details-cont class="membership-card banner-container-content">
+              <div class="member-details">
+                <div class="elite-membership">
+                  <div class="loyalty-info-container">
+                    <h2 class="ac-h1 ac-skeleton-item">Aeroplan 35K
+                      <p class="ac-paragraphs-m">through <span>Dec 31, 2027</span></p>
+                    </h2>
+                  </div>
+                </div>
+                <div class="points-info">
+                  <div>
+                    <div class="points-info-amount"><h2>87,654</h2><label class="ac-labels-xl-semi-bold">pts</label></div>
+                    <ac-text-link><a class="ac-text-link" href="https://sso2.points.com/SSOGateway/gateway.do"><span class="ac-text-link-text">Buy Aeroplan points</span></a></ac-text-link>
+                  </div>
+                  <div>
+                    <div class="points-info-amount"><h2>41,250</h2><label class="ac-labels-xl-semi-bold">SQC</label></div>
+                    <p class="ac-paragraphs-m">Accumulate 35,000 SQC to requalify for Aeroplan 35K</p>
+                  </div>
+                </div>
+              </div>
+            </kilo-elite-membership-details-cont>
+          </div>
+          <div class="tabs-container status-tab-libra">
+            <kilo-elite-status-dial-pres>
+              <div class="round-progress-data">
+                <p class="cdk-visually-hidden">41250</p>
+                <p class="ac-h2">41,250</p>
+                <h2 class="ac-h6">SQC accumulated so far this year</h2>
+              </div>
+              <div class="requalify-msg">
+                <p class="ac-paragraphs-m"><span>8,750 SQC to go to reach</span> <span class="ac-labels-m-bold">Aeroplan 50K</span></p>
+              </div>
+            </kilo-elite-status-dial-pres>
+          </div>
+        </section>
+      </kilo-elite-dashboard-page>
+    </div>
+  </dashboard-page>
+</main>
+</body>
+</html>

@@ -1,0 +1,116 @@
+https://www.aircanada.com/aeroplan/member/dashboard/eupgrades/transactions
+<main class="page-container">
+  <router-outlet>
+  <dashboard-page>
+    <div class="dashboard-container">
+      <kilo-elite-dashboard-page>
+        <kilo-app-install-banner-pres>
+        <kilo-alert-notification-banner-cont>
+        <section id="mainContainer" class="main-container">
+          <div class="banner-container tier-P25K">
+            <div class="banner-tier-mask">
+          <kilo-elite-nav-bar-pres>
+          <div class="tabs-container eupgrade-tab-libra">
+            <router-outlet>
+            <kilo-eupgrade-page>
+              <kilo-e-upgrade-tab-cont>
+                <kilo-e-upgrade-tab-pres>
+                  <div class="e-upgrade-tab-pres">
+                    <div class="e-upgrade-tab-header-container">
+                      <h1 id="e-upgrade-tab-heading" class="ac-h3">
+                        "aAaaaaaaa"
+                    <div class="e-upgrade-tab-pills-row">
+                      <ac-pill-tabs class="e-upgrade-tab-pills">
+                        <nav class="ac-pill-tabs">
+                          <div class="ac-pill-tabs-scrollable-div" role="tablist">
+                            <div>
+                              <a id="ac-pill-tab-0" role="tab">
+                                <span class="ac-labels-l-semi-bold">
+                                  "Aaaaaaa"
+                            <div>
+                              <a id="ac-pill-tab-1" class="selected" role="tab">
+                                <span class="ac-labels-l-semi-bold">
+                                  "Aaaaaaaaaaaa"
+                        <div class="ac-pill-tabs-content">
+                          <div id="acPillTabPanel-1" role="tabpanel">
+                    <div class="e-upgrade-tab-container">
+                      <div class="e-upgrade-transactions-tab-layout">
+                        <header class="e-upgrade-transactions-header">
+                          <h2 id="e-upgrade-transactions-heading" class="e-upgrade-transactions-title">
+                            "Aaaaaaaaaaaa"
+                        <div class="e-upgrade-tab-row">
+                          <div class="e-upgrade-tab-content-wrapper" role="region">
+                            <kilo-e-upgrade-transactions-pres>
+                              <section class="e-upgrade-transactions">
+                                <ul class="e-upgrade-transactions-list" role="list">
+                                  <li class="e-upgrade-transaction-item" role="listitem">
+                                    <ac-card class="e-upgrade-transaction-item-card">
+                                      <div class="ac-card-wrapper ac-card-wrapper-dropshadow ac-card-wrapper-spacing-#">
+                                        <div class="ac-card-content ac-card-content-bottom-border-radius">
+                                          <div class="e-upgrade-transaction-row">
+                                            <time class="e-upgrade-transaction-date">
+                                              <span class="sr-only">
+                                                "Aaa 9, 9999"
+                                            <div class="e-upgrade-transaction-main">
+                                              <p class="e-upgrade-transaction-type ac-labels-xl-bold">
+                                                "Aaaaaaa aaaaaaa"
+                                            <div class="e-upgrade-transaction-amounts" role="presentation">
+                                              <span class="e-upgrade-transaction-amount e-upgrade-transaction-amount--spent ac-labels-xl-bold">
+                                                <span>
+                                                  "- 99 aaaaaaa"
+                                  <li class="e-upgrade-transaction-item" role="listitem">
+                                    <ac-card class="e-upgrade-transaction-item-card">
+                                      <div class="ac-card-wrapper ac-card-wrapper-dropshadow ac-card-wrapper-spacing-#">
+                                        <div class="ac-card-content ac-card-content-bottom-border-radius">
+                                          <div class="e-upgrade-transaction-row">
+                                            <time class="e-upgrade-transaction-date">
+                                              <span class="sr-only">
+                                                "Aaa 9, 9999"
+                                            <div class="e-upgrade-transaction-main">
+                                              <p class="e-upgrade-transaction-type ac-labels-xl-bold">
+                                                "Aaaaaaa aaaaaa"
+                                              <p class="e-upgrade-transaction-description ac-paragraphs-l">
+                                                "Aaaaaaaaaaaa"
+                                            <div class="e-upgrade-transaction-amounts" role="presentation">
+                                              <span class="e-upgrade-transaction-amount e-upgrade-transaction-amount--earned ac-labels-xl-bold">
+                                                <span>
+                                                  "+ 9 aaaaaaa"
+                          <div class="e-upgrade-tab-credit-balance-wrapper">
+                            <kilo-e-upgrade-credit-balance>
+                              <ac-accordion class="eupgrade-tab-next-expiring-accordion">
+                                <div class="ac-accordion floating ac-accordion-desktop-view">
+                                  <div class="ac-accordion-header-no-icon">
+                                    <div class="ac-accordion-wrapper">
+                                      <ac-heading>
+                                        <h2 class="ac-heading ac-h4 ac-skeleton-item">
+                                          <button id="ac-accordion-header-button-acaccordionElement8-acac-accordion-itemElement9" class="ac-accordion-header-button" type="button" aria-expanded="true">
+                                            <span class="ac-accordion-header">
+                                              <div class="ac-accordion-title-container">
+                                                <span class="sr-only">
+                                                  "9 aaaaaaa aaaaaaaaa"
+                                                <span>
+                                                  <span class="eupgrade-tab-credit-balance-number">
+                                                    "9"
+                                                  "aaaaaaa aaaaaaaaa"
+                                      <div id="ac-accordion-panel-acaccordionElement8-acac-accordion-itemElement9" class="ac-accordion-body" role="region">
+                                      <div class="ac-accordion-footer">
+                                        <div class="eupgrade-tab-next-expiring-footer-row">
+                                          <span class="eupgrade-tab-next-expiring-credits-footer">
+                                            <span class="ac-paragraphs-l">
+                                              "Aa aaaaaaa aaaaaaaa aaaa"
+                                        <div class="ac-accordion-footer-body">
+                                          <div class="eupgrade-tab-expiring-credits-list-scroll">
+                                            <ul class="eupgrade-tab-expiring-credits-list" role="list">
+                                              <li class="eupgrade-tab-expiring-credit-item ac-paragraphs-l">
+                                                <div class="eupgrade-tab-expiring-credit-inline-layout">
+                                                  <span class="eupgrade-tab-expiring-credit-amount">
+                                                    "9 aaaaaaa"
+                                                  <span class="eupgrade-tab-expiring-credit-expiring">
+                                                    "Aaaaaaa"
+                                                  <span class="eupgrade-tab-expiring-credit-expiry">
+                                                    "Aaa 9, 9999"
+                                          <ac-text-link class="eupgrade-tab-learn-more-expiring">
+                                            <a id="acTextLinkElement10" class="ac-text-link ac-text-link-align-left ac-text-link-size-standard ac-labels-l-bold">
+                                              <span class="ac-text-link-text">
+                                                "Aaa aaaa aaaaaaa’ aaaaaa aa aaaaaaaaaa"
+                            <kilo-e-upgrade-educational-widgets-pres>

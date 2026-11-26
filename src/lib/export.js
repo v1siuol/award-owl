@@ -41,12 +41,12 @@ export function toCSV(records, today) {
     }
     const tierProgress = r.tierProgress;
     if (tierProgress) {
-      const { year, nights, basePoints, qualifyingPoints, stays, eligibleSpend, mqd, loyaltyPoints, statusPoints, capturedAt } = tierProgress;
+      const { year, nights, basePoints, qualifyingPoints, stays, eligibleSpend, mqd, loyaltyPoints, statusPoints, sqc, capturedAt } = tierProgress;
       const metrics = [nights != null && `${nights} nights`, basePoints != null && `${basePoints} base points`,
         qualifyingPoints != null && `${qualifyingPoints} qualifying points`, stays != null && `${stays} stays`,
         eligibleSpend != null && `${creditAmount({ amount: eligibleSpend, currency: 'USD' })} eligible spend`,
         mqd != null && `$${mqd} MQD`, loyaltyPoints != null && `${loyaltyPoints} Loyalty Points`,
-        statusPoints != null && `${statusPoints} Status Points`].filter(Boolean);
+        statusPoints != null && `${statusPoints} Status Points`, sqc != null && `${sqc} SQC`].filter(Boolean);
       if (metrics.length) rows.push([...account, nights != null ? 'tier-nights' : 'tier-progress', `${year} ${metrics.join(' / ')}`,
         '', '', '', capturedAt ?? r.capturedAt]);
     }

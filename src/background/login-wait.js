@@ -137,10 +137,12 @@ const PROBE_MS = 25 * 1000;
 // A loaded page that shows no signed-in mark for this long is taken as signed out.
 const SIGNED_OUT_MS = 4 * 1000;
 
-const probe = (tab, program, ms) => {
-  const { selector, text, attribute } = program.signedIn;
+// untilSignedOut: a page showing itself signed out (signedIn.signedOut) ends the probe at once; a
+// probe watching for the sign-in itself keeps watching.
+const probe = (tab, program, ms, untilSignedOut = false) => {
+  const { selector, text, attribute, signedOut } = program.signedIn;
   return chrome.scripting.executeScript({
-    target: { tabId: tab.id }, func: isSignedIn, args: [selector, ms, text ?? null, attribute ?? null],
+    target: { tabId: tab.id }, func: isSignedIn, args: [selector, ms, text ?? null, attribute ?? null, untilSignedOut ? signedOut ?? null : null],
   }).then(([result]) => result?.result ?? null, () => null);
 };
 
@@ -181,7 +183,7 @@ export async function resumeLogins(tabId = null) {
       // Waiting for one account (or another one) while some account is signed in: first the
       // sign-out. Only a page that answered counts (one replaced by a page load says nothing).
       if ((wait.expect || wait.another) && !wait.sawSignedOut) {
-        if (await probe(tab, program, SIGNED_OUT_MS) === false) await patchWait(id, wait, { sawSignedOut: true });
+        if (await probe(tab, program, SIGNED_OUT_MS, true) === false) await patchWait(id, wait, { sawSignedOut: true });
         continue;
       }
       // The probe watches the page for PROBE_MS, so a sign-in that changes the page without

@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- My Aeroplan › eUpgrades › Transactions, laid out as the real page
+     (test/fixtures/outlines/aeroplan-eupgrades-2026-11.txt), with the credit balance's list and the
+     account menu opened as a read leaves them. Sample data only. -->
+<html lang="en">
+<head><title>Air Canada - Official website - Aeroplan - My Aeroplan</title></head>
+<body>
+<header>
+  <ac-account-menu>
+    <div class="ac-account-menu">
+      <div class="ac-account-menu-button ac-account-menu-button-logged-in">
+        <button class="ac-account-menu-logged-in-button" type="button" aria-expanded="true">
+          <div class="ac-account-menu-user-name-points"><span>Sample</span> <span>87,654 pts</span></div>
+        </button>
+      </div>
+      <div class="ac-account-menu-dialog ac-account-menu-dialog-visible" role="dialog">
+        <div class="ac-account-menu-dialog-body">
+          <div class="ac-account-menu-dialog-card-container">
+            <div class="ac-account-menu-dialog-user-info">
+              <p class="ac-labels-xl-bold">Sample</p>
+              <ac-button class="ac-copy-to-clipboard-button"><button class="ac-button" type="button"><span class="ac-button-text">100 200 345</span></button></ac-button>
+            </div>
+          </div>
+          <div class="ac-account-menu-dialog-info-section">
+            <div class="ac-account-menu-dialog-info-row"><p class="ac-labels-l-regular">Aeroplan 35K valid until:</p><p class="ac-labels-l-semi-bold">Dec 31, 2027</p></div>
+          </div>
+          <div class="ac-account-menu-dialog-info-section">
+            <div class="ac-account-menu-dialog-info-row"><p class="ac-labels-l-regular">Aeroplan points:</p><span class="ac-labels-l-semi-bold" role="group">87,654 pts</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ac-account-menu>
+</header>
+<main class="page-container">
+  <dashboard-page>
+    <div class="tabs-container eupgrade-tab-libra">
+      <kilo-eupgrade-page>
+        <div class="e-upgrade-tab-container">
+          <div class="e-upgrade-tab-row">
+            <div class="e-upgrade-tab-content-wrapper" role="region">
+              <section class="e-upgrade-transactions">
+                <ul class="e-upgrade-transactions-list" role="list">
+                  <li class="e-upgrade-transaction-item" role="listitem">
+                    <div class="e-upgrade-transaction-row">
+                      <time class="e-upgrade-transaction-date"><span class="sr-only">Mar 2, 2026</span></time>
+                      <div class="e-upgrade-transaction-main"><p class="e-upgrade-transaction-type ac-labels-xl-bold">Credits earned</p><p class="e-upgrade-transaction-description ac-paragraphs-l">Status level</p></div>
+                      <div class="e-upgrade-transaction-amounts" role="presentation"><span class="e-upgrade-transaction-amount e-upgrade-transaction-amount--earned"><span>+ 20 credits</span></span></div>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="e-upgrade-tab-credit-balance-wrapper">
+              <kilo-e-upgrade-credit-balance>
+                <ac-accordion class="eupgrade-tab-next-expiring-accordion">
+                  <h2 class="ac-heading ac-h4">
+                    <button class="ac-accordion-header-button" type="button" aria-expanded="true">
+                      <span class="ac-accordion-header"><div class="ac-accordion-title-container">
+                        <span class="sr-only">12 credits available</span>
+                        <span><span class="eupgrade-tab-credit-balance-number">12</span> credits available</span>
+                      </div></span>
+                    </button>
+                  </h2>
+                  <div class="ac-accordion-footer">
+                    <div class="eupgrade-tab-next-expiring-footer-row"><span class="eupgrade-tab-next-expiring-credits-footer"><span class="ac-paragraphs-l">4 credits expiring soon</span></span></div>
+                    <div class="ac-accordion-footer-body">
+                      <ul class="eupgrade-tab-expiring-credits-list" role="list">
+                        <li class="eupgrade-tab-expiring-credit-item ac-paragraphs-l"><div class="eupgrade-tab-expiring-credit-inline-layout">
+                          <span class="eupgrade-tab-expiring-credit-amount">4 credits</span>
+                          <span class="eupgrade-tab-expiring-credit-expiring">Expires</span>
+                          <span class="eupgrade-tab-expiring-credit-expiry">Jan 5, 2027</span>
+                        </div></li>
+                        <li class="eupgrade-tab-expiring-credit-item ac-paragraphs-l"><div class="eupgrade-tab-expiring-credit-inline-layout">
+                          <span class="eupgrade-tab-expiring-credit-amount">8 credits</span>
+                          <span class="eupgrade-tab-expiring-credit-expiring">Expires</span>
+                          <span class="eupgrade-tab-expiring-credit-expiry">Jan 5, 2028</span>
+                        </div></li>
+                      </ul>
+                    </div>
+                  </div>
+                </ac-accordion>
+              </kilo-e-upgrade-credit-balance>
+            </div>
+          </div>
+        </div>
+      </kilo-eupgrade-page>
+    </div>
+  </dashboard-page>
+</main>
+</body>
+</html>

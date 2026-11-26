@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- My Aeroplan › Activity, laid out as the real page (test/fixtures/outlines/aeroplan-activity-2026-11.txt),
+     with the account menu opened as a read leaves it. Sample data only. -->
+<html lang="en">
+<head><title>Air Canada - Official website - Aeroplan Activity</title></head>
+<body>
+<header>
+  <ac-account-menu>
+    <div class="ac-account-menu">
+      <div class="ac-account-menu-button ac-account-menu-button-logged-in">
+        <button class="ac-account-menu-logged-in-button" type="button" aria-expanded="true">
+          <div class="ac-account-menu-user-name-points"><span>Sample</span> <span>87,654 pts</span></div>
+        </button>
+      </div>
+      <div class="ac-account-menu-dialog ac-account-menu-dialog-visible" role="dialog">
+        <div class="ac-account-menu-dialog-body">
+          <div class="ac-account-menu-dialog-card-container">
+            <div class="ac-account-menu-dialog-user-info">
+              <p class="ac-labels-xl-bold">Sample</p>
+              <ac-button class="ac-copy-to-clipboard-button"><button class="ac-button" type="button"><span class="ac-button-text">100 200 345</span></button></ac-button>
+            </div>
+          </div>
+          <div class="ac-account-menu-dialog-info-section">
+            <div class="ac-account-menu-dialog-info-row"><p class="ac-labels-l-regular">Aeroplan 35K valid until:</p><p class="ac-labels-l-semi-bold">Dec 31, 2027</p></div>
+          </div>
+          <div class="ac-account-menu-dialog-info-section">
+            <div class="ac-account-menu-dialog-info-row"><p class="ac-labels-l-regular">Aeroplan points:</p><span class="ac-labels-l-semi-bold" role="group">87,654 pts</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ac-account-menu>
+</header>
+<main class="page-container">
+  <dashboard-page class="activity-page">
+    <div class="tabs-container activity-tab-libra">
+      <kilo-points-page>
+        <div class="transactions-container points-transaction-container">
+          <div id="transactionsHeaderBlock" class="header-block">
+            <h3 id="transactionsHeader" class="ac-h4 transaction-title">Transactions - 6 months</h3>
+          </div>
+          <kilo-points-tab-pres id="PointsTab">
+            <mat-accordion class="mat-accordion activity-panel">
+              <div class="transaction-card-container">
+                <mat-expansion-panel-header class="mat-expansion-panel-header header-card" role="button" aria-expanded="false">
+                  <mat-panel-title class="mat-expansion-panel-header-title">
+                    <div class="date-block"><span class="ac-labels-m-semi-bold">Oct</span><h2>2</h2><span class="ac-labels-s-semi-bold year">2026</span></div>
+                  </mat-panel-title>
+                  <mat-panel-description class="mat-expansion-panel-header-description">
+                    <div class="header-description"><span class="ac-h4 title">Air Canada</span><span class="ac-paragraphs-l">Flight Reward Booking,Booking Reference: SAMPL3</span></div>
+                    <div class="point-action"><span class="ac-h4 point-transaction point-transaction-negative">-25,000 pts</span></div>
+                  </mat-panel-description>
+                </mat-expansion-panel-header>
+              </div>
+              <div class="transaction-card-container">
+                <mat-expansion-panel-header class="mat-expansion-panel-header header-card" role="button" aria-expanded="false">
+                  <mat-panel-title class="mat-expansion-panel-header-title">
+                    <div class="date-block"><span class="ac-labels-m-semi-bold">Nov</span><h2>14</h2><span class="ac-labels-s-semi-bold year">2026</span></div>
+                  </mat-panel-title>
+                  <mat-panel-description class="mat-expansion-panel-header-description">
+                    <div class="header-description"><span class="ac-h4 title">Sample Partner</span><span class="ac-paragraphs-l">POINTS CONVERSION</span></div>
+                    <div class="point-action"><span class="ac-h4 point-transaction point-transaction-positive">+15,000 pts</span></div>
+                  </mat-panel-description>
+                </mat-expansion-panel-header>
+              </div>
+            </mat-accordion>
+            <div class="load-more-block"><ac-button><button class="ac-button" type="button"><span class="ac-button-text">Load older transactions</span></button></ac-button></div>
+          </kilo-points-tab-pres>
+        </div>
+      </kilo-points-page>
+    </div>
+  </dashboard-page>
+</main>
+</body>
+</html>

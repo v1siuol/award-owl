@@ -396,12 +396,13 @@ async function readAccountPagesOnce(program, source, onPage, another, followOnly
       };
       // A tab that did not end up on the page: the step, and whether the run stops there.
       // Sent elsewhere on the site, not to a sign-in address: whether the page there shows someone
-      // signed in (program.signedIn). Unknown counts as signed in.
+      // signed in (program.signedIn). Unknown counts as signed in. A page that shows itself signed
+      // out (signedIn.signedOut) says so at once, without the rest of the wait.
       const signedOutAt = async (landedUrl) => {
         if (!landedUrl || isSignInUrl(landedUrl) || !program.isSiteUrl?.(landedUrl) || !program.signedIn) return false;
-        const { selector, text, attribute } = program.signedIn;
+        const { selector, text, attribute, signedOut } = program.signedIn;
         const probe = await chrome.scripting.executeScript({ target: { tabId }, func: isSignedIn,
-          args: [selector, SIGNED_OUT_PROBE_MS, text ?? null, attribute ?? null] }).then(([r]) => r?.result, () => null);
+          args: [selector, SIGNED_OUT_PROBE_MS, text ?? null, attribute ?? null, signedOut ?? null] }).then(([r]) => r?.result, () => null);
         return probe === false;
       };
       const offPage = async (page, landedUrl) => {

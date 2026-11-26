@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { aeroplanSignedIn } from '../src/lib/aeroplan.js';
 import { boa, boaRewardsReads, boaRewardsUrl } from '../src/lib/boa.js';
 import { CHASE, chaseReadOptions, chaseSignedIn, parseChasePage } from '../src/lib/chase.js';
 import { DISCOVER, discoverReadOptions, discoverRewardsUrl, parseDiscoverPage } from '../src/lib/discover.js';
@@ -263,6 +264,28 @@ test('the sign-in probe: a name is signed in, "Sign In / Join" is not, and an at
   assert.equal(await chase(), false, 'Chase shows no balance in its header when signed out');
   document.querySelector('ur-nav-header').setAttribute('data-displayed-balance', '36,842');
   assert.equal(await chase(), true);
+});
+
+// Aeroplan's header is drawn late (about 4 seconds), signed in or signed out, never one then the
+// other: the "Sign in" header ends the wait at once, and until either shows the probe keeps waiting.
+test('the Aeroplan sign-in probe answers signed out as soon as the "Sign in" header shows', async (t) => {
+  useInstantClock(t);
+  const { document } = useDom(t, { url: 'https://www.aircanada.com/aeroplan/member/', html: '<header></header><main></main>' });
+  const { selector, text, attribute, signedOut } = aeroplanSignedIn;
+  const probe = () => isSignedIn(selector, 4000, text, attribute, signedOut);
+  const started = Date.now();
+  assert.equal(await probe(), false, 'no header yet: the whole wait');
+  assert.ok(Date.now() - started >= 4000);
+  document.querySelector('header').innerHTML = `<ac-account-menu><div class="ac-account-menu">
+    <div class="ac-account-menu-button ac-account-menu-button-not-logged-in"><button>Join Aeroplan</button><button>Sign in</button></div></div></ac-account-menu>`;
+  const signedOutAt = Date.now();
+  assert.equal(await probe(), false);
+  assert.equal(Date.now() - signedOutAt, 0, 'at once');
+  document.querySelector('header').innerHTML = `<ac-account-menu><div class="ac-account-menu">
+    <div class="ac-account-menu-button ac-account-menu-button-logged-in"><button class="ac-account-menu-logged-in-button">
+    <span>Sample</span> <span>87,654 pts</span></button></div></div></ac-account-menu>`;
+  assert.equal(await probe(), true);
+  assert.equal(await isSignedIn(selector, 4000, text, attribute), true, 'without the marker, as a sign-in wait probes');
 });
 
 // chase.com's dashboard keeps changing while it is open: the read takes the credit's tile once it is

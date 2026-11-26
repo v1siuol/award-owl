@@ -67,6 +67,11 @@ test('one click reads every selected program and saves one account each', async 
   const united = res.results.find((r) => r.programId === 'united');
   assert.deepEqual(united.steps.map((step) => step.page), ['overview', 'travel-bank'],
     'the overview already lists the PlusPoints batches, so their page is skipped');
+  const aeroplan = res.results.find((r) => r.programId === 'aeroplan');
+  assert.deepEqual(aeroplan.steps.map((step) => step.page), ['overview', 'eupgrades'], 'an Elite member\'s points never expire: Activity is skipped');
+  const aeroplanCard = res.dashboard.accounts.find((acc) => acc.program === 'aeroplan');
+  assert.deepEqual([aeroplanCard.account.tier, aeroplanCard.points.balance, aeroplanCard.tierProgress.sqc, aeroplanCard.credits.eUpgrades.entries.length],
+    ['Aeroplan 35K', 87_654, 41_250, 2]);
   for (const step of res.results.flatMap((r) => r.steps)) {
     assert.ok(Number.isFinite(step.timing.loadMs) && Number.isFinite(step.timing.readMs), `${step.page} keeps its timing`);
   }

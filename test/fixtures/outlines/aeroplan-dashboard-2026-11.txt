@@ -1,0 +1,185 @@
+https://www.aircanada.com/aeroplan/member/dashboard
+<ac-account-menu>
+  <div class="ac-account-menu">
+    <div class="ac-account-menu-button ac-account-menu-button-logged-in">
+      <button class="ac-account-menu-logged-in-button ac-skeleton-item" type="button" aria-expanded="true">
+        <div>
+        <div class="ac-account-menu-user-name-points">
+          <span class="ac-labels-l-semi-bold">
+            "Aaaaaaaa"
+          <span class="ac-labels-l-bold">
+            "9 aaa"
+        <div class="ac-account-menu-icon-right">
+    <div class="ac-account-menu-dialog ac-account-menu-dialog-visible" role="dialog">
+      <div class="ac-account-menu-dialog-arrow">
+      <div class="ac-account-menu-dialog-close-button">
+        <ac-dialog-close-button>
+          <button class="ac-dialog-close-button" type="button">
+      <div class="ac-account-menu-dialog-body">
+        <div class="ac-account-menu-dialog-card-container">
+          <div class="ac-account-menu-dialog-profile-card">
+            <ac-profile-loyalty-card class="ac-image">
+              <svg>
+          <div class="ac-account-menu-dialog-user-info">
+            <p class="ac-labels-xl-bold">
+              "Aaaaaaaa"
+            <ac-copy-to-clipboard class="ac-account-menu-copy-to-clipboard">
+              <div class="sr-only">
+              <ac-button class="ac-copy-to-clipboard-button" type="tertiary">
+                <button id="acButtonElement47" class="ac-button ac-button-size-standard ac-button-type-tertiary ac-labels-l-bold" type="button">
+                  <span class="ac-button-text">
+                    "999 999 999"
+                  <span class="ac-button-sr-only">
+        <div class="ac-account-menu-dialog-info-section">
+          <div class="ac-account-menu-dialog-info-row">
+            <p class="ac-labels-l-regular">
+              "Aaaaaaaa 99A aaaaa aaaaa:"
+            <p class="ac-labels-l-semi-bold">
+              "Aaa 99, 9999"
+        <hr>
+        <div class="ac-account-menu-dialog-info-section">
+          <div class="ac-account-menu-dialog-info-row">
+            <p class="ac-labels-l-regular">
+              "Aaaaaaaa aaaaaa:"
+            <span class="ac-labels-l-semi-bold" role="group">
+              "9 aaa"
+        <hr>
+        <div class="ac-account-menu-dialog-info-section">
+          <div class="ac-account-menu-dialog-info-row">
+            <ac-text-link>
+              <a id="acTextLinkElement51" class="ac-text-link ac-text-link-align-left ac-text-link-size-standard ac-labels-l-bold" href="javascript: void(0)">
+                <span class="ac-text-link-text">
+                  "Aa aa Aa Aaaaaaaaa"
+          <div class="ac-account-menu-dialog-info-row">
+            <ac-text-link>
+              <a id="acTextLinkElement50" class="ac-text-link ac-text-link-align-left ac-text-link-size-standard ac-labels-l-bold" href="javascript: void(0)">
+                <span class="ac-text-link-text">
+                  "Aaaaaaa & aaaaaaaa"
+        <hr>
+        <div class="ac-account-menu-dialog-info-section">
+          <div class="ac-account-menu-dialog-info-row">
+            <ac-text-link>
+              <a id="acTextLinkElement52" class="ac-text-link ac-text-link-align-left ac-text-link-size-standard ac-labels-l-bold" href="javascript: void(0)">
+                <span class="ac-text-link-text">
+                  "Aaaa aaa"
+<main class="page-container">
+  <router-outlet>
+  <dashboard-page>
+    <div class="dashboard-container">
+      <kilo-elite-dashboard-page>
+        <kilo-alert-notification-banner-cont>
+        <section id="mainContainer" class="main-container status-tab">
+          <div class="banner-container tier-P25K">
+            <div class="banner-tier-mask">
+            <kilo-elite-membership-details-cont class="membership-card banner-container-content">
+              <kilo-elite-membership-details-pres>
+                <div class="member-details">
+                  <div class="elite-membership">
+                    <span class="loyalty-card-container ac-skeleton-item">
+                      <kilo-elite-loyalty-card>
+                        <div class="loyalty-card-container">
+                          <ac-profile-loyalty-card class="ac-image">
+                            <svg>
+                    <div class="loyalty-info-container">
+                      <h2 class="ac-h1 ac-skeleton-item">
+                        "Aaaaaaaa 99A"
+                        <p class="ac-paragraphs-m">
+                          "aaaaaaa"
+                          <span>
+                            "Aaa 99, 9999"
+                  <div class="points-info">
+                    <div>
+                      <div class="points-info-amount">
+                        <h2>
+                          "9"
+                        <label class="ac-labels-xl-semi-bold">
+                          "aaa"
+                      <ac-text-link>
+                        <a id="acTextLinkElement17" class="ac-text-link ac-text-link-align-left ac-text-link-size-small ac-labels-m-bold" href="https://sso2.points.com/SSOGateway/gateway.do">
+                          <span class="ac-text-link-text">
+                            "Aaa Aaaaaaaa aaaaaa"
+                    <div>
+                      <div class="points-info-amount">
+                        <h2>
+                          "9"
+                        <label class="ac-labels-xl-semi-bold">
+                          "AAA"
+                      <p class="ac-paragraphs-m">
+                        "Aaaaaaaaaa 99,999 AAA aa aaaaaaaaa aaa Aaaaaaaa 99A"
+          <kilo-elite-nav-bar-pres>
+            <nav class="elite-navbar negative-margin tier-P25K">
+              <ul class="scrollable-ul" role="tablist">
+                <li class="active" role="presentation">
+                  <div id="tabFocusLink0" class="elite-nav-label ac-labels-m-semi-bold" role="tab" type="button">
+                    "Aaaaaa"
+                <li role="presentation">
+                  <div id="tabFocusLink1" class="elite-nav-label ac-labels-m-semi-bold" role="tab" type="button">
+                    "Aaaaaaaa"
+                <li role="presentation">
+                  <div id="tabFocusLink2" class="elite-nav-label ac-labels-m-semi-bold" role="tab" type="button">
+                    "Aaaaaaaa"
+                <li role="presentation">
+                  <div id="tabFocusLink3" class="elite-nav-label ac-labels-m-semi-bold" role="tab" type="button">
+                    "Aaaaaa aaaaaaa"
+                <li role="presentation">
+                  <div id="tabFocusLink4" class="elite-nav-label ac-labels-m-semi-bold" role="tab" type="button">
+                    "Aaaaaaa"
+                <li role="presentation">
+                  <div id="tabFocusLink5" class="elite-nav-label ac-labels-m-semi-bold" role="tab" type="button">
+                    "aAaaaaaaa"
+          <div class="tabs-container status-tab-libra">
+            <router-outlet>
+            <kilo-default-page>
+              <kilo-status-page>
+                <kilo-elite-status-tab-cont>
+                  <kilo-elite-status-tab-pres>
+                    <div class="cards">
+                      <kilo-status-challenge>
+                      <kilo-elite-status-dial-cont>
+                        <kilo-elite-status-dial-pres>
+                          <div class="container">
+                            <div class="title-container">
+                              <h2>
+                                "Aaaa aaaaaaaa"
+                              <p class="ac-paragraphs-m">
+                                "Aaaaa aaaa aaaaaaaa aaaaaa aaaa aaaa aaaaaa aaa Aaaaaaaaa Aa"
+                            <div class="current-year-container">
+                              <ac-card>
+                                <div class="ac-card-wrapper ac-card-wrapper-dropshadow ac-card-wrapper-spacing-#">
+                                  <div class="ac-card-content ac-card-content-bottom-border-radius">
+                                    <div class="sqc-dial-conatiner">
+                                      <div class="left-section">
+                                        <div class="dials-and-sqm-container">
+                                          <div class="dials-container">
+                                            <div class="dials">
+                                              <div class="round-progress">
+                                                <div class="round-progress-inner-circle">
+                                                  <div class="round-progress-data">
+                                                    <p class="cdk-visually-hidden">
+                                                      "9"
+                                                    <p class="ac-h2">
+                                                      "9"
+                                                    <h2 class="ac-h6">
+                                                      "AAA aaaaaaaaaaa aa aaa aaaa aaaa"
+                                        <div class="bottom-section">
+                                          <div>
+                                            <p class="ac-paragraphs-m">
+                                              "9 AAA"
+                                          <div>
+                                            <p class="dial-right-text ac-paragraphs-m">
+                                              "99,999 AAA"
+                                              <span>
+                                                "|"
+                                              <ac-button class="ac-hyperlinks-m">
+                                                <button id="acButtonElement18" class="ac-button ac-button-size-standard ac-button-type-tertiary ac-labels-l-bold" type="button">
+                                                  <span class="ac-button-text">
+                                                    <span>
+                                                      "Aaaaaaaa"
+                                                      "99A"
+                                        <div class="requalify-msg">
+                                          <span class="requalify-dot tier-P25K">
+                                          <p class="ac-paragraphs-m">
+                                            <span>
+                                              "99,999 AAA aa aa aa aaaaaaaa"
+                                            <span class="ac-labels-m-bold">
+                                              "Aaaaaaaa 99A"

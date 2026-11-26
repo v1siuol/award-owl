@@ -65,9 +65,12 @@ export const creditAmount = ({ amount, currency }) => {
   return amount == null ? format(0).replace(/\d[\d,]*(?:\.\d+)?/, '•••') : format(amount);
 };
 
+// Counted entries that are a number of passes or certificates, each with its count's words: United
+// Club passes ("3 张"), Aeroplan's eUpgrade credits ("eUpgrade 4 张升舱券").
+const PASSES = new Map([['club-pass', '{n} 张'], ['aeroplan-eupgrade', '{n} 张升舱券']]);
 // A counted entry that is a batch of points ("PlusPoints 40 点"), not a number of passes: a balance,
 // so hiding numbers hides it.
-export const pointsCount = (award) => award.quantity !== undefined && award.type !== 'club-pass';
+export const pointsCount = (award) => award.quantity !== undefined && !PASSES.has(award.type);
 
 // An award's name and, for credits and counted items, its value ("$22.45", "40 点"). A masked export
 // blanks a batch of points (quantity: null): "••• 点".
@@ -75,7 +78,7 @@ export function rewardParts(award) {
   if (award.amount != null) return { name: t(award.label), value: creditAmount(award) };
   if (award.quantity != null || pointsCount(award)) {
     const n = award.quantity == null ? '•••' : award.quantity.toLocaleString('en-US');
-    return { name: t(award.label), value: award.type === 'club-pass' ? t('{n} 张', { n, count: award.quantity }) : t('{n} 点', { n }) };
+    return { name: t(award.label), value: PASSES.has(award.type) ? t(PASSES.get(award.type), { n, count: award.quantity }) : t('{n} 点', { n }) };
   }
   return { name: t(award.label), value: null };
 }

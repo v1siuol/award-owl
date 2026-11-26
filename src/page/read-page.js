@@ -543,9 +543,10 @@ export function readProgress() {
 // Runs inside any page of a supported site. Resolves true once `selector` shows a signed-in
 // account: an element with text that is not a "Sign In / Join" prompt (checked November 2026:
 // Hyatt's header data-locator="account-panel" and Marriott's sign-in drawer hold the member's
-// name when signed in and "Sign In / Join" when not). Resolves false after `waitMs`.
+// name when signed in and "Sign In / Join" when not). Resolves false after `waitMs`, or as soon as
+// `signedOutSelector` (an element only a signed-out page has) is there.
 // Self-contained for the same reason as readPage.
-export async function isSignedIn(selector, waitMs = 8000, positiveText, attribute) {
+export async function isSignedIn(selector, waitMs = 8000, positiveText, attribute, signedOutSelector) {
   const started = Date.now();
   const pattern = positiveText && new RegExp(positiveText, 'i');
   const signedIn = () => {
@@ -556,8 +557,10 @@ export async function isSignedIn(selector, waitMs = 8000, positiveText, attribut
       return Boolean(text) && !/sign in|join|登录|注册/i.test(text) && (!pattern || pattern.test(text));
     });
   };
+  const signedOut = () => Boolean(signedOutSelector && document.querySelector(signedOutSelector));
   while (Date.now() - started < waitMs) {
     if (signedIn()) return true;
+    if (signedOut()) return false;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   return signedIn();

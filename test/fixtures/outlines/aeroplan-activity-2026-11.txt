@@ -1,0 +1,128 @@
+https://www.aircanada.com/aeroplan/member/dashboard/activity
+<main class="page-container">
+  <router-outlet>
+  <dashboard-page class="activity-page">
+    <div class="dashboard-container">
+      <kilo-elite-dashboard-page class="activity-page">
+        <kilo-app-install-banner-pres>
+        <kilo-alert-notification-banner-cont>
+        <section id="mainContainer" class="main-container">
+          <div class="banner-container tier-P25K">
+            <div class="banner-tier-mask">
+          <kilo-elite-nav-bar-pres>
+          <div class="tabs-container activity-tab-libra">
+            <router-outlet>
+            <kilo-points-page>
+              <kilo-scroll-navigation-wrapper>
+                <div id="auto-scroll-container">
+                  <kilo-elite-transaction-section-header-cont>
+                    <kilo-elite-transaction-section-header-pres>
+                      <div id="trx-elite-header-tabs" class="transaction-section-header-container">
+                        <ac-pill-tabs>
+                          <nav class="ac-pill-tabs">
+                            <div class="ac-pill-tabs-scrollable-div" role="tablist">
+                              <div>
+                                <a id="ac-pill-tab-0" class="selected" role="tab">
+                                  <span class="ac-labels-l-semi-bold">
+                                    "Aaaaaaaa aaaaaa"
+                              <div>
+                                <a id="ac-pill-tab-1" role="tab">
+                                  <span class="ac-labels-l-semi-bold">
+                                    "AAA"
+                          <div class="ac-pill-tabs-content">
+                            <div id="acPillTabPanel-0" role="tabpanel">
+                              <div class="header-background-layer">
+                              <h2 class="info-header ac-h3">
+                                "Aaaa Aaaaaaaa aaaaaa aaaa Aaa Aaaaaa"
+                              <kilo-horizontal-scroll-wrapper>
+                  <div class="elite-history-container">
+                    <kilo-elite-acwallet-tab-cont>
+                      <kilo-elite-acwallet-tab-pres>
+                        <div class="transactions-container points-transaction-container">
+                          <div id="transactionsHeaderBlock" class="header-block">
+                            <h3 id="transactionsHeader" class="ac-h4 transaction-title">
+                              "Aaaaaaaaaaaa - 9 aaaaaa"
+                            <fieldset class="transaction-controls">
+                              <ac-trigger-dropdown>
+                              <ac-trigger-dropdown>
+                          <kilo-points-tab-cont class="aeroplan-points">
+                            <kilo-points-tab-pres id="PointsTab">
+                              <div class="controls-transactions no-wallet">
+                                <kilo-transaction-history-cont>
+                                  <kilo-transaction-history-pres id="TransactionHistory">
+                                    <div class="cards">
+                                      <div class="card-status card-load">
+                                        <div>
+                                          <mat-accordion class="mat-accordion activity-panel">
+                                            <div class="transaction-card-container">
+                                              <kilo-ac-transaction-card>
+                                                <div>
+                                                  <mat-expansion-panel class="mat-expansion-panel custom-mat-expansion-panel mat-expansion-panel-animations-enabled">
+                                                    <mat-expansion-panel-header id="mat-expansion-panel-header-0" class="mat-expansion-panel-header mat-focus-indicator header-card mat-expansion-toggle-indicator-after" role="button" aria-expanded="false">
+                                                      <span class="mat-content">
+                                                        <mat-panel-title class="mat-expansion-panel-header-title">
+                                                          <div class="date-block">
+                                                            <span class="ac-labels-m-semi-bold">
+                                                              "Aaa"
+                                                            <h2>
+                                                              "99"
+                                                            <span class="ac-labels-s-semi-bold year">
+                                                              "9999"
+                                                        <mat-panel-description class="mat-expansion-panel-header-description mat-panel-description">
+                                                          <div class="header-content-description">
+                                                            <div class="header-description">
+                                                              <span class="ac-h4 title">
+                                                                "Aaa Aaaaaa"
+                                                              <span class="ac-paragraphs-l">
+                                                                "Aaaaaa Aaaaaa Aaaaaaa,Aaaaaaa Aaaaaaaaa: AAAA9A"
+                                                            <div class="point-action">
+                                                              <div class="point-description-content">
+                                                                <span class="ac-h4 point-transaction point-transaction-negative">
+                                                                  "-99,999 aaa"
+                                                    <div class="mat-expansion-panel-content-wrapper">
+                                                      <div id="cdk-accordion-child-0" class="mat-expansion-panel-content" role="region">
+                                                        <div class="mat-expansion-panel-body">
+                                                          <div class="transaction-details">
+                                                            <div class="trx-details-section">
+                                                              <label class="trx-section-title ac-labels-l-bold">
+                                                                "Aaaaaaaa aaaaaa"
+                                                              <hr>
+                                                              <div class="points-details">
+                                                                <div class="trx-item">
+                                                                  <p class="ac-paragraphs-l currency-name">
+                                                                    "Aaaa aaaaaa"
+                                                                  <p class="points ac-labels-l-semi-bold">
+                                                                    "-99,999 aaa"
+                                            <kilo-transaction-card>
+                                            <div class="transaction-card-container">
+                                              <kilo-ac-transaction-card>
+                                                <div>
+                                                  <mat-expansion-panel class="mat-expansion-panel custom-mat-expansion-panel mat-expansion-panel-animations-enabled">
+                                                    <mat-expansion-panel-header id="mat-expansion-panel-header-1" class="mat-expansion-panel-header mat-focus-indicator header-card mat-expansion-toggle-indicator-after" role="button" aria-expanded="false">
+                                                      <span class="mat-content">
+                                                        <mat-panel-title class="mat-expansion-panel-header-title">
+                                                          <div class="date-block">
+                                                            <span class="ac-labels-m-semi-bold">
+                                                              "Aaa"
+                                                            <h2>
+                                                              "99"
+                                                            <span class="ac-labels-s-semi-bold year">
+                                                              "9999"
+                                                        <mat-panel-description class="mat-expansion-panel-header-description mat-panel-description">
+                                                          <div class="header-content-description">
+                                                            <div class="header-description">
+                                                              <span class="ac-h4 title">
+                                                                "AAAA Aaaaaaa"
+                                                              <span class="ac-paragraphs-l">
+                                                                "AAAA AAAAAA AAAAAAAAAA"
+                                                            <div class="point-action">
+                                                              <div class="point-description-content">
+                                                                <span class="ac-h4 point-transaction point-transaction-positive">
+                                                                  "+99,999 aaa"
+                                        <div class="load-more-block">
+                                          <ac-button>
+                                            <button id="acButtonElement43" class="ac-button ac-button-size-standard ac-button-type-secondary ac-labels-l-bold" type="button">
+                                              <span class="ac-button-text">
+                                                "Aaaa aaaaa aaaaaaaaaaaa"
+                        <kilo-missing-transaction-button>
+              <kilo-missing-transaction-banner-pres>
