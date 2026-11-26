@@ -8,7 +8,7 @@ import { render, savedOrder, ui, writePref } from '../ui.js';
 import { accountView, canChooseSections, groupView, sectionsHintDue } from './account.js';
 import { t } from '../../lib/i18n.js';
 
-const shownGroups = () => accountGroupsForDisplay(applyOrder(ui.dashboard?.accounts || [], savedOrder()));
+export const shownGroups = () => accountGroupsForDisplay(applyOrder(ui.dashboard?.accounts || [], savedOrder()));
 const shownKeys = () => shownGroups().map(([first]) => first.accountKey);
 function reorder(order, focusKey) {
   const groups = new Map(shownGroups().map((group) => [group[0].accountKey, group]));

@@ -14,6 +14,7 @@ import { h, hideTip, icon, markMasks } from './dom.js';
 import { applyLanguage, applyTheme, refresh, render, savedTheme, setMasked, setRenderer, showError, statusForDisplay, ui } from './ui.js';
 import { placeAccountMenu } from './views/account.js';
 import { accountsView } from './views/accounts.js';
+import { placeCardIndex } from './views/card-index.js';
 import { expirySummaryView } from './views/expiry-summary.js';
 import { nextStepViews } from './views/next-step.js';
 import { settingsView } from './views/settings.js';
@@ -77,6 +78,7 @@ setRenderer(() => {
     ? [headerView(), settingsView()]
     : [headerView(), ...lead, expirySummaryView(), accountsView()];
   app.replaceChildren(...page.filter(Boolean));
+  if (ui.page === 'main') placeCardIndex(app);
   if (ui.masked) markMasks(app);
   // The "开始抓取" button sits below the site list, so its click may have left the popup scrolled down.
   if (onboardingLogin && !showingOnboardingLogin) window.scrollTo(0, 0);

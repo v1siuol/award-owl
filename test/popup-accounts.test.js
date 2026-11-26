@@ -19,6 +19,7 @@ globalThis.CSS ??= { escape: (text) => String(text).replace(/["\\]/g, '\\$&') };
 const sent = []; // what the popup sent the worker
 globalThis.chrome = { runtime: { sendMessage: async (msg) => { sent.push(msg); return { ok: false }; } } };
 const { accountsView } = await import('../src/popup/views/accounts.js');
+const { cardIndexView, placeCardIndex } = await import('../src/popup/views/card-index.js');
 const { placeAccountMenu } = await import('../src/popup/views/account.js');
 const { h, markMasks } = await import('../src/popup/dom.js');
 const { reportAwardsRender } = await import('../src/popup/diagnostics.js');
@@ -354,4 +355,45 @@ test("a card's menu says how many of its parts are off; a part fades at once whe
   row.click();
   assert.equal(row.classList.contains('section-off'), false, 'before the save comes back');
   ui.editing = null;
+});
+
+test("the row of the cards' icons follows their order, marks what expires within 7 days, and shows only when the cards run past the first screen", () => {
+  const award = (expiresAt) => ({ id: `free-night|x|${expiresAt}|1`, type: 'free-night', label: 'Free Night Award', expiresAt, details: [] });
+  const cards = {
+    ...records,
+    'hyatt:1111A': { ...records['hyatt:1111A'], awards: [award('2026-11-27')], awardsCapturedAt: AT },
+    'hyatt:2222B': { ...records['hyatt:2222B'], awards: [award('2027-01-10')], awardsCapturedAt: AT },
+  };
+  ui.dashboard = { ...buildDashboard(cards, settings, TODAY), today: TODAY };
+  localStorage.setItem('accountOrder', JSON.stringify(['hyatt:2222B', 'chase:0075', 'chase:2468', 'hyatt:1111A']));
+  const items = [...cardIndexView().querySelectorAll('button.card-index-item')];
+  assert.deepEqual(items.map((item) => item.dataset.key), ['hyatt:2222B', 'chase:0075', 'hyatt:1111A'], 'one per card, a group once');
+  assert.deepEqual(items.map((item) => item.dataset.tip), ['World of Hyatt · 尾号 2222B', 'Chase Ultimate Rewards', 'World of Hyatt · 尾号 1111A'],
+    'a program on two cards is told apart by the ending');
+  assert.deepEqual(items.map((item) => Boolean(item.querySelector('.dot'))), [false, false, true], 'a dot within 7 days, none within 60');
+  assert.equal(items[2].getAttribute('aria-label'), 'World of Hyatt · 尾号 1111A，有即将到期的项目');
+  ui.masked = true;
+  assert.deepEqual([...cardIndexView().querySelectorAll('button')].map((item) => item.dataset.tip), ['World of Hyatt · 账户 1', 'Chase Ultimate Rewards', 'World of Hyatt · 账户 2']);
+  ui.masked = false;
+
+  const page = (bottom) => {
+    const app = h('div', null, h('header', { class: 'top' }), accountsView());
+    app.querySelector('.accounts').getBoundingClientRect = () => ({ bottom });
+    placeCardIndex(app);
+    return app;
+  };
+  assert.equal(page(560).querySelector('.card-index'), null, 'every card shows at once');
+  const app = page(900);
+  assert.ok(app.querySelector('header.top > nav.card-index'));
+  let revealed = null;
+  const card = app.querySelector('.account[data-key="hyatt:1111A"]');
+  card.scrollIntoView = () => { revealed = card.dataset.key; };
+  globalThis.matchMedia ??= () => ({ matches: false });
+  document.body.replaceChildren(app);
+  app.querySelector('.card-index-item[data-key="hyatt:1111A"]').click();
+  assert.equal(revealed, 'hyatt:1111A');
+  localStorage.removeItem('accountOrder');
+  const { 'hyatt:2222B': _, ...two } = records;
+  ui.dashboard = { ...buildDashboard(two, settings, TODAY), today: TODAY };
+  assert.equal(cardIndexView(), null, 'two cards: the other is one scroll away');
 });

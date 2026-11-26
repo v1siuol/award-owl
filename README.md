@@ -134,6 +134,7 @@ Every six hours AwardOwl checks what's due, at 180, 60 and 7 days before by defa
 - **English and 中文**, following Chrome's language unless you pick one in **Settings › Appearance**.
 - Light, dark or system appearance.
 - Your own card order: drag the handle, or use the arrow keys.
+- With more cards than fit on one screen, a row of their icons under the title bar goes to each one; a red dot marks a card with something expiring within 7 days.
 - Export everything as CSV or JSON.
 - A debug log with no personal data, ending with the structure of each page read (tags only, text reduced to its shape), to help fix a parser when a site changes.
 
