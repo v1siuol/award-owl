@@ -1,0 +1,218 @@
+https://www.cathaypacific.com/cx/en_US/membership/my-account/miles-and-points/membership-summary.html
+<span id="memberId" class="headerLg__bottomRightItem">
+  <a class="headerLg__signInLInk" href="https://www.cathaypacific.com/cx/en_US/sign-in.html">
+    "Aaaa aa / aa"
+  <span class="headerLg__welcomeLabel">
+    <div class="pointerArea">
+      <img class="cardFace">
+      <span class="welcomeLabel sensitive-data">
+        "Aaaaaaa, Aa Aaa"
+      <svg class="dropdownIcon">
+      <svg class="dropdownIcon">
+    <div class="headerLg__profileContainer" role="dialog">
+      <div>
+        <div class="contentCard">
+          <div>
+            <h3 class="labelName sensitive-data">
+              "Aaa Aaaaaaaa"
+          <div class="labelContent">
+            <span class="profileBox">
+              "Aaaaa"
+            <span class="profileBox sensitive-data">
+              "9999999999"
+          <div>
+            <div class="labelContent">
+              <span>
+                "Aaaaa aaaaaaa"
+              <span class="boldFont">
+                <img class="asiaMilesIcon">
+                "9"
+            <div class="labelContent">
+              <span>
+                "Aaaaaa Aaaaaa aaaaaaa"
+              <span class="boldFont">
+                "9"
+          <a class="link -rightIcon headerLg__linkItem linkBox linkStyle" role="link" href="https://www.cathaypacific.com/cx/en_US/membership/my-account.html">
+            <span>
+              <span>
+                "Aaaaaaa aaaaaaaa"
+              <span class="link__icon -showOnHover">
+                <svg>
+        <div class="contentCard">
+          <div>
+            <span class="labelName">
+              "Aa aaaaaaa"
+          <div class="linkInlineBox">
+            <div class="linkLabel">
+              <a class="link -rightIcon headerLg__linkItem linkStyle" role="link" href="https://www.cathaypacific.com/cx/en_US/membership/my-account/profile.html">
+                <span>
+                  <span>
+                    "Aaaaaa Aaaaaaa"
+                  <span class="link__icon -showOnHover">
+                    <svg>
+            <div class="linkLabel">
+              <a class="link -rightIcon headerLg__linkItem linkStyle" role="link" href="https://www.cathaypacific.com/cx/en_US/membership/my-account/miles-and-points/latest-transactions.ht">
+                <span>
+                  <span>
+                    "Aaaaaa aaaaaaaaaaaa"
+                  <span class="link__icon -showOnHover">
+                    <svg>
+          <div class="linkInlineBox">
+            <div class="linkLabel">
+              <a class="link -rightIcon headerLg__linkItem linkStyle" role="link" href="https://www.cathaypacific.com/cx/en_US/membership/my-account/miles-and-points/membership-summary.htm">
+                <span>
+                  <span>
+                    "Aaaa Aaaaa aaa Aaaaaa Aaaaaa"
+                  <span class="link__icon -showOnHover">
+                    <svg>
+            <div class="linkLabel">
+              <a class="link -rightIcon headerLg__linkItem linkStyle" role="link" href="https://www.cathaypacific.com/cx/en_US/membership/my-account/benefits-and-rewards/my-credited-reward">
+                <span>
+                  <span>
+                    "Aaaaaaaa aaa aaaaaaa"
+                  <span class="link__icon -showOnHover">
+                    <svg>
+        <div class="contentCard">
+          <span class="link -rightIcon headerLg__linkItem linkBox linkStyle" role="button">
+            <span>
+              <span>
+                "Aaaa aaa"
+              <span class="link__icon -showOnHover">
+                <svg>
+  <a class="headerLg__oneworld" href="https://www.cathaypacific.com/cx/en_US/rewards-and-partnerships/oneworld.html">
+    <img class="headerLg__oneworldImage">
+<div id="mpo-miles-and-points" class="mpop_my-miles-and-points mpop mpo_account-summary">
+  <div id="account-summary" class="mpos_id-wrapper">
+    <div class="mpos_content-wrapper">
+      <div class="mpo_content-container">
+        <div class="mpo_details-container mpo_account-balance-container">
+          <div class="mpo_details-wrapper">
+            <div class="mpo_membership-summary-details">
+              <h2>
+                "Aa"
+                "Aaa Aaaaaaaa"
+              <div class="mpo_membership-summary-wrapper">
+                <div class="mpo_membership-number-and-status">
+                  <div class="mpo_membership-box">
+                    <div class="mpo_membership-box-heading">
+                      <h5>
+                        "Aaaaaaaaaa aaaaaa"
+                    <div class="mpo_membership-box-value">
+                      "9999999999"
+                  <div class="mpo_membership-box">
+                    <div class="mpo_membership-box-heading">
+                      <h5>
+                        "Aaaaaaaaaa aaaaaa"
+                    <div class="mpo_membership-box-value mpo_membership-status">
+                      <img class="mpos_image mpos_common-icon mpos_common-icon--grMemberCardIcon mpos_common-icon--inline">
+                      <div>
+                        "Aaaaa aaaaaa"
+                <div class="mpo_membership-statics">
+                  <div class="mpo_membership-statics-wrapper">
+                    <div class="mpo_membership-statics-box">
+                      <div class="mpo_membership-title">
+                        "Aaaaaa aaaaa"
+                      <div>
+                        "99 Aaa 9999"
+                    <div class="mpo_membership-statics-box">
+                      <div class="mpo_membership-title">
+                        "Aaaaa aaaaa aaaaa"
+                      <div>
+                        "9"
+                    <div class="mpo_membership-statics-box">
+                      <div class="mpo_membership-title">
+                        "Aaaaa aaaaaaa aaaaa"
+                      <div>
+                        "9"
+            <div class="mpo_account-details-wrapper mpo_miles-details">
+              <h3 class="mpo_account-balance-title">
+                "Aaaaaaa aaaaaaa"
+              <div class="mpo_account-balance-miles-header">
+                <div class="mpo_account-balance-miles-box">
+                  <div class="mpo_miles-details-title">
+                    "Aaaa Aaaaa"
+                  <div class="mpo_miles-details-points-box">
+                    <div class="mpo_miles-details-points">
+                      <img class="mpos_image">
+                      <div class="mpo_miles-details-cur-points">
+                        <b>
+                          "9"
+                <div class="mpo_miles-details-activity-base-message-box">
+                  "Aaaa aaaaa aaaa aaaaaa aaaaaa aa aaaa aa aaa aaaa aa aaa aaa"
+              <div class="mpo_account-balance-miles">
+              <div class="mpo_new-member-content-wrapper">
+                <h4>
+                  "Aaaaaa aaaa aa aaaa aaaaaa"
+                <div>
+                  <span class="mpos_richtext">
+                    <ul>
+                      <li>
+                        "Aaaaaaa aaa aaaaaaaaa aaaaa aaaa aaa aaa aaaa Aaaaaa Aaaaaaa"
+                      <li>
+                        "Aaaaaaaa aaaa aaa aa-aaaaaaa aaaaaa aaaaa"
+                      <li>
+                        "Aaaaaaaaa aaaaa aaa aaaaaa aa aaaaaaaaa aaaaaa"
+            <div class="mpo_points-details">
+              <div class="mpo_points-details-about-status-points">
+                <div class="mpo_points-details-status-points-wrapper">
+                  <h4 class="mpo_points-details-status-points-title">
+                    "Aaaaaa Aaaaaa"
+                  <h3 class="mpo_points-details-status-points">
+                    <b>
+                      "9"
+                <div class="mpo_points-details-tier-upgrade">
+                  <span class="mpos_richtext">
+                    <b>
+                      "999"
+                    "aaaa aaa aaaaaa aaaaaaa"
+              <div class="mpo_points-details-period-time">
+                <span class="mpos_richtext">
+                  "Aaaa Aaaaaa Aaaaaa aaaa aaaaaa aa"
+                  <b>
+                    "99 Aaa 9999"
+            <div class="mpo_points-tier-bar">
+              <ul class="mpo_points-bar -noListStyle">
+                <li class="mpo_points-bar-item mpo_points-bar-item-satisfy">
+                  <div class="mpo_points-bar-item-tail">
+                  <div class="mpo_points-bar-item-tail-progress">
+                  <div class="mpo_points-bar-item-head">
+                  <div class="mpo_points-bar-item-content">
+                    <div class="mpo_points-bar-item-content-points">
+                      "9"
+                    <p class="mpo_points-bar-item-content-desc">
+                <li class="mpo_points-bar-item">
+                  <div class="mpo_points-bar-item-tail">
+                  <div class="mpo_points-bar-item-tail-progress">
+                  <div class="mpo_points-bar-item-head">
+                  <div class="mpo_points-bar-item-content">
+                    <div class="mpo_points-bar-item-content-points">
+                      "999"
+                    <p class="mpo_points-bar-item-content-desc">
+                      "Aaa Aaaaaaaa aaaaa aaaaaa aaaa"
+                <li class="mpo_points-bar-item mpo_points-bar-item-big">
+                  <div class="mpo_points-bar-item-tail">
+                  <div class="mpo_points-bar-item-tail-progress">
+                  <div class="mpo_points-bar-item-head">
+                  <div class="mpo_points-bar-item-content">
+                    <div class="mpo_points-bar-item-content-points">
+                      "999"
+                    <p class="mpo_points-bar-item-content-desc">
+                      "Aaaaaa aaaaaaa"
+          <div class="mpo_info-wrapper">
+            <div class="mpo_info-image">
+              <div class="mpos_image mpos_image-rendition mpo_image mpo_fit-width">
+                <img>
+            <div class="mpo_info-next-goal">
+              <div class="mpos_text-card mpos_text-card--has-bg mpos_text-card--light-grey mpo_info-text-card">
+                <section class="mpo_text-wrapper mpo_no-image">
+                  <div class="mpo_pillar">
+                    "Aaaa aaaaaaaaa"
+                  <h3 class="mpo_title">
+                    "Aaa Aaaaaaaa aaaaa aaaaaa aaaa"
+                  <p class="mpo_description">
+                    "Aaaaa a aaaaaa aaaa aaa aaaaaaaa aa aaaa aaaaaa aaaaaaaaa aa"
+                  <a class="mpos_link mpos_link--icon-right" role="link" href="/cx/en_US/membership/benefits/mid-status-benefits/lounge-pass.html">
+                    <span class="mpo_link-content" role="text">
+                      "Aaaa aaaaaaa"
+                      <span class="sr-only">
+                      <span class="mpo_link-icon mpo_link-icon--right">

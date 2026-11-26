@@ -37,6 +37,7 @@ import { AEROPLAN } from '../src/lib/aeroplan.js';
 import { ALASKA } from '../src/lib/alaska.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
+import { CATHAY } from '../src/lib/cathay.js';
 import { CHASE } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
 import { DISCOVER, discoverRewardsUrl } from '../src/lib/discover.js';
@@ -85,6 +86,7 @@ const fixtures = {
   [AEROPLAN.overviewUrl]: await (await fetch('../test/fixtures/aeroplan-overview.html')).text(),
   [AEROPLAN.activityUrl]: await (await fetch('../test/fixtures/aeroplan-activity.html')).text(),
   [AEROPLAN.eUpgradesUrl]: await (await fetch('../test/fixtures/aeroplan-eupgrades.html')).text(),
+  [CATHAY.summaryUrl]: await (await fetch('../test/fixtures/cathay-summary.html')).text(),
   [amex.openUrl]: await (await fetch('../test/fixtures/amex-benefits.html')).text(),
 };
 

@@ -7,7 +7,7 @@
 ### Points never say goodbye. An owl keeps watch for you.
 
 **Your hotel nights, airline miles and card credits, in one quiet popup.**<br>
-Hyatt, Marriott, Hilton, IHG, United, Delta, American, Alaska, Aeroplan, Bilt, Chase, Discover, Bank of America and American Express:<br>
+Hyatt, Marriott, Hilton, IHG, United, Delta, American, Alaska, Aeroplan, Cathay, Bilt, Chase, Discover, Bank of America and American Express:<br>
 read from the pages you're already signed in to, kept only in your browser, and a reminder before anything expires.
 
 ![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-111111?logo=googlechrome&logoColor=white)
@@ -65,6 +65,7 @@ After that, visiting a signed-in site refreshes it in the background, and AwardO
 | **American AAdvantage** | Miles and their expiry, status and Loyalty Points, trip and flight credits |
 | **Alaska Atmos Rewards** | Points, status and Status Points, Wallet funds, upgrades, companion fares |
 | **Air Canada Aeroplan** | Points, Elite status and SQC, eUpgrade credits and their expiry; points expiry inferred from Activity |
+| **Cathay Asia Miles** | Asia Miles, status and Status Points (the site shows no miles expiry) |
 | **Bilt Rewards** | Points, status progress, Bilt Cash; points expiry inferred from recent activity |
 | **Chase Ultimate Rewards** | Points per card, Freedom quarterly 5% progress, Sapphire Preferred's Chase Travel hotel credit |
 | **Discover** (on Capital One) | Cash back, this quarter's 5% progress and whether it's activated |

@@ -101,6 +101,18 @@ const LADDERS = {
       { name: 'Aeroplan Super Elite', sqc: 125000 },
     ],
   },
+  // https://www.cathaypacific.com/cx/en_US/membership/programme-update/programme-transition-2026.html:
+  // Status Points earned January 1 to December 31 from 2027 (for 2027 itself, those earned in 2026).
+  cathay: {
+    site: 'Cathay',
+    baseTier: 'cathay green',
+    tiers: [
+      { name: 'Cathay Silver', statusPoints: 300 },
+      { name: 'Cathay Gold', statusPoints: 600 },
+      { name: 'Cathay Diamond', statusPoints: 1200 },
+      { name: 'Cathay Diamond Exec', statusPoints: 2400 },
+    ],
+  },
 };
 
 const n = (v) => v.toLocaleString('en-US');
@@ -119,12 +131,14 @@ const AMOUNTS = {
 // Colour family for a tier chip, shared across programs so the same level looks the same:
 // silver, gold, platinum, titanium (also United 1K), the top tiers (Globalist, Ambassador,
 // Global Services), Hyatt's Discoverist / Explorist, and Bilt Blue. Base membership: null. Aeroplan's
-// levels go by their SQC: 25K silver, 35K gold, 50K platinum, 75K titanium, Super Elite top.
+// levels go by their SQC: 25K silver, 35K gold, 50K platinum, 75K titanium, Super Elite top. Cathay's
+// Diamond is platinum, its Diamond Exec top.
 export function tierTone(tier) {
   const t = String(tier || '').toLowerCase().replace(/[®™℠]/g, '').replace(/^lifetime\s+/, '').trim();
-  if (/globalist|ambassador|global services|^(?:delta 360|conciergekey|executive platinum|atmos titanium|aeroplan super elite|diamond (?:reserve|elite|medallion))$/.test(t)) return 'top';
+  if (/globalist|ambassador|global services|^(?:delta 360|conciergekey|executive platinum|atmos titanium|aeroplan super elite|cathay diamond exec|diamond (?:reserve|elite|medallion))$/.test(t)) return 'top';
   const aeroplan = { 'aeroplan 25k': 'silver', 'aeroplan 35k': 'gold', 'aeroplan 50k': 'platinum', 'aeroplan 75k': 'titanium' }[t];
   if (aeroplan) return aeroplan;
+  if (t === 'cathay diamond') return 'platinum';
   if (/titanium|\b1k\b|^platinum pro$/.test(t)) return 'titanium';
   if (/platinum|^diamond$/.test(t)) return 'platinum';
   if (/gold/.test(t)) return 'gold';

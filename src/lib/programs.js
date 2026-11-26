@@ -64,6 +64,7 @@ import {
   BILT, BILT_MEMBER_ID, isBiltActivityPage, isBiltProfilePage, isBiltProfileWaypoint, isBiltStatusPage, isBiltUrl, isBiltWalletPage,
   parseBiltPage,
 } from './bilt.js';
+import { CATHAY, CATHAY_ANCHORS, cathayReadOptions, cathaySignedIn, isCathaySummary, isCathayUrl, parseCathayPage } from './cathay.js';
 import { CHASE, chaseQuarterlyReads, chaseReadOptions, chaseSignedIn, chaseVisitInPlace, isChaseAccountPage, isChaseReadPage,
   parseChasePage } from './chase.js';
 import { DELTA, deltaReadOptions, deltaSignedIn, isDeltaCertificates, isDeltaOverview, isDeltaUrl, parseDeltaPage } from './delta.js';
@@ -352,6 +353,30 @@ const aeroplan = {
   get pointsNote() { return t('Aeroplan 不显示积分过期日：连续 18 个月没有积分活动才清零，精英会员和联名卡主卡持卡人不过期。点卡片上的刷新图标会按 Activity 里最近的记录推算。'); },
 };
 
+// Asia Miles stay active while the member earns or uses miles at least once every 18 months; the
+// site shows no expiry date: https://www.cathaypacific.com/cx/en_US/membership/my-account/miles-and-points/membership-summary.html
+// Status (Status Points, calendar year from 2027; Diamond Exec 2,400):
+// https://www.cathaypacific.com/cx/en_US/membership/programme-update/programme-transition-2026.html
+const cathay = {
+  id: CATHAY.id,
+  name: CATHAY.name,
+  site: 'cathaypacific.com',
+  origins: CATHAY.origins,
+  openUrl: CATHAY.summaryUrl,
+  isSiteUrl: isCathayUrl,
+  isAccountPage: isCathaySummary,
+  pages: [{ page: 'overview', label: 'Membership summary', url: CATHAY.summaryUrl, matches: isCathaySummary }],
+  readOptions: cathayReadOptions,
+  signedIn: cathaySignedIn,
+  anchors: CATHAY_ANCHORS,
+  parse: parseCathayPage,
+  tracksAwards: false,
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
+  get inactivityRule() { return t('连续 18 个月没有赚里程或用里程，里程才会过期'); },
+  get pointsNote() { return t('国泰不显示 Asia Miles 过期日：只要每 18 个月内赚过或用过一次里程，里程就一直有效。'); },
+};
+
 // Status: https://support.biltrewards.com/hc/en-us/articles/5536520671117-How-do-you-earn-Bilt-Elite-Status
 // Bilt Cash expires per amount, 12 months after the month it was earned (from October 2026), oldest
 // first; bilt.com shows only the total, so it is kept as a balance with no reminder (expiryNote).
@@ -473,7 +498,7 @@ const discover = {
   tracksPoints: false,
 };
 
-export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, aeroplan, bilt, chase, discover, boa, amex];
+export const PROGRAMS = [hyatt, marriott, hilton, ihg, united, delta, american, alaska, aeroplan, cathay, bilt, chase, discover, boa, amex];
 export const ALL_ORIGINS = PROGRAMS.flatMap((p) => p.origins);
 export function selectedPrograms(settings) {
   const ids = Array.isArray(settings?.syncPrograms) ? settings.syncPrograms : [];

@@ -12,6 +12,7 @@ import { amex } from '../src/lib/amex.js';
 import { AMERICAN } from '../src/lib/american.js';
 import { BILT } from '../src/lib/bilt.js';
 import { boa, boaRewardsUrl } from '../src/lib/boa.js';
+import { CATHAY } from '../src/lib/cathay.js';
 import { chaseBenefitsUrl } from '../src/lib/chase-benefits.js';
 import { CHASE } from '../src/lib/chase.js';
 import { DELTA } from '../src/lib/delta.js';
@@ -68,6 +69,7 @@ export const PAGES = {
   [AEROPLAN.overviewUrl]: fixture('aeroplan-overview'),
   [AEROPLAN.activityUrl]: fixture('aeroplan-activity'),
   [AEROPLAN.eUpgradesUrl]: fixture('aeroplan-eupgrades'),
+  [CATHAY.summaryUrl]: fixture('cathay-summary'),
   [BILT.profileUrl]: fixture('bilt-profile'),
   [BILT.walletUrl]: fixture('bilt-wallet'),
   [BILT.statusUrl]: fixture('bilt-status'),

@@ -72,6 +72,8 @@ test('one click reads every selected program and saves one account each', async 
   const aeroplanCard = res.dashboard.accounts.find((acc) => acc.program === 'aeroplan');
   assert.deepEqual([aeroplanCard.account.tier, aeroplanCard.points.balance, aeroplanCard.tierProgress.sqc, aeroplanCard.credits.eUpgrades.entries.length],
     ['Aeroplan 35K', 87_654, 41_250, 2]);
+  const cathayCard = res.dashboard.accounts.find((acc) => acc.program === 'cathay');
+  assert.deepEqual([cathayCard.account.tier, cathayCard.points.balance, cathayCard.tierProgress.statusPoints], ['Cathay Gold', 123_456, 450]);
   for (const step of res.results.flatMap((r) => r.steps)) {
     assert.ok(Number.isFinite(step.timing.loadMs) && Number.isFinite(step.timing.readMs), `${step.page} keeps its timing`);
   }

@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { AEROPLAN, aeroplanReadOptions, aeroplanSignedIn, parseAeroplanPage } from '../src/lib/aeroplan.js';
+import { CATHAY, cathayReadOptions, cathaySignedIn, parseCathayPage } from '../src/lib/cathay.js';
 import { CHASE, chaseReadOptions, chaseSignedIn } from '../src/lib/chase.js';
 import { checkableSelector, findDeep, outlineDom } from '../test-support/outline-dom.js';
 
@@ -86,6 +87,28 @@ test('Aeroplan eUpgrades (November 2026): the credit count, its accordion and th
     ['9 aaaaaaa', 'Aaaaaaa', 'Aaa 9, 9999']);
   // The menu is not in this outline: the parser's own markers are.
   assert.equal(parsed.reason, 'missing-account-data');
+});
+
+// Cathay's Membership summary (November 2026), with the header's account panel. The texts are shapes:
+// "9999999999" for the number, "9" for the miles and the Status Points.
+test('Cathay Membership summary (November 2026): the header\'s number, the summary\'s boxes and the parser\'s markers', () => {
+  const { document, location } = outlineDom(outline('cathay-summary-2026-11'));
+  const find = (selector) => document.querySelectorAll(checkableSelector(selector, document));
+  assert.equal(location.href, CATHAY.summaryUrl);
+  const options = cathayReadOptions(location.href);
+  assert.equal(find(options.ready.selector).length, 1, options.ready.selector);
+  const [header] = find(cathaySignedIn.selector);
+  assert.equal(header.textContent.trim(), '9999999999');
+  assert.match(header.textContent.trim(), new RegExp(cathaySignedIn.text));
+  for (const selector of ['.mpo_membership-status', '.mpo_miles-details-cur-points b', '.mpo_points-details-status-points b', '.mpo_points-details-period-time b']) {
+    assert.equal(find(selector).length, 1, selector);
+  }
+  assert.equal(find('.mpo_membership-box-value').length, 2, 'the number, then the status');
+  const parsed = parseCathayPage({ html: document.body.innerHTML, url: location.href, today: '2026-11-26', capturedAt: '2026-11-26T00:00:00Z' });
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.record.account.memberSuffix, '99999');
+  assert.equal(parsed.record.points.balance, 9);
+  assert.deepEqual(parsed.record.tierProgress, { year: 2026, statusPoints: 9 });
 });
 
 test('outline selectors keep only the attribute conditions the outline can answer', () => {
