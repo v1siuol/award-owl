@@ -1,6 +1,7 @@
 import { daysBetween, localDateOf } from './dates.js';
-import { decodeEntities, htmlElements, htmlToLines } from './text.js';
+import { decodeEntities, flatText, htmlElements, htmlToLines } from './text.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 // American Express card benefits (checked live, November 2026, on a Marriott Bonvoy Brilliant).
 //
@@ -27,17 +28,9 @@ const GRID = '[data-testid="tracker-grid-component"]';
 const TRACKER = '[data-testid="tracker-component"]';
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const failure = (reason, error) => ({ ok: false, reason, error });
-const flatText = (html) => htmlToLines(html).join(' ').replace(/\s+/g, ' ').trim();
 const pad = (n) => String(n).padStart(2, '0');
 
-function pathOf(url) {
-  try {
-    const page = new URL(url);
-    return page.origin === origin ? page.pathname.replace(/\/$/, '') : null;
-  } catch {
-    return null;
-  }
-}
+const pathOf = (url) => pathOn(url, origin)?.replace(/\/$/, '') ?? null;
 
 const isAmexUrl = (url) => pathOf(url) != null;
 const isBenefits = (url) => pathOf(url) === BENEFITS;

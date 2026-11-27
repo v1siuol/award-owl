@@ -5,11 +5,11 @@ import { todayISO } from '../lib/dates.js';
 import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { LOGIN_WAIT_ALARM, LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { normalizeMemberAccount } from '../lib/member-suffix.js';
-import { PROGRAMS } from '../lib/programs.js';
 import { readWanted } from '../lib/signed-in.js';
 import { buildDashboard, normalizeSettings } from '../lib/store.js';
 import { checkCaptureDeadline } from './tabs.js';
-import { LANGUAGE_KEY } from '../lib/i18n.js';
+import { LANGUAGE_KEY, t } from '../lib/i18n.js';
+import { PROGRAMS, canSyncProgram } from '../lib/programs.js';
 
 let queue = Promise.resolve();
 export function exclusive(task) {
@@ -66,6 +66,14 @@ export const clearStorage = () => exclusive(async () => {
 });
 
 export const hasHostPermission = (origins) => chrome.permissions.contains({ origins });
+
+// Why the program can't be read now, in the user's words, or null when it can: a sign-in wait
+// (login-wait.js, chase-login.js) neither starts nor goes on then.
+export async function readBlocker(program) {
+  if (!canSyncProgram(await loadSettings(), program.id)) return t('请先在「设置 › 网站」开启 {name}。', { name: program.name });
+  if (!(await hasHostPermission(program.origins))) return t('请授予读取 {site} 的权限。', { site: program.site });
+  return null;
+}
 
 // Sites whose permission the user took back (in settings or in Chrome's own menu): the popup
 // does not ask for them again on its own, only when the user says to (重新授权). Granting the

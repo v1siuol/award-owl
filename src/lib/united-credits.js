@@ -1,6 +1,5 @@
 import { findDate } from './dates.js';
 import { htmlToLines, htmlWithinClass } from './text.js';
-import { t } from './i18n.js';
 
 export const UNITED_WALLET_CLASS = 'Wallet-TravelCredit-styles__travelCreditContainer--';
 export const UNITED_TRAVEL_BANK_BALANCE_CLASS = 'MyAccountTravelBank-BalanceSummary-styles__todayBalance--';

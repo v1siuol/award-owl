@@ -18,6 +18,7 @@ import { classifyAward, awardCategory, finalizeAwards, firstInteger } from './aw
 import { addMonths, findDate, lastDateIn } from './dates.js';
 import { htmlToLines, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { onDomain, urlOf } from './url.js';
 
 export { classifyAward, awardCategory };
 
@@ -36,38 +37,13 @@ const EXPIRY_WORDS = /\b(expires?|expiration|expiry|exp\.|valid (?:through|thru|
 const AWARD_WORDS = /\b(award|free night|certificate|upgrade|club access|guest of hono(?:u)?r|parking)\b/i;
 const SEGMENT_LIMIT = 3000; // max HTML characters read after a data-locator tag
 
-export function isHyattUrl(url) {
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && /(^|\.)hyatt\.com$/i.test(u.hostname);
-  } catch {
-    return false;
-  }
-}
+export const isHyattUrl = (url) => onDomain(url, 'hyatt.com');
 
-export function isAwardsPage(url) {
-  try {
-    return /\/profile\/[^/]+\/awards\b/i.test(new URL(url).pathname);
-  } catch {
-    return false;
-  }
-}
+export const isAwardsPage = (url) => /\/profile\/[^/]+\/awards\b/i.test(urlOf(url)?.pathname ?? '');
 
-export function isActivityPage(url) {
-  try {
-    return /\/profile\/[^/]+\/account-activity\b/i.test(new URL(url).pathname);
-  } catch {
-    return false;
-  }
-}
+export const isActivityPage = (url) => /\/profile\/[^/]+\/account-activity\b/i.test(urlOf(url)?.pathname ?? '');
 
-export function isAccountOverviewPage(url) {
-  try {
-    return /\/profile\/[^/]+\/account-overview\b/i.test(new URL(url).pathname);
-  } catch {
-    return false;
-  }
-}
+export const isAccountOverviewPage = (url) => /\/profile\/[^/]+\/account-overview\b/i.test(urlOf(url)?.pathname ?? '');
 
 // "YOUR YEAR-TO-DATE PROGRESS" on Account Overview: two data-locator="pointBox" boxes,
 // "12 Qualifying Nights" and "3,100 Base Points" (checked on the live site, November 2026).
@@ -369,3 +345,51 @@ export function parseHyattPage({ html, url = '', title = '', capturedAt = new Da
     },
   };
 }
+
+// Points: World of Hyatt terms, "Loss of Points" › (a) Inactivity: 24 months without earning or
+// redeeming. A free night redemption alone does not count; holding a Hyatt credit card keeps points
+// (AwardOwl can't tell whether the member has one, so it still infers and reminds).
+export const hyatt = {
+  id: HYATT.id,
+  name: HYATT.name,
+  site: 'hyatt.com',
+  origins: HYATT.origins,
+  openUrl: HYATT.awardsUrl,
+  isSiteUrl: isHyattUrl,
+  isAccountPage: (url) => isAwardsPage(url) || isActivityPage(url) || isAccountOverviewPage(url),
+  pages: [
+    { page: 'awards', label: 'My Awards', url: HYATT.awardsUrl, matches: isAwardsPage },
+    // Every profile page carries the balance: Account Activity is read for the points' expiry.
+    { page: 'activity', label: 'Account Activity', url: HYATT.activityUrl, matches: isActivityPage, parts: ['points'] },
+    { page: 'overview', label: 'Account Overview', url: HYATT.overviewUrl, matches: isAccountOverviewPage, parts: ['progress'] },
+  ],
+  // The account header renders before the lists, so wait for the list itself or its empty message.
+  readOptions(url) {
+    if (isAwardsPage(url)) {
+      return {
+        ready: {
+          selector: '[data-locator="description"], [data-locator="expiration"]',
+          text: "no awards currently available|you (?:don't|do not) have any (?:current )?awards|no (?:current |available )?awards",
+        },
+        maxClicks: 8,
+        expandField: 'awards',
+      };
+    }
+    if (isActivityPage(url)) {
+      // The activity list pages with "Load more"; a few pages are enough to find the latest points row.
+      return { ready: { selector: '[data-js="past-activity-card"]', text: 'no (?:recent |account )?activity' },
+        maxClicks: 3, expandField: 'activity' };
+    }
+    // Year-to-date nights render after the header.
+    if (isAccountOverviewPage(url)) return { ready: { selector: '[data-locator="pointBox"]' }, expand: false };
+    return { ready: { selector: '[data-locator="points-balance"], [data-locator="type"]' } };
+  },
+  signedIn: { selector: '[data-locator="points-balance"], [data-locator="account-panel"]' },
+  anchors: ['points-balance', 'type', 'description', 'expiration', 'pointBox', 'account-panel']
+    .map((name) => ({ id: name.toLowerCase(), selector: `[data-locator="${name}"]` }))
+    .concat({ id: 'activity-card', selector: '[data-js="past-activity-card"]' }),
+  parse: parseHyattPage,
+  inferredNote: (date) => t('最后一次赚分或用分 {date} + 24 个月。只用免房券、0 积分的入住不算。', { date }),
+  get inactivityRule() { return t('连续 24 个月没有赚分或用分，积分才会过期'); },
+  get pointsNote() { return t('Hyatt 不显示积分过期日：连续 24 个月没有赚分或用分才清零。点卡片上的刷新图标会去 Account Activity 推算。'); },
+};

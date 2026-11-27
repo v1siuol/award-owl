@@ -136,7 +136,8 @@ test('the page outline keeps tags and the parsers\' attributes, and only the sha
   const host = el('award-list', { 'data-testid': 'rewards' });
   host.shadowRoot = { childNodes: [el('span', {}, text('Member ••••1234 Jane'))] };
   const body = el('body', {}, el('main', { role: 'main' }, card, host,
-    el('a', { href: '/profile/12345678/awards?token=abc#x' }, text('会员 12')), el('script', {}, text('var token = 1')),
+    el('a', { href: '/profile/12345678/awards?token=abc#x' }, text('会员 12')),
+    el('a', { href: 'https://myaccounts.capitalone.com/Card/AbC%2BdEf%2F123%3D/rewards' }), el('script', {}, text('var token = 1')),
     el('svg', {}, el('path', { d: 'M0' }))));
   const saved = { document: globalThis.document, location: globalThis.location };
   Object.assign(globalThis, { document: { body }, location: new URL('https://www.hyatt.com/profile/12345678/awards?x=1') });
@@ -153,7 +154,8 @@ test('the page outline keeps tags and the parsers\' attributes, and only the sha
     '        "Aaaaaa ••••9999 Aaaa"',
     '  <a href="/profile/#/awards">',
     '    "字字 99"',
+    '  <a href="https://myaccounts.capitalone.com/Card/*/rewards">',
     '  <svg>',
   ].join('\n'));
-  assert.doesNotMatch(outline, /Jane|1234|secret|token|Dec|Expires/);
+  assert.doesNotMatch(outline, /Jane|1234|secret|token|Dec|Expires|AbC/);
 });

@@ -1,6 +1,7 @@
 import { finalizeAwards } from './awards.js';
 import { daysBetween, localDateOf } from './dates.js';
-import { htmlElements, htmlToLines } from './text.js';
+import { flatText, htmlElements } from './text.js';
+import { urlOf } from './url.js';
 
 // Chase's card benefits are on chase.com itself, not on the Ultimate Rewards site (checked live,
 // November 2026, on a Sapphire Preferred). The Card benefits page of one card opens by the same
@@ -22,12 +23,8 @@ export const chaseBenefitsUrl = (accountIndex) =>
   `${ORIGIN}${DASHBOARD}#/dashboard/benefits/hub?account=${encodeURIComponent(accountIndex)}`;
 
 function route(url) {
-  try {
-    const page = new URL(url);
-    return page.origin === ORIGIN && page.pathname === DASHBOARD ? page.hash.replace(/\?.*$/, '') : null;
-  } catch {
-    return null;
-  }
+  const page = urlOf(url);
+  return page?.origin === ORIGIN && page.pathname === DASHBOARD ? page.hash.replace(/\?.*$/, '') : null;
 }
 export const isChaseBenefitsPage = (url) => ['#/dashboard/benefits/hub', '#/dashboard/benefits/detail'].includes(route(url));
 
@@ -61,7 +58,6 @@ export function chaseBenefitsReadOptions() {
   };
 }
 
-const flatText = (html) => htmlToLines(html).join(' ').replace(/\s+/g, ' ').trim();
 const contents = (html, attributes) => htmlElements(html, attributes).next().value?.contents ?? '';
 const dollars = (s) => Number(s.replaceAll(',', ''));
 const pad = (n) => String(n).padStart(2, '0');

@@ -65,3 +65,6 @@ export function* htmlElements(html, attributes) {
     }
   }
 }
+
+// An element's text on one line: its lines joined, runs of white space as one space.
+export const flatText = (html) => htmlToLines(html).join(' ').replace(/\s+/g, ' ').trim();

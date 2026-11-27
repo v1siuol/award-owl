@@ -9,6 +9,7 @@ import { grantPermission, oneClick, startChaseLogin, startLogin } from '../actio
 import { reportHint } from '../diagnostics.js';
 import { group, h } from '../dom.js';
 import { memberText } from '../../lib/mask.js';
+import { keyEnding } from '../../lib/member-suffix.js';
 import { loginsOf } from '../../lib/signed-in.js';
 import { readPref, render, send, shownAccount, shownMember, showError, ui } from '../ui.js';
 import { NOTIFY_PROMPT_DONE, notifyPromptView } from './notifications.js';
@@ -135,7 +136,7 @@ function chaseLoginText(key) {
   const accounts = ui.dashboard?.accounts || [];
   const login = loginsOf(programById(CHASE.id), accounts).find((cards) => cards.some((acc) => acc.accountKey === key));
   const member = (suffix) => memberText(shownMember(suffix));
-  return login ? loginText(login, accounts, member) : member(key.split(':')[1]?.split('-')[0]);
+  return login ? loginText(login, accounts, member) : member(keyEnding(key));
 }
 
 // Chase's wait for one of the user's Chase sign-ins while another is (or was) signed in, or for

@@ -170,7 +170,6 @@ export function tierTone(tier) {
 export function tierTicks(programId, measure) {
   return (LADDERS[programId]?.tiers || []).flatMap((tier) => tier[measure] == null ? [] : [{ at: tier[measure], name: tier.name }]);
 }
-export const nightTicks = (programId) => tierTicks(programId, 'nights');
 
 function tierIndex(ladder, currentTier) {
   const tier = String(currentTier || '').trim().replace(/^lifetime\s+/i, '').toLowerCase();

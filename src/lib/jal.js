@@ -15,6 +15,7 @@
 import { todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { urlOf } from './url.js';
 
 const SITE = 'https://www.jal.co.jp';
 const MEMBER_SITE = 'https://www121.jal.co.jp';
@@ -29,20 +30,13 @@ export const JAL = {
   visitOrigins: [`${SITE}/*`, `${MEMBER_SITE}/*`],
 };
 
-const originOf = (url) => {
-  try {
-    return new URL(url);
-  } catch {
-    return null;
-  }
-};
-export const isJalUrl = (url) => [SITE, MEMBER_SITE, LOGIN_SITE].includes(originOf(url)?.origin);
+export const isJalUrl = (url) => [SITE, MEMBER_SITE, LOGIN_SITE].includes(urlOf(url)?.origin);
 // Any English edition of Mileage (/en-us/, /en-jp/…): the status is read in English.
-export const isJalMileage = (url) => originOf(url)?.origin === SITE && /^\/en-[a-z]{2}\/mileage\.html$/.test(originOf(url).pathname);
-export const isJalStatement = (url) => originOf(url)?.origin === MEMBER_SITE && /^\/JmbWeb\/[A-Z]{2}\/CnfMlg_en\.do$/.test(originOf(url).pathname);
+export const isJalMileage = (url) => urlOf(url)?.origin === SITE && /^\/en-[a-z]{2}\/mileage\.html$/.test(urlOf(url).pathname);
+export const isJalStatement = (url) => urlOf(url)?.origin === MEMBER_SITE && /^\/JmbWeb\/[A-Z]{2}\/CnfMlg_en\.do$/.test(urlOf(url).pathname);
 export const isJalAccountPage = (url) => isJalMileage(url) || isJalStatement(url);
 // The sign-in host Mileage Statement passes through on its way, signed in (page.via).
-export const isJalSignInHop = (url) => originOf(url)?.origin === LOGIN_SITE;
+export const isJalSignInHop = (url) => urlOf(url)?.origin === LOGIN_SITE;
 
 // Signed in, Mileage's dashboard shows the miles (its scripts add it only then) and Mileage
 // Statement its balance; signed out, Mileage Statement goes to the sign-in page.
@@ -161,3 +155,31 @@ export function parseJalPage({ html, url, capturedAt = new Date().toISOString(),
     warnings: read.warnings,
   } };
 }
+
+// JAL miles expire at the end of the 36th month after the month they were earned; Mileage Statement
+// lists them by month, 37 months from this one (checked November 2026: 2026/11/30 to 2029/11/30).
+// FLY ON status (FLY ON Points earned January to December decide the next year's level):
+// https://www.jal.co.jp/jp/en/jalmile/flyon/status_conditions.html
+export const jal = {
+  id: JAL.id,
+  name: JAL.name,
+  site: 'jal.co.jp',
+  origins: JAL.origins,
+  visitOrigins: JAL.visitOrigins,
+  openUrl: JAL.mileageUrl,
+  isSiteUrl: isJalUrl,
+  isAccountPage: isJalAccountPage,
+  pages: [
+    // First: signed out, it stays on JAL's sign-in page, which says so plainly.
+    { page: 'overview', label: 'Mileage Statement', url: JAL.statementUrl, matches: isJalStatement, via: isJalSignInHop },
+    { page: 'status', label: 'Mileage', url: JAL.mileageUrl, matches: isJalMileage },
+  ],
+  readOptions: jalReadOptions,
+  signedIn: jalSignedIn,
+  anchors: JAL_ANCHORS,
+  parse: parseJalPage,
+  tracksAwards: false,
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
+  get pointsNote() { return t('JAL 里程在获得月份起第 36 个月的月底过期。读取 Mileage Statement 后会显示最早一批的过期日和里程数。'); },
+};

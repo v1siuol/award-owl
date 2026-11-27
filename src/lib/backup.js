@@ -9,6 +9,7 @@
 // restored.
 
 import { LANGUAGE_PREFS, t } from './i18n.js';
+import { isAccountKey } from './member-suffix.js';
 import { programById } from './programs.js';
 import { mergedAccount, validAccountSeries } from './series.js';
 
@@ -30,8 +31,8 @@ export function popupPrefs(popup) {
   return { accountOrder: order, ...(['system', 'light', 'dark'].includes(popup?.theme) && { theme: popup.theme }) };
 }
 
-const validRecord = ([key, record]) => isObject(record) && record.accountKey === key && programById(record.program) &&
-  typeof record.capturedAt === 'string';
+const validRecord = ([key, record]) => isAccountKey(key) && isObject(record) && record.accountKey === key &&
+  key.startsWith(`${record.program}:`) && programById(record.program) && typeof record.capturedAt === 'string';
 
 // A file's text as a backup, or why it is not one. The file is the user's, but could be anything:
 // only what a backup holds, in the shapes AwardOwl writes, gets through.

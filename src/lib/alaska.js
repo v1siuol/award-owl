@@ -8,6 +8,7 @@ import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { decodeEntities, htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 const SITE = 'https://www.alaskaair.com';
 const ACCOUNT = '/atmosrewards/account/';
@@ -19,15 +20,9 @@ export const ALASKA = {
   origins: [`${SITE}/*`],
 };
 
-export function isAlaskaUrl(url) {
-  try {
-    return new URL(url).origin === SITE;
-  } catch {
-    return false;
-  }
-}
+export const isAlaskaUrl = (url) => pathOn(url, SITE) != null;
 
-const accountPath = (url) => isAlaskaUrl(url) ? new URL(url).pathname.replace(/\/$/, '') : '';
+const accountPath = (url) => (pathOn(url, SITE) ?? '').replace(/\/$/, '');
 export const isAlaskaOverview = (url) => accountPath(url) === `${ACCOUNT}overview`;
 export const isAlaskaWallet = (url) => [`${ACCOUNT}wallet`, '/account/wallet'].includes(accountPath(url));
 
@@ -210,3 +205,25 @@ export function parseAlaskaPage({ html, url, capturedAt = new Date().toISOString
     warnings,
   } };
 }
+
+// Atmos Rewards status (Status Points, Dec 31): https://news.alaskaair.com/loyalty/atmos-rewards-2026-expanded-status-earning-bew-partnerships-and-exclusive-perks-announced/
+// Discount and companion fares: https://www.alaskaair.com/shared/tips/AboutDiscountCodes.aspx
+export const alaska = {
+  id: ALASKA.id,
+  name: ALASKA.name,
+  site: 'alaskaair.com',
+  origins: ALASKA.origins,
+  openUrl: ALASKA.overviewUrl,
+  isSiteUrl: isAlaskaUrl,
+  isAccountPage: (url) => isAlaskaOverview(url) || isAlaskaWallet(url),
+  pages: [
+    { page: 'overview', label: 'Atmos Rewards Account Overview', url: ALASKA.overviewUrl, matches: isAlaskaOverview },
+    // Wallet holds both the Wallet balance and the certificates and credits listed.
+    { page: 'awards', label: 'Wallet', url: ALASKA.walletUrl, matches: isAlaskaWallet, requiresOverviewMember: true, parts: ['alaskaWallet', 'awards'] },
+  ],
+  readOptions: alaskaReadOptions,
+  signedIn: alaskaSignedIn,
+  parse: parseAlaskaPage,
+  pointsNeverExpire: true,
+  balances: [{ key: 'alaskaWallet', get label() { return t('Wallet 可用余额'); }, get changeLabel() { return t('Wallet 余额'); }, money: true }],
+};

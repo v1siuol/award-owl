@@ -9,6 +9,7 @@ import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 const SITE = 'https://www.delta.com';
 export const DELTA = {
@@ -19,16 +20,10 @@ export const DELTA = {
   origins: [`${SITE}/*`],
 };
 
-export function isDeltaUrl(url) {
-  try {
-    return new URL(url).origin === SITE;
-  } catch {
-    return false;
-  }
-}
+export const isDeltaUrl = (url) => pathOn(url, SITE) != null;
 
-export const isDeltaOverview = (url) => isDeltaUrl(url) && /^\/myskymiles\/overview\/?$/i.test(new URL(url).pathname);
-export const isDeltaCertificates = (url) => isDeltaUrl(url) && /^\/my-profile\/certificates\/?$/i.test(new URL(url).pathname);
+export const isDeltaOverview = (url) => /^\/myskymiles\/overview\/?$/i.test(pathOn(url, SITE) ?? '');
+export const isDeltaCertificates = (url) => /^\/my-profile\/certificates\/?$/i.test(pathOn(url, SITE) ?? '');
 
 const NUMBER = '(?:\\d{1,3}(?:,\\d{3})+|\\d+)';
 const MQD_VALUE = `(?:-\\$?|\\$-?)?\\s*${NUMBER}(?:\\.\\d{1,2})?`;
@@ -216,3 +211,29 @@ export function parseDeltaPage({ html, url, capturedAt = new Date().toISOString(
     warnings,
   } };
 }
+
+// SkyMiles never expire: https://www.delta.com/us/en/skymiles/program-resources/program-rules
+// Medallion (MQD, Dec 31): https://www.delta.com/us/en/skymiles/medallion-program/how-to-qualify
+// Companion Certificate (its deadline is for completing travel): https://www.delta.com/us/en/booking-information/companion-certificates
+export const delta = {
+  id: DELTA.id,
+  name: DELTA.name,
+  site: 'delta.com',
+  origins: DELTA.origins,
+  openUrl: DELTA.overviewUrl,
+  isSiteUrl: isDeltaUrl,
+  isAccountPage: (url) => isDeltaOverview(url) || isDeltaCertificates(url),
+  pages: [
+    { page: 'overview', label: 'My SkyMiles', url: DELTA.overviewUrl, matches: isDeltaOverview },
+    // Delta's certificate wallet can stay unrendered in an inactive tab: read in front, unless every
+    // stored account turned its award list off.
+    { page: 'awards', label: 'Certificates, eCredits & Vouchers', url: DELTA.certificatesUrl, matches: isDeltaCertificates, requiresOverviewMember: true,
+      parts: ['awards'], foreground: true },
+  ],
+  readOptions: deltaReadOptions,
+  signedIn: deltaSignedIn,
+  parse: parseDeltaPage,
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
+  pointsNeverExpire: true,
+};

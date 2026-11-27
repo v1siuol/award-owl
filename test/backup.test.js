@@ -33,6 +33,9 @@ test('a file that is not a backup is turned away with the reason', () => {
   assert.match(error({ ...backup, version: 2 }), /另一个版本/);
   assert.match(error({ ...backup, records: { 'hyatt:1111A': state.records['hyatt:789A'] } }), /不完整/, 'a record under another key');
   assert.match(error({ ...backup, records: { 'nope:1': { ...record('nope:1', 20), program: 'nope' } } }), /不完整/, 'a program AwardOwl does not know');
+  assert.match(error({ ...backup, records: { 'marriott:789A': record('marriott:789A', 20) } }), /不完整/, 'a key of another program');
+  assert.match(error(`{"app":"AwardOwl","version":1,"series":{},"records":{"__proto__":${JSON.stringify(record('__proto__', 20))}}}`),
+    /不完整/, 'a key that is not an account key');
   assert.match(error({ ...backup, series: { 'hyatt:789A': { points: [{ v: {}, from: at(1), to: at(2) }] } } }), /不完整/);
   assert.match(error({ ...backup, series: { 'hyatt:789A': { points: [span(1, 5, 4)] } } }), /不完整/, 'a span ending before it starts');
 });

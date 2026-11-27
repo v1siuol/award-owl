@@ -13,6 +13,7 @@ import { PROGRAMS, canSyncProgram, programFor } from '../lib/programs.js';
 import { pageWanted, wantedFollow } from '../lib/sections.js';
 import { signedInKeys } from '../lib/signed-in.js';
 import { applyCapture } from '../lib/store.js';
+import { urlOf } from '../lib/url.js';
 import { isSignedIn, pageOutline, pageState, readPage, readProgress } from '../page/read-page.js';
 import { notifyCaptureTimeout, notifyDialogBlock, runChecksUnlocked } from './notify.js';
 import { OUTLINE_CHARS, flushLog, keepPageOutline, logEvent } from './debug.js';
@@ -24,12 +25,8 @@ import {
 import { orText, t } from '../lib/i18n.js';
 
 const pageOf = (url) => {
-  try {
-    const u = new URL(url);
-    return u.origin + u.pathname;
-  } catch {
-    return null;
-  }
+  const page = urlOf(url);
+  return page ? page.origin + page.pathname : null;
 };
 
 // Where a tab went from `expectedPage`, once it has finished loading (or after a few seconds):

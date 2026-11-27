@@ -10,6 +10,7 @@ import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffi
 import { findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 const SITE = 'https://www.cathaypacific.com';
 const SUMMARY = '/membership/my-account/miles-and-points/membership-summary.html';
@@ -20,16 +21,10 @@ export const CATHAY = {
   origins: [`${SITE}/*`],
 };
 
-export function isCathayUrl(url) {
-  try {
-    return new URL(url).origin === SITE;
-  } catch {
-    return false;
-  }
-}
+export const isCathayUrl = (url) => pathOn(url, SITE) != null;
 
 // Any English edition (/cx/en_US/, /cx/en_HK/…): the parser reads the English page's words.
-export const isCathaySummary = (url) => isCathayUrl(url) && new RegExp(`^/cx/en_[A-Z]{2}${SUMMARY.replace(/\./g, '\\.')}$`).test(new URL(url).pathname);
+export const isCathaySummary = (url) => new RegExp(`^/cx/en_[A-Z]{2}${SUMMARY.replace(/\./g, '\\.')}$`).test(pathOn(url, SITE) ?? '');
 
 // The header's account panel, on every page: the membership number, kept in the page (hidden until
 // the menu opens) once signed in. Its "Sign in / up" link is there signed in too, so it says nothing.
@@ -105,3 +100,27 @@ export function parseCathayPage({ html, url, capturedAt = new Date().toISOString
     warnings,
   } };
 }
+
+// Asia Miles stay active while the member earns or uses miles at least once every 18 months; the
+// site shows no expiry date: https://www.cathaypacific.com/cx/en_US/membership/my-account/miles-and-points/membership-summary.html
+// Status (Status Points, calendar year from 2027; Diamond Exec 2,400):
+// https://www.cathaypacific.com/cx/en_US/membership/programme-update/programme-transition-2026.html
+export const cathay = {
+  id: CATHAY.id,
+  name: CATHAY.name,
+  site: 'cathaypacific.com',
+  origins: CATHAY.origins,
+  openUrl: CATHAY.summaryUrl,
+  isSiteUrl: isCathayUrl,
+  isAccountPage: isCathaySummary,
+  pages: [{ page: 'overview', label: 'Membership summary', url: CATHAY.summaryUrl, matches: isCathaySummary }],
+  readOptions: cathayReadOptions,
+  signedIn: cathaySignedIn,
+  anchors: CATHAY_ANCHORS,
+  parse: parseCathayPage,
+  tracksAwards: false,
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
+  get inactivityRule() { return t('连续 18 个月没有赚里程或用里程，里程才会过期'); },
+  get pointsNote() { return t('国泰不显示 Asia Miles 过期日：只要每 18 个月内赚过或用过一次里程，里程就一直有效。'); },
+};

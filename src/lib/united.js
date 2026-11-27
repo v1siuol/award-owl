@@ -12,6 +12,7 @@ import {
   readClubPasses, readPlusPoints, readPremierProgress,
 } from './united-benefits.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 export const UNITED = {
   id: 'united',
@@ -67,25 +68,18 @@ export function unitedReadOptions(url) {
   };
 }
 
-export function isUnitedUrl(url) {
-  try {
-    const page = new URL(url);
-    return page.protocol === 'https:' && page.hostname === 'www.united.com';
-  } catch {
-    return false;
-  }
-}
+export const isUnitedUrl = (url) => pathOn(url, 'https://www.united.com') != null;
 
 export function isUnitedAccountPage(url) {
-  return isUnitedUrl(url) && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/[a-z]{2}\/)?(?:myunited|account)(?:\/summary)?\/?$/i.test(new URL(url).pathname);
+  return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/[a-z]{2}\/)?(?:myunited|account)(?:\/summary)?\/?$/i.test(pathOn(url, 'https://www.united.com') ?? '');
 }
 
 export function isUnitedTravelBankPage(url) {
-  return isUnitedUrl(url) && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/[a-z]{2}\/)?account\/travelbank\/?$/i.test(new URL(url).pathname);
+  return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/[a-z]{2}\/)?account\/travelbank\/?$/i.test(pathOn(url, 'https://www.united.com') ?? '');
 }
 
 export function isUnitedPlusPointsPage(url) {
-  return isUnitedUrl(url) && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/[a-z]{2}\/)?mileageplus\/exchangepluspoints\/?$/i.test(new URL(url).pathname);
+  return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/[a-z]{2}\/)?mileageplus\/exchangepluspoints\/?$/i.test(pathOn(url, 'https://www.united.com') ?? '');
 }
 
 export function needsPlusPointsPage(record) {
@@ -223,3 +217,39 @@ function parseTravelBankPage(source, url, title, capturedAt, member) {
     },
   };
 }
+
+// Miles never expire: https://ir.united.com/news-releases/news-release-details/united-airlines-announces-mileageplus-miles-never-expire
+// Credits that need a confirmation number or PIN are looked up at https://www.united.com/en/us/fly/travel/credit.html
+export const united = {
+  id: UNITED.id,
+  name: UNITED.name,
+  site: 'united.com',
+  origins: UNITED.origins,
+  openUrl: UNITED.overviewUrl,
+  isSiteUrl: isUnitedUrl,
+  isAccountPage: isUnitedAccountPage,
+  pages: [
+    { page: 'overview', label: 'My United', url: UNITED.overviewUrl, matches: isUnitedAccountPage },
+    { page: 'travel-bank', label: 'TravelBank', url: UNITED.travelBankUrl, matches: isUnitedTravelBankPage,
+      requiresOverviewMember: true, parts: ['travelBank'] },
+    { page: 'plus-points', label: 'PlusPoints', url: UNITED.plusPointsUrl, matches: isUnitedPlusPointsPage,
+      requiresOverviewMember: true, parts: ['plusPoints'], shouldVisit: needsPlusPointsPage,
+      get returnsToAccount() { return t('United 未显示此账户的 PlusPoints 明细。'); } },
+  ],
+  readOptions: unitedReadOptions,
+  // Account pages can be refreshed directly. The homepage requires a confirmed signed-in header.
+  signedIn: { selector: UNITED_SIGNED_IN_SELECTOR },
+  anchors: [['miles', 'MileageBalance__totalMiles--'], ['member', 'accountSummary__mpNumber--'],
+    ['status', 'accountSummary__statusLevelMobile--'], ['badge', 'AccountSummaryDetails-Badge-badge__badge--']]
+    .map(([id, cls]) => ({ id, selector: `[class*="${cls}"]` })),
+  parse: parseUnitedPage,
+  tracksAwards: false,
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
+  pointsNeverExpire: true,
+  balances: [
+    { key: 'travelBank', get label() { return t('TravelBank 总余额'); }, get changeLabel() { return t('TravelBank 余额'); },
+      money: true, entriesCoverBalance: true },
+    { key: 'plusPoints', label: 'PlusPoints' },
+  ],
+};

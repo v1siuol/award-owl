@@ -8,6 +8,7 @@ import { finalizeAwards } from './awards.js';
 import { addMonths, findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { onDomain, urlOf } from './url.js';
 
 const ACCOUNT = 'https://www.ihg.com/rewardsclub/us/en/account-mgmt';
 export const IHG = {
@@ -21,17 +22,10 @@ export const IHG = {
   origins: ['https://*.ihg.com/*'],
 };
 
-export function isIhgUrl(url) {
-  try {
-    const site = new URL(url);
-    return site.protocol === 'https:' && /(^|\.)ihg\.com$/i.test(site.hostname);
-  } catch {
-    return false;
-  }
-}
+export const isIhgUrl = (url) => onDomain(url, 'ihg.com');
 
 const accountPage = (url) => isIhgUrl(url)
-  ? /^\/rewardsclub\/[a-z]{2}\/[a-z]{2}\/account-mgmt\/(home|wallet|freenights|activity|earningsummary)\/?$/i.exec(new URL(url).pathname)?.[1].toLowerCase()
+  ? /^\/rewardsclub\/[a-z]{2}\/[a-z]{2}\/account-mgmt\/(home|wallet|freenights|activity|earningsummary)\/?$/i.exec(urlOf(url).pathname)?.[1].toLowerCase()
   : null;
 export const isIhgOverviewPage = (url) => accountPage(url) === 'home';
 export const isIhgAwardsPage = (url) => ['wallet', 'freenights'].includes(accountPage(url));
@@ -242,3 +236,31 @@ export function parseIhgPage({ html, url, today = todayISO(), capturedAt = new D
     warnings,
   } };
 }
+
+// Points: never expire while elite; a Club member's after 12 months without earning or redeeming
+// (a credit card free night is not activity). https://www.ihg.com/content/us/en/customer-care/member-tc
+export const ihg = {
+  id: IHG.id,
+  name: IHG.name,
+  site: 'ihg.com',
+  origins: IHG.origins,
+  openUrl: IHG.overviewUrl,
+  isSiteUrl: isIhgUrl,
+  isAccountPage: (url) => isIhgOverviewPage(url) || isIhgAwardsPage(url) || isIhgActivityPage(url) || isIhgProgressPage(url),
+  pages: [
+    { page: 'overview', label: 'Overview', url: IHG.overviewUrl, matches: isIhgOverviewPage },
+    { page: 'awards', label: 'Free Nights', url: IHG.freeNightsUrl, matches: isIhgAwardsPage, requiresOverviewMember: true, parts: ['awards'] },
+    { page: 'progress', label: 'Earning Summary', url: IHG.progressUrl, matches: isIhgProgressPage, requiresOverviewMember: true,
+      parts: ['progress'] },
+    { page: 'activity', label: 'Account Activity', url: IHG.activityUrl, matches: isIhgActivityPage, requiresOverviewMember: true,
+      parts: ['points'], shouldVisit: (record) => record?.account?.tier === 'Club Member' && !record.points?.expiresAt },
+  ],
+  readOptions: ihgReadOptions,
+  signedIn: ihgSignedIn,
+  parse: parseIhgPage,
+  pointsNeverExpire: isIhgElite,
+  get pointsNeverExpireLabel() { return t('精英会籍期间不过期'); },
+  inferredNote: (date) => t('Club 会员最近一次赚分或兑分 {date} + 12 个月。使用信用卡免房券不计入。', { date }),
+  get inactivityRule() { return t('Club 会员连续 12 个月没有赚分或兑分，积分才会过期'); },
+  get pointsNote() { return t('Club 会员连续 12 个月没有赚分或兑分，积分才会过期。精英会员在保有精英会籍期间积分不过期。'); },
+};

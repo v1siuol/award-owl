@@ -7,7 +7,7 @@ import { HYATT, parseHyattPage } from '../src/lib/hyatt.js';
 import { MARRIOTT, parseMarriottPage } from '../src/lib/marriott.js';
 import { programById } from '../src/lib/programs.js';
 import { applyCapture } from '../src/lib/store.js';
-import { nextTierName, nightTicks, tierDeadline, tierGapText, tierPaths, tierTicks, tierTone } from '../src/lib/tiers.js';
+import { nextTierName, tierDeadline, tierGapText, tierPaths, tierTicks, tierTone } from '../src/lib/tiers.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const CAPTURED_AT = '2026-11-21T12:00:00.000Z';
@@ -97,8 +97,8 @@ test('tier chip colours are shared across programs by level', () => {
 });
 
 test('progress bar ticks and the tier they point at', () => {
-  assert.deepEqual(nightTicks('marriott').map((t) => t.at), [10, 25, 50, 75, 100]);
-  assert.deepEqual(nightTicks('hyatt').map((t) => t.at), [10, 30, 60]);
+  assert.deepEqual(tierTicks('marriott', 'nights').map((t) => t.at), [10, 25, 50, 75, 100]);
+  assert.deepEqual(tierTicks('hyatt', 'nights').map((t) => t.at), [10, 30, 60]);
   assert.equal(nextTierName('marriott', 'Gold Elite'), 'Platinum Elite');
   assert.equal(nextTierName('marriott', 'Lifetime Platinum Elite'), 'Titanium Elite');
   assert.equal(nextTierName('hyatt', 'Member'), 'Discoverist');

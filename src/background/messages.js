@@ -5,6 +5,7 @@ import { todayISO } from '../lib/dates.js';
 import { CHASE } from '../lib/chase.js';
 import { formatLog, outlineEntries, settingsChanges } from '../lib/debug-log.js';
 import { popupPrefs, readBackup, restoredState, toBackup } from '../lib/backup.js';
+import { isAccountKey } from '../lib/member-suffix.js';
 import { withoutSpan } from '../lib/series.js';
 import { normalizeSettings } from '../lib/store.js';
 import { onPageVisit, syncVisitScript } from './auto.js';
@@ -18,7 +19,7 @@ import { LANGUAGE_KEY, languageLoaded, languageSettled as settledLanguage, t } f
 
 const SETTING_KEYS = ['reminderDays', 'staleDays', 'autoCapture', 'notifications'];
 // An account key from the popup ("hyatt:6789A"), or null.
-const expectedAccount = (msg) => (typeof msg.expect === 'string' && /^[a-z]+:[\w-]{1,40}$/i.test(msg.expect) ? msg.expect : null);
+const expectedAccount = (msg) => (isAccountKey(msg.expect) ? msg.expect : null);
 
 // The backup (lib/backup.js), always whole. popup: the popup's own preferences, for it to carry.
 async function exportBackup(popup = {}) {
@@ -180,7 +181,7 @@ const handlers = {
   setSectionShown: (msg) =>
     exclusive(async () => {
       const { records } = await loadState();
-      const record = records[msg.accountKey];
+      const record = Object.hasOwn(records, String(msg.accountKey)) ? records[msg.accountKey] : null;
       if (!record) return { ok: false, error: t('没有这条记录。') };
       const section = String(msg.section || '').slice(0, 64);
       if (!section) return { ok: false, error: t('没能保存。') };

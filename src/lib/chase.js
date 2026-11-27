@@ -3,6 +3,7 @@ import { CHASE_BENEFITS_ORIGIN, chaseBenefitsReadOptions, chaseBenefitsUrl, hasH
 import { localDateOf, quarterOf } from './dates.js';
 import { compatibleMemberSuffix } from './member-suffix.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 const CHASE_ORIGIN = 'https://ultimaterewardspoints.chase.com';
 
@@ -25,15 +26,7 @@ export const CHASE_LOGIN_ACTION = {
   get detail() { return t('打开 ultimaterewardspoints.chase.com，完成登录后自动读取可用积分。'); },
 };
 
-function chasePath(url) {
-  if (!url) return null;
-  try {
-    const page = new URL(url);
-    return page.origin === CHASE_ORIGIN ? page.pathname.toLowerCase().replace(/\/$/, '') : null;
-  } catch {
-    return null;
-  }
-}
+const chasePath = (url) => pathOn(url, CHASE_ORIGIN)?.toLowerCase().replace(/\/$/, '') ?? null;
 
 export const isChaseAccountPage = (url) => ['/account-selector', '/home'].includes(chasePath(url));
 // Every page a Chase run reads: the Ultimate Rewards pages, and a card's benefits on chase.com.
@@ -468,3 +461,40 @@ export function chaseQuarterlyReads({ read, parsed, saved = [], today = null }) 
   const back = quarterly.length && parsed.activeCard ? linkOf(parsed.activeCard) : null;
   return { pages: [...quarterly, ...benefits], back: back && back !== quarterly.at(-1).url ? back : null };
 }
+
+// Ultimate Rewards points don't expire while the account is open:
+// https://www.chase.com/personal/credit-cards/education/rewards-benefits/best-way-chase-points
+export const chase = {
+  id: CHASE.id,
+  name: CHASE.name,
+  site: 'ultimaterewardspoints.chase.com',
+  origins: CHASE.origins,
+  visitOrigins: CHASE.visitOrigins,
+  openUrl: CHASE.selectorUrl,
+  isSiteUrl: isChaseReadPage,
+  isAccountPage: isChaseReadPage,
+  // matches: a card's benefits on chase.com too, which the follow-up reads (a read counts only a
+  // program's pages as account pages).
+  pages: [{ page: 'overview', label: 'Ultimate Rewards', url: CHASE.selectorUrl, matches: isChaseReadPage }],
+  // more: the other kind of page it picks, each Sapphire Preferred's benefits (its hotel credit).
+  followUp: { page: 'quarterly', get label() { return t('Freedom 季度进度'); }, pick: chaseQuarterlyReads, parts: ['quarterly'],
+    more: [{ page: 'benefits', get label() { return t('Sapphire 酒店额度'); }, parts: ['chaseHotelCredit'] }] },
+  // In a background tab Chase's own components (mds-*, the card list among them) render late or
+  // not at all (November 2026): the selector page's list took 11 seconds or never showed, and on
+  // home the Choose account panel stayed empty, while the page's balance and quarterly tracker did
+  // show. A read the user asked for is made in front, so the card list and the Freedom Flex / Freedom homes
+  // can be read. The scheduled refresh stays in the background.
+  foregroundRead: true,
+  readOptions: chaseReadOptions,
+  signedIn: chaseSignedIn,
+  parse: parseChasePage,
+  // A visit reads the page in place, never in a background tab (chase.js chaseVisitInPlace).
+  visitInPlace: chaseVisitInPlace,
+  preferOpenTab: true,
+  groupsCards: true,
+  cardName: (record) => record.chaseCardName ?? null,
+  creditParts: ['chaseHotelCredit'],
+  tracksAwards: false,
+  pointsNeverExpire: true,
+  get pointsNeverExpireLabel() { return t('账户正常开放期间不过期'); },
+};

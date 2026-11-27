@@ -10,6 +10,7 @@ import { finalizeAwards } from './awards.js';
 import { addMonths, findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { onDomain, urlOf } from './url.js';
 
 const ACCOUNT_PATH = '/hilton-honors/guest/my-account';
 export const HILTON = {
@@ -19,17 +20,10 @@ export const HILTON = {
   origins: ['https://*.hilton.com/*'],
 };
 
-export function isHiltonUrl(url) {
-  try {
-    const site = new URL(url);
-    return site.protocol === 'https:' && /(^|\.)hilton\.com$/i.test(site.hostname);
-  } catch {
-    return false;
-  }
-}
+export const isHiltonUrl = (url) => onDomain(url, 'hilton.com');
 
 const ACCOUNT_PAGE = new RegExp(`^(?:/[a-z]{2}(?:-[a-z]{2})?)?${ACCOUNT_PATH}/?$`, 'i');
-export const isHiltonAccountPage = (url) => isHiltonUrl(url) && ACCOUNT_PAGE.test(new URL(url).pathname);
+export const isHiltonAccountPage = (url) => isHiltonUrl(url) && ACCOUNT_PAGE.test(urlOf(url).pathname);
 
 const testId = (id) => `[data-testid="${id}"]`;
 const elementWithTestId = (source, id) => htmlElements(source, new RegExp(`\\sdata-testid=["']${id}["']`, 'i')).next().value;
@@ -252,3 +246,24 @@ export function parseHiltonPage({ html, url, ready = true, capturedAt = new Date
     },
   };
 }
+
+// Points: 24 months without qualifying activity (eligible stays, earning or buying points, donating
+// through Hilton's programs). https://www.hilton.com/en/hilton-honors/terms/
+export const hilton = {
+  id: HILTON.id,
+  name: HILTON.name,
+  site: 'hilton.com',
+  origins: HILTON.origins,
+  openUrl: HILTON.overviewUrl,
+  isSiteUrl: isHiltonUrl,
+  isAccountPage: isHiltonAccountPage,
+  pages: [{ page: 'overview', label: 'My Account', url: HILTON.overviewUrl, matches: isHiltonAccountPage }],
+  readOptions: hiltonReadOptions,
+  signedIn: hiltonSignedIn,
+  anchors: [['member', 'memberInfoBlock'], ['points', 'honorsPointsBlock'], ['tier-tracker', 'newTierTrackerWrap'],
+    ['rewards', 'rewards-available']].map(([id, testId]) => ({ id, selector: `[data-testid="${testId}"]` })),
+  parse: parseHiltonPage,
+  inferredNote: (date) => t('最近一次可确认的合格活动 {date} + 24 个月。', { date }),
+  get inactivityRule() { return t('连续 24 个月没有合格活动，积分才会过期'); },
+  get pointsNote() { return t('连续 24 个月没有合格活动，积分才会过期。已显示的到期日优先，其次按账户页可确认的活动推算。'); },
+};

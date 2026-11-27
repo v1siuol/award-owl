@@ -8,6 +8,7 @@ import { finalizeAwards } from './awards.js';
 import { findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 const SITE = 'https://www.aa.com';
 const PROFILE = '/aadvantage-program/profile/';
@@ -19,15 +20,9 @@ export const AMERICAN = {
   origins: [`${SITE}/*`],
 };
 
-export function isAmericanUrl(url) {
-  try {
-    return new URL(url).origin === SITE;
-  } catch {
-    return false;
-  }
-}
+export const isAmericanUrl = (url) => pathOn(url, SITE) != null;
 
-const matchesPage = (url, path) => isAmericanUrl(url) && new URL(url).pathname.replace(/\/$/, '') === PROFILE + path;
+const matchesPage = (url, path) => pathOn(url, SITE)?.replace(/\/$/, '') === PROFILE + path;
 export const isAmericanOverview = (url) => matchesPage(url, 'account-summary');
 export const isAmericanTravelCredits = (url) => matchesPage(url, 'travel-credits');
 
@@ -159,3 +154,27 @@ export function parseAmericanPage({ html, url, capturedAt = new Date().toISOStri
     warnings,
   } };
 }
+
+// AAdvantage: miles expire after 24 months without activity; Loyalty Points qualify from March 1 to
+// the end of February. https://www.aa.com/pubcontent/en_US/aadvantage-program/answers-support/aadvantage-faq.html
+// Travel credits: https://www.aa.com/web/i18n/customer-service/payment-options/travel-credit.html
+export const american = {
+  id: AMERICAN.id,
+  name: AMERICAN.name,
+  site: 'aa.com',
+  origins: AMERICAN.origins,
+  openUrl: AMERICAN.overviewUrl,
+  isSiteUrl: isAmericanUrl,
+  isAccountPage: (url) => isAmericanOverview(url) || isAmericanTravelCredits(url),
+  pages: [
+    { page: 'overview', label: 'Account summary', url: AMERICAN.overviewUrl, matches: isAmericanOverview },
+    { page: 'awards', label: 'Travel credit', url: AMERICAN.travelCreditsUrl, matches: isAmericanTravelCredits, requiresOverviewMember: true, parts: ['awards'] },
+  ],
+  readOptions: americanReadOptions,
+  signedIn: americanSignedIn,
+  parse: parseAmericanPage,
+  balanceWord: '里程', // as written in Chinese, for what the popup translates itself
+  get balanceLabel() { return t(this.balanceWord); },
+  get inactivityRule() { return t('连续 24 个月没有赚里程或用里程，里程才会过期'); },
+  get pointsNote() { return t('AAdvantage 账户总览会显示最早的里程到期日。点卡片上的刷新图标更新。'); },
+};

@@ -8,13 +8,14 @@
 // AwardOwl, which the read adds (login-wait.js).
 import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY, isChaseAccountPage, isChaseRewardsUrl } from '../lib/chase.js';
 import { memberText } from '../lib/mask.js';
+import { keyEnding } from '../lib/member-suffix.js';
 import { readWanted, waitTarget } from '../lib/signed-in.js';
-import { canSyncProgram, programById } from '../lib/programs.js';
+import { programById } from '../lib/programs.js';
 import { programSummary, recordFound } from '../lib/capture-policy.js';
 import { captureCurrentPage, outlineFields, readAccountPages } from './capture.js';
 import { showTab } from './tabs.js';
 import { logEvent } from './debug.js';
-import { exclusive, hasHostPermission, loadSettings, loadState, saveResumedResult, updateAuto } from './state.js';
+import { exclusive, hasHostPermission, loadState, readBlocker, saveResumedResult, updateAuto } from './state.js';
 import { sentences, t } from '../lib/i18n.js';
 
 export { CHASE_LOGIN_ALARM };
@@ -25,11 +26,7 @@ const loginState = async () => (await chrome.storage.session.get(CHASE_LOGIN_KEY
 const valid = (pending) => pending?.status === 'waiting' && pending.expiresAt > Date.now();
 const sameAttempt = (pending, current) => current?.tabId === pending.tabId && current.expiresAt === pending.expiresAt;
 // Why Chase can't be read now, in the user's words, or null when it can.
-async function blocker() {
-  if (!canSyncProgram(await loadSettings(), CHASE.id)) return t('请先在「设置 › 网站」开启 {name}。', { name: CHASE.name });
-  if (!(await hasHostPermission(CHASE.origins))) return t('请授予读取 ultimaterewardspoints.chase.com 的权限。');
-  return null;
-}
+const blocker = () => readBlocker(programById(CHASE.id));
 const eligible = async () => (await blocker()) == null;
 
 // Started through login-wait.js's startLogin, which also handles a permission prompt closing the popup.
@@ -133,7 +130,7 @@ export async function noteChaseLeft(tabId, url) {
 
 // New Chase cards by their keys ("chase:0075-2"), in words: "尾号 0075 等 3 张卡".
 function chaseCardsText(keys) {
-  const ending = keys[0].split(':')[1]?.split('-')[0];
+  const ending = keyEnding(keys[0]);
   return keys.length > 1 ? t('{member} 等 {n} 张卡', { member: memberText(ending), n: keys.length }) : memberText(ending);
 }
 
@@ -203,7 +200,7 @@ function readPending(pending) {
           logEvent('login.wait', { program: CHASE.id, phase: 'other-account' });
         }
       });
-      const ending = result.accounts?.[0]?.split(':')[1]?.split('-')[0];
+      const ending = result.accounts?.[0] && keyEnding(result.accounts[0]);
       const which = ending ? t('（{member} 等）', { member: memberText(ending) }) : '';
       return { ...result, ok: false, otherAccount: true, reason: 'other-account',
         error: pending.another

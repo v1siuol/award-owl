@@ -1,3 +1,10 @@
+// An account key: the program, then the account's ending ("hyatt:6789A"), with "-2" and so on for a
+// card of another sign-in with the same ending ("chase:0075-2"). Taken from a message or a backup
+// only in this shape.
+export const isAccountKey = (key) => typeof key === 'string' && /^[a-z]+:[\w-]{1,40}$/i.test(key);
+// The ending an account key names, without that "-2": "chase:0075-2" → "0075".
+export const keyEnding = (key) => String(key).split(':')[1]?.split('-')[0];
+
 // Pass only the number or its visible characters, without the site's mask.
 export const memberSuffixOf = (value) => value?.slice(-5).toUpperCase() ?? null;
 

@@ -39,6 +39,7 @@ import { memberSuffixOf } from './member-suffix.js';
 import { tierTicks } from './tiers.js';
 import { htmlToLines, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { onDomain, urlOf } from './url.js';
 
 export const BILT = {
   id: 'bilt',
@@ -53,33 +54,16 @@ export const BILT = {
 
 const TIERS = ['Platinum', 'Gold', 'Silver', 'Blue'];
 
-export function isBiltUrl(url) {
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && /(^|\.)bilt\.com$/i.test(u.hostname);
-  } catch {
-    return false;
-  }
-}
+export const isBiltUrl = (url) => onDomain(url, 'bilt.com');
 
-const pathIs = (url, re) => {
-  try {
-    return isBiltUrl(url) && re.test(new URL(url).pathname);
-  } catch {
-    return false;
-  }
-};
+const pathIs = (url, re) => isBiltUrl(url) && re.test(urlOf(url).pathname);
 export const isBiltWalletPage = (url) => pathIs(url, /^\/wallet\/?$/i);
 export const isBiltStatusPage = (url) => pathIs(url, /^\/account\/status-tracker\/?$/i);
 export const isBiltProfilePage = (url) => pathIs(url, /^\/account\/personal-information\/?$/i);
 // The address Personal information is sometimes sent to first (see the header), on any page.
 export function isBiltProfileWaypoint(url) {
-  try {
-    const target = isBiltUrl(url) && new URL(url).searchParams.get('openAccountSettings');
-    return Boolean(target) && /^\/account\/personal-information\/?$/i.test(target);
-  } catch {
-    return false;
-  }
+  const target = isBiltUrl(url) && urlOf(url).searchParams.get('openAccountSettings');
+  return Boolean(target) && /^\/account\/personal-information\/?$/i.test(target);
 }
 // The label and the number as the page's text has them ("Member ID\n1234567890"): readPage waits
 // for it and returns only this match from the profile page.
@@ -306,3 +290,62 @@ export function parseBiltPage({ html, textMatches, url = '', title = '', capture
     },
   };
 }
+
+// Status: https://support.biltrewards.com/hc/en-us/articles/5536520671117-How-do-you-earn-Bilt-Elite-Status
+// Bilt Cash expires per amount, 12 months after the month it was earned (from October 2026), oldest
+// first; bilt.com shows only the total, so it is kept as a balance with no reminder (expiryNote).
+export const bilt = {
+  id: BILT.id,
+  name: BILT.name,
+  site: 'bilt.com',
+  origins: BILT.origins,
+  openUrl: BILT.walletUrl,
+  isSiteUrl: isBiltUrl,
+  isAccountPage: (url) => isBiltProfilePage(url) || isBiltStatusPage(url) || isBiltWalletPage(url) || isBiltActivityPage(url),
+  // A background tab never shows whose account it is: Personal information shows the "Member ID"
+  // label there but never the number (checked November 2026: not in the page, its text or its
+  // data, after 40 seconds). Nor does Bilt load transactions there (Wallet's card "Recent
+  // activity", Rewards Activity). So Bilt is read only in a foreground tab, when the user asks
+  // (and the user's tab is handed back after): a visit never reads it.
+  foregroundRead: true,
+  refreshOnVisit: false,
+  // Only Personal information shows the Member ID, so it comes first and says whose account the
+  // other pages are (requiresOverviewMember): several people's Bilt accounts stay apart.
+  pages: [
+    { page: 'profile', label: 'Personal information', url: BILT.profileUrl, matches: isBiltProfilePage, via: isBiltProfileWaypoint },
+    // Wallet: Bilt Cash, and the card's recent purchases, which date the points' expiry.
+    { page: 'wallet', label: 'Wallet', url: BILT.walletUrl, matches: isBiltWalletPage, requiresOverviewMember: true, parts: ['biltCash', 'points'] },
+    { page: 'status', label: 'Status Tracker', url: BILT.statusUrl, matches: isBiltStatusPage, requiresOverviewMember: true, parts: ['progress'] },
+    { page: 'activity', label: 'Rewards Activity', url: BILT.activityUrl, matches: isBiltActivityPage, requiresOverviewMember: true, parts: ['points'] },
+  ],
+  // Wait for both the account menu's points value and the page's own content: the activity list
+  // briefly shows an empty state while loading, and the menu values arrive separately.
+  // Nothing is expanded or clicked: Wallet also shows card payments.
+  readOptions(url) {
+    // Personal information also shows the name, date of birth, phone and email: only the Member ID
+    // text comes back from it.
+    if (isBiltProfilePage(url)) return { ready: { text: BILT_MEMBER_ID }, snapshotReadyText: true, expand: false };
+    const menu = { selector: 'a[href="/rewards/activity"]', selectorText: '^your points\\s*\\d', all: true };
+    if (isBiltStatusPage(url)) return { ready: { text: 'progress to[\\s\\S]*?(?:\\d[\\d,]*\\s+points\\b[\\s\\S]*?\\$[\\d,.]+\\s+spend\\b|spending\\s+\\$[\\d,.]+\\s+more in eligible spend)' }, expand: false };
+    if (isBiltActivityPage(url)) return { ready: { ...menu, text: '[+\\-−]\\s?\\d[\\d,]* pts' }, expand: false };
+    // Wallet loads in steps: "$0.00" is a placeholder until the Bilt Cash balance arrives, and the
+    // Bilt card's "Recent activity" dates come about half a second after that. Wait for a non-zero
+    // amount and, when the card panel has a Recent activity list, for its first date: "Today",
+    // "Yesterday" or "November 18, 2026" (the newest rows have the first two, checked November 2026).
+    const cash = '(?=[\\s\\S]*redeem your bilt cash\\s*\\$\\s?(?!0+(?:\\.0+)?(?![\\d.,]))\\d)';
+    const recent = '(?:(?![\\s\\S]*recent activity)|(?=[\\s\\S]*recent activity\\s+view all\\s+(?:[a-z]+ \\d{1,2}, \\d{4}|today|yesterday)\\b))';
+    return { ready: { ...menu, text: `^${cash}${recent}` }, expand: false };
+  },
+  signedIn: { selector: 'a[href="/rewards/activity"], a[href="/account/status-tracker"]' },
+  parse: parseBiltPage,
+  tracksAwards: false,
+  // Bilt Cash expires batch by batch, but bilt.com shows only the total: the card says where the
+  // dates are (expiryNote) instead of reminding of none.
+  balances: [{ key: 'biltCash', label: 'Bilt Cash', money: true, expiryNote: {
+    get text() { return t('到期日在 App 里'); },
+    get tip() { return t('Bilt Cash 每笔在获得后第 12 个月的月底到期。bilt.com 网页只显示总额，不列每笔的到期日（Bilt App 的 Wallet 里有），所以插件不提醒 Bilt Cash 到期，请在 App 里查看。'); },
+  } }],
+  inferredNote: (date) => t('最近一次账户活动 {date} + 18 个月。只算交房租、Bilt 卡消费、兑换或转出积分、Bilt 抽奖；合作方送的积分不算。', { date }),
+  get inactivityRule() { return t('连续 18 个月没有账户活动（交房租、Bilt 卡消费、兑换或转出积分），积分才会过期'); },
+  get pointsNote() { return t('Bilt 不显示积分过期日：条款写的是 18 个月没有账户活动积分作废。点卡片上的刷新图标会按最近的消费、转点和兑换推算。'); },
+};

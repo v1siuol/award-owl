@@ -156,7 +156,7 @@ sh scripts/screenshots.sh        # regenerate docs/images (needs the server abov
 
 **Preview.** [`dev/preview.html`](dev/preview.html) loads the real popup over a fake `chrome.*` ([`dev/mock-chrome.js`](dev/mock-chrome.js)) and made-up accounts parsed from `test/fixtures/` by the real parsers. Query options include `?all=1` (every site), `?sites=hyatt,united`, `?empty=1`, `&lang=en|zh`, `&theme=light|dark`, `&masked=1`, `?login=0` (signed out everywhere) and `?twohyatt=1`; the top of `mock-chrome.js` lists them all.
 
-**How a site is read.** Each program in [`src/lib/programs.js`](src/lib/programs.js) declares the pages to open, what to wait for, which panels to open and how to tell it's signed in. The worker opens them in a background tab (Bilt and Chase in front, one at a time, and Delta while its certificates are read), injects [`src/page/read-page.js`](src/page/read-page.js), and hands the page to that program's parser in `src/lib/<program>.js`. [`src/lib/capture-policy.js`](src/lib/capture-policy.js) decides what a read means: save, keep the last list, or ask to sign in. Each parser's header says what it reads and what was checked against the live site.
+**How a site is read.** Each program, defined next to its parser in `src/lib/<program>.js` and listed in [`src/lib/programs.js`](src/lib/programs.js), declares the pages to open, what to wait for, which panels to open and how to tell it's signed in. The worker opens them in a background tab (Bilt and Chase in front, one at a time, and Delta while its certificates are read), injects [`src/page/read-page.js`](src/page/read-page.js), and hands the page to that program's parser in `src/lib/<program>.js`. [`src/lib/capture-policy.js`](src/lib/capture-policy.js) decides what a read means: save, keep the last list, or ask to sign in. Each parser's header says what it reads and what was checked against the live site.
 
 **Tests** come in layers: parsers against synthetic pages (`test/<program>.test.js`), `readPage()` in jsdom (`read-page-dom.test.js`), selectors against real page outlines with no text (`page-structure.test.js`, `test/fixtures/outlines/`), the whole worker over a fake Chrome (`background-*.test.js`, [`test-support/fake-chrome.js`](test-support/fake-chrome.js)), and the popup in jsdom. Each test starts from a fresh install, so any one runs alone: `node --test --test-name-pattern="…" test/file.test.js`.
 
@@ -173,7 +173,7 @@ sh scripts/screenshots.sh        # regenerate docs/images (needs the server abov
 | `src/background.js`, `src/background/` | Service worker: tabs and deadlines, storage, reading pages, one-click runs, refresh on visit, sign-in waits, notifications, the debug log, popup requests |
 | `src/page/` | Scripts that run in the site's page: the reader (`read-page.js`) and the visit notifier (`visit.js`) |
 | `src/popup/` | The popup: `popup.js`, shared state in `ui.js`, one `views/*.js` per part |
-| `src/lib/programs.js` | Every supported program and its rules |
+| `src/lib/programs.js` | The list of programs and what each one declares |
 | `src/lib/<program>.js` | One parser per program |
 | `src/lib/` (others) | Merging reads, reminders, tiers, masking, dates, backup, i18n, the debug log's whitelist |
 | `test/`, `test-support/` | Tests, synthetic fixture pages, fake Chrome, jsdom helpers, a virtual clock |

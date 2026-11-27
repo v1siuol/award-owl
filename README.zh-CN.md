@@ -156,7 +156,7 @@ sh scripts/screenshots.sh        # 重新生成 docs/images（需要上面的服
 
 **预览。** [`dev/preview.html`](dev/preview.html) 用模拟的 `chrome.*`（[`dev/mock-chrome.js`](dev/mock-chrome.js)）加载真正的弹窗，账户是用真正的解析器从 `test/fixtures/` 里编造的页面读出来的。查询参数有 `?all=1`（所有网站）、`?sites=hyatt,united`、`?empty=1`、`&lang=en|zh`、`&theme=light|dark`、`&masked=1`、`?login=0`（全部没登录）、`?twohyatt=1` 等，完整列表在 `mock-chrome.js` 开头。
 
-**一个网站怎么读。** [`src/lib/programs.js`](src/lib/programs.js) 里每个计划声明要打开哪些页面、等什么出现、点开哪些面板、怎么判断已登录。后台在后台标签页里打开它们（Bilt 和 Chase 在前台，依次进行；Delta 读券时也在前台），注入 [`src/page/read-page.js`](src/page/read-page.js)，把页面交给 `src/lib/<计划>.js` 的解析器。[`src/lib/capture-policy.js`](src/lib/capture-policy.js) 决定读到的结果怎么处理：保存、保留上次的列表，还是提示登录。每个解析器开头的注释写着它读什么、哪些地方对照真实页面核对过。
+**一个网站怎么读。** 每个计划定义在它自己的 `src/lib/<计划>.js` 里、紧挨着解析器，由 [`src/lib/programs.js`](src/lib/programs.js) 汇总；它声明要打开哪些页面、等什么出现、点开哪些面板、怎么判断已登录。后台在后台标签页里打开它们（Bilt 和 Chase 在前台，依次进行；Delta 读券时也在前台），注入 [`src/page/read-page.js`](src/page/read-page.js)，把页面交给 `src/lib/<计划>.js` 的解析器。[`src/lib/capture-policy.js`](src/lib/capture-policy.js) 决定读到的结果怎么处理：保存、保留上次的列表，还是提示登录。每个解析器开头的注释写着它读什么、哪些地方对照真实页面核对过。
 
 **测试**分几层：解析器对合成页面（`test/<计划>.test.js`）；jsdom 里跑 `readPage()`（`read-page-dom.test.js`）；选择器对真实页面结构，不含文字（`page-structure.test.js`、`test/fixtures/outlines/`）；在模拟的 Chrome 里跑整个后台（`background-*.test.js`、[`test-support/fake-chrome.js`](test-support/fake-chrome.js)）；jsdom 里渲染弹窗。每个测试都从全新安装开始，可以单独跑：`node --test --test-name-pattern="…" test/文件.test.js`。
 
@@ -173,7 +173,7 @@ sh scripts/screenshots.sh        # 重新生成 docs/images（需要上面的服
 | `src/background.js`、`src/background/` | 后台：标签页和时限、存储、读取页面、一键抓取、访问时刷新、等待登录、通知、调试日志、弹窗请求 |
 | `src/page/` | 在网站页面里运行的脚本：读取（`read-page.js`）和访问通知（`visit.js`） |
 | `src/popup/` | 弹窗：入口 `popup.js`、共享状态 `ui.js`、每块界面一个 `views/*.js` |
-| `src/lib/programs.js` | 所有支持的计划和各自的规则 |
+| `src/lib/programs.js` | 计划清单，以及每个计划要声明什么 |
 | `src/lib/<计划>.js` | 每个计划一个解析器 |
 | `src/lib/`（其他） | 合并抓取结果、提醒、会籍、打码、日期、备份、多语言、调试日志的字段白名单 |
 | `test/`、`test-support/` | 测试、合成的测试页面、模拟 Chrome、jsdom 工具、虚拟时钟 |

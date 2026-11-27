@@ -93,8 +93,8 @@ export function addMonths(iso, months) {
 // (Jan 31 -> Mar 1 is 1 month 1 day, via Feb 28). Null when `toISO` is earlier.
 export function calendarSpan(fromISO, toISO) {
   if (!fromISO || !toISO || toISO < fromISO) return null;
-  const [y1, m1, d1] = fromISO.split('-').map(Number);
-  const [y2, m2, d2] = toISO.split('-').map(Number);
+  const [y1, m1] = fromISO.split('-').map(Number);
+  const [y2, m2] = toISO.split('-').map(Number);
   let months = (y2 - y1) * 12 + (m2 - m1);
   if (addMonths(fromISO, months) > toISO) months -= 1;
   const days = daysBetween(addMonths(fromISO, months), toISO);

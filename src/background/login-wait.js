@@ -18,7 +18,8 @@ import { programSummary } from '../lib/capture-policy.js';
 import { CHASE } from '../lib/chase.js';
 import { LOGIN_WAIT_ALARM, LOGIN_WAIT_KEY, LOGIN_WAIT_MS, liveWait } from '../lib/login-wait.js';
 import { memberText } from '../lib/mask.js';
-import { canSyncProgram, programById, programFor } from '../lib/programs.js';
+import { keyEnding } from '../lib/member-suffix.js';
+import { programById, programFor } from '../lib/programs.js';
 import { readWanted, sameAccount, waitTarget } from '../lib/signed-in.js';
 import { isSignedIn } from '../page/read-page.js';
 import { readAccountPages } from './capture.js';
@@ -26,7 +27,7 @@ import { startChaseLogin } from './chase-login.js';
 import { logEvent } from './debug.js';
 import { showTab } from './tabs.js';
 import { notifyLoginFailed } from './notify.js';
-import { exclusive, hasHostPermission, loadSettings, loadState, saveResumedResult } from './state.js';
+import { exclusive, loadState, readBlocker, saveResumedResult } from './state.js';
 import { listText, t } from '../lib/i18n.js';
 
 export { LOGIN_WAIT_ALARM };
@@ -42,13 +43,6 @@ async function saveWaits(waits) {
   }
 }
 const sameWait = (a, b) => a?.tabId === b?.tabId && a?.expiresAt === b?.expiresAt;
-
-// Why the program can't be read now, in the user's words, or null when it can.
-async function blocker(program) {
-  if (!canSyncProgram(await loadSettings(), program.id)) return t('请先在「设置 › 网站」开启 {name}。', { name: program.name });
-  if (!(await hasHostPermission(program.origins))) return t('请授予读取 {site} 的权限。', { site: program.site });
-  return null;
-}
 
 // --- Arming before a permission prompt ------------------------------------------------------
 
@@ -79,7 +73,7 @@ export async function startLogin(programId, currentPage = false, expect = null, 
   if (!program) return { ok: false, error: t('不支持这个网站。') };
   if (program.id === CHASE.id) return startChaseLogin(currentPage, expect, another);
   const result = await exclusive(async () => {
-    const reason = await blocker(program);
+    const reason = await readBlocker(program);
     if (reason) return { ok: false, error: reason };
     const waits = await loadWaits();
     const current = waits[program.id];
@@ -126,7 +120,7 @@ export async function pruneLogins() {
   const waits = await loadWaits();
   for (const id of Object.keys(waits)) {
     const program = programById(id);
-    if (!program || await blocker(program)) await cancelLogins({ programId: id, reason: 'blocked' });
+    if (!program || await readBlocker(program)) await cancelLogins({ programId: id, reason: 'blocked' });
   }
 }
 
@@ -164,7 +158,7 @@ export async function resumeLogins(tabId = null) {
   for (const [id, wait] of mine) {
     const program = programById(id);
     if (reading.has(id)) continue;
-    if (!program || !liveWait(wait) || await blocker(program)) {
+    if (!program || !liveWait(wait) || await readBlocker(program)) {
       await cancelLogins({ programId: id, reason: program && !liveWait(wait) ? 'expired' : 'blocked' });
       continue;
     }
@@ -237,7 +231,7 @@ async function readAfterLogin(program, wait) {
   }
   // Signed in to add another account, and it is new to AwardOwl: the result box says it was added.
   const added = wait.another ? (res.created || []).filter((key) => res.accounts?.includes(key)) : [];
-  const changes = added.length ? [t('已添加账户 {who}', { who: listText(added.map((key) => memberText(key.split(':')[1]))) }), ...res.changes] : res.changes;
+  const changes = added.length ? [t('已添加账户 {who}', { who: listText(added.map((key) => memberText(keyEnding(key)))) }), ...res.changes] : res.changes;
   const summary = programSummary(program, { ...res, changes });
   // The result goes to the popup only (the last result box), not to a notification: the user is
   // the one who just signed in, and the popup tells them when they look.

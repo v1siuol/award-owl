@@ -2,6 +2,7 @@ import { localDateOf, quarterOf } from './dates.js';
 import { compatibleMemberSuffix } from './member-suffix.js';
 import { htmlElements, htmlToLines } from './text.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 // Discover cards are managed on Capital One's site (November 2026; card.discover.com now only
 // signs the user out). The account summary lists every card of the sign-in, Discover's and Capital
@@ -15,14 +16,7 @@ export const DISCOVER = { id: 'discover', name: 'Discover', origins: [`${ORIGIN}
 // A card's id is its summary tile's (id="account-…"), the one in the address of each of its pages.
 export const discoverRewardsUrl = (cardId) => `${ORIGIN}/Card/${encodeURIComponent(cardId)}/rewards`;
 
-function discoverPath(url) {
-  try {
-    const page = new URL(url);
-    return page.origin === ORIGIN ? page.pathname.replace(/\/$/, '') : null;
-  } catch {
-    return null;
-  }
-}
+const discoverPath = (url) => pathOn(url, ORIGIN)?.replace(/\/$/, '') ?? null;
 
 export const isDiscoverUrl = (url) => discoverPath(url) != null;
 // Opened by its address, a page is first sent to the site's root, and the app then goes on to it by
@@ -182,3 +176,28 @@ export function discoverToActivate(record, today) {
   if (progress?.status !== 'inactive' || !today || progress.quarter !== quarterOf(today)) return null;
   return { quarter: progress.quarter, categories: progress.categories || null };
 }
+
+const isDiscoverAccountPage = (url) => isDiscoverOverview(url) || isDiscoverQuarterly(url);
+export const discover = {
+  id: DISCOVER.id,
+  name: DISCOVER.name,
+  site: 'myaccounts.capitalone.com',
+  origins: DISCOVER.origins,
+  openUrl: DISCOVER.overviewUrl,
+  isSiteUrl: isDiscoverUrl,
+  isAccountPage: isDiscoverAccountPage,
+  // matches: the cards' rewards pages too, which the follow-up reads (a read counts only a program's
+  // pages as account pages).
+  pages: [{ page: 'overview', label: 'Account Summary', url: DISCOVER.overviewUrl, matches: isDiscoverAccountPage, via: isDiscoverWaypoint }],
+  // Each Discover card's rewards page, for its 5% cash back calendar (discover.js discoverQuarterlyReads).
+  followUp: { page: 'quarterly', label: '5% Cash Back Calendar', pick: discoverQuarterlyReads, matches: isDiscoverQuarterly, parts: ['quarterly'],
+    via: (url) => isDiscoverWaypoint(url) || isDiscoverOverview(url) },
+  readOptions: discoverReadOptions,
+  signedIn: discoverSignedIn,
+  parse: parseDiscoverPage,
+  balances: [{ key: 'discoverRewards', label: 'Discover Rewards', money: true }],
+  groupsCards: true,
+  cardName: (record) => record.cardName ?? null,
+  tracksAwards: false,
+  tracksPoints: false,
+};

@@ -19,6 +19,7 @@ import { findDate } from './dates.js';
 import { tierNights } from './tiers.js';
 import { decodeEntities, htmlToLines, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { onDomain, urlOf } from './url.js';
 
 export const MARRIOTT = {
   id: 'marriott',
@@ -41,22 +42,9 @@ export const MARRIOTT_POINTS_BALANCE = {
   closeFallback: '[aria-label="account-logged-in-panel"] [data-testid="close-icon"]',
 };
 
-export function isMarriottUrl(url) {
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && /(^|\.)marriott\.com$/i.test(u.hostname);
-  } catch {
-    return false;
-  }
-}
+export const isMarriottUrl = (url) => onDomain(url, 'marriott.com');
 
-export function isOverviewPage(url) {
-  try {
-    return isMarriottUrl(url) && /^\/loyalty\/myAccount\/default(?:\.mi)?\/?$/i.test(new URL(url).pathname);
-  } catch {
-    return false;
-  }
-}
+export const isOverviewPage = (url) => isMarriottUrl(url) && /^\/loyalty\/myAccount\/default(?:\.mi)?\/?$/i.test(urlOf(url).pathname);
 
 // Text lines that follow the first opening tag matching `attrRe`, up to `limit` HTML characters.
 function linesAfter(source, attrRe, limit = SEGMENT_LIMIT) {
@@ -200,3 +188,36 @@ export function parseMarriottPage({ html, url = '', title = '', capturedAt = new
     },
   };
 }
+
+// Points: 24 months without qualifying activity; Marriott shows the date itself (.points-subheader).
+export const marriott = {
+  id: MARRIOTT.id,
+  name: MARRIOTT.name,
+  site: 'marriott.com',
+  origins: MARRIOTT.origins,
+  openUrl: MARRIOTT.overviewUrl,
+  isSiteUrl: isMarriottUrl,
+  isAccountPage: isOverviewPage,
+  pages: [{ page: 'awards', label: 'My Account', url: MARRIOTT.overviewUrl, matches: isOverviewPage }],
+  readOptions(url) {
+    const ready = { selector: MARRIOTT_POINTS_BALANCE.selector };
+    if (!isOverviewPage(url)) return { ready, expand: false };
+    // The award list is only rendered after the points widget's "Awards" button opens its panel.
+    return {
+      ready,
+      pointsBalance: MARRIOTT_POINTS_BALANCE,
+      expand: false,
+      open: [{ selector: '[data-testid="account-WalletWidget"] button', text: '^awards\\s*\\d*$', waitFor: '#gift-cards-modal',
+        requireVisible: true, field: 'awards', close: '.popup-close' }],
+    };
+  },
+  signedIn: { selector: `${MARRIOTT_POINTS_BALANCE.selector}, [data-testid="common-static-SignInDrawer"]` },
+  anchors: [
+    { id: 'wallet', selector: '[data-testid="account-WalletWidget"]' },
+    { id: 'ribbon', selector: '[data-testid^="membersnapshotribbon"]' },
+  ],
+  parse: parseMarriottPage,
+  openTabBalance: { get note() { return t('本次积分来自你已打开的 Marriott 账户页。'); }, get replacesWarning() { return t(MARRIOTT_BALANCE_MISSING); } },
+  get pointsNote() { return t('Marriott 的 My Account 页面会直接显示积分过期日；点卡片上的刷新图标读一次。'); },
+  get inactivityRule() { return t('连续 24 个月没有积分活动（入住或用分），积分才会过期'); },
+};

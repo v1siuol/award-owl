@@ -1,6 +1,7 @@
 import { localDateOf, quarterOf } from './dates.js';
 import { htmlElements, htmlToLines } from './text.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 // Bank of America's Customized Cash Rewards cards (checked live, November 2026).
 //
@@ -26,14 +27,7 @@ const spending = new RegExp(`${money}\\s+spent out of\\s+${money}`, 'i');
 const dollars = (s) => Number(s.replaceAll(',', ''));
 const failure = (reason, error) => ({ ok: false, reason, error });
 
-function pathOf(url) {
-  try {
-    const page = new URL(url);
-    return page.origin === origin ? page.pathname : null;
-  } catch {
-    return null;
-  }
-}
+const pathOf = (url) => pathOn(url, origin);
 
 const isBoaUrl = (url) => pathOf(url) != null;
 const isOverview = (url) => pathOf(url)?.replace(/\/$/, '') === OVERVIEW;

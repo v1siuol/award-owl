@@ -99,7 +99,6 @@ export const EN = {
   '没有打开的 Chrome 窗口，无法打开后台标签页。': 'No Chrome window is open, so a background tab cannot be opened.',
   '未核对到 {name} 会员号。': "Couldn't confirm the {name} member number.",
   '请先在「设置 › 网站」开启 {name}。': 'Turn on {name} in Settings › Sites first.',
-  '请授予读取 ultimaterewardspoints.chase.com 的权限。': 'Allow AwardOwl to read ultimaterewardspoints.chase.com.',
   '请先切到 Chase Ultimate Rewards 的账户列表或积分首页。': 'Switch to the Chase Ultimate Rewards account list or points home page first.',
   '已取消等待。': 'Stopped waiting.',
   '读取超过 1 分钟还没完成。请刷新 Chase 页面再试；还是不行的话，请在「设置 › 诊断信息」复制调试日志发给开发者。': "Reading took more than a minute without finishing. Reload the Chase page and try again; if it still fails, copy the debug log in Settings › Diagnostics and send it to the developer.",

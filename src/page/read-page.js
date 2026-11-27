@@ -592,6 +592,16 @@ export function pageOutline(maxChars = 300000) {
     return c !== c.toLowerCase() ? 'A' : 'a';
   };
   const shape = (text) => text.replace(/\s+/g, ' ').trim().replace(/[\p{L}\d]/gu, shapeOf).slice(0, 60);
+  // An address keeps its scheme and host, and of its path only the plain words: digits become "#"
+  // and any other segment (an account id, a token, encoded text: Discover puts the card's id in its
+  // path) "*", as the debug log's own paths (lib/debug-log.js sitePath).
+  const pathShape = (address) => {
+    const [, origin = '', path] = address.match(/^((?:[a-z][a-z\d+.-]*:)?\/\/[^/]*)?(.*)$/is);
+    return origin + path.split('/').map((segment) => {
+      const masked = segment.replace(/\d+/g, '#');
+      return !masked || (masked.length <= 40 && /^[a-z#]+(?:[-_.][a-z#]+)*$/i.test(masked)) ? masked : '*';
+    }).join('/');
+  };
   const lines = [];
   let size = 0;
   const push = (depth, line) => {
@@ -616,7 +626,7 @@ export function pageOutline(maxChars = 300000) {
         const v = child.getAttribute(name);
         if (v == null) return null;
         // A link keeps only its path's shape: query strings and fragments can carry anything.
-        const shown = name === 'href' ? v.split(/[?#]/)[0] : v;
+        const shown = name === 'href' ? pathShape(v.split(/[?#]/)[0]) : v;
         return `${name}="${value(shown)}"`;
       }).filter(Boolean);
       push(depth, `<${[tag, ...attrs].join(' ')}>`);
@@ -629,6 +639,6 @@ export function pageOutline(maxChars = 300000) {
     }
   };
   if (document.body) walk(document.body, 0);
-  const header = `${location.origin}${location.pathname.replace(/\d{3,}/g, '#')}`;
+  const header = `${location.origin}${pathShape(location.pathname)}`;
   return [header, ...lines, ...(size > maxChars ? ['…（超出长度，后面省略）'] : [])].join('\n');
 }

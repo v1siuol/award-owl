@@ -9,6 +9,7 @@ import { memberNumberOf, memberSuffixOf, withMemberNumber } from './member-suffi
 import { addMonths, findDate, todayISO } from './dates.js';
 import { htmlElements, htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
 import { t } from './i18n.js';
+import { pathOn } from './url.js';
 
 const SITE = 'https://www.aircanada.com';
 const DASHBOARD = '/aeroplan/member/dashboard';
@@ -22,15 +23,9 @@ export const AEROPLAN = {
   inactivityMonths: 18,
 };
 
-export function isAeroplanUrl(url) {
-  try {
-    return new URL(url).origin === SITE;
-  } catch {
-    return false;
-  }
-}
+export const isAeroplanUrl = (url) => pathOn(url, SITE) != null;
 
-const dashboardPath = (url) => (isAeroplanUrl(url) ? new URL(url).pathname.replace(/\/$/, '') : '');
+const dashboardPath = (url) => (pathOn(url, SITE) ?? '').replace(/\/$/, '');
 export const isAeroplanOverview = (url) => dashboardPath(url) === DASHBOARD;
 export const isAeroplanActivity = (url) => dashboardPath(url) === `${DASHBOARD}/activity`;
 export const isAeroplanEUpgrades = (url) => dashboardPath(url) === `${DASHBOARD}/eupgrades/transactions`;
@@ -195,3 +190,37 @@ export function parseAeroplanPage({ html, url, capturedAt = new Date().toISOStri
     warnings,
   } };
 }
+
+// Points expire after 18 months without earning, redeeming, donating, transferring or converting,
+// except for Aeroplan Elite members and primary Aeroplan credit cardholders (TD, CIBC, Amex):
+// https://www.aircanada.com/ca/en/aco/home/aeroplan/your-aeroplan/inactivity-policy.html
+// Status (SQC, calendar year; Super Elite 125,000): https://www.aircanada.com/elite2026
+// eUpgrade credits: https://www.aircanada.com/ca/en/aco/home/aeroplan/status/eupgrades.html
+export const aeroplan = {
+  id: AEROPLAN.id,
+  name: AEROPLAN.name,
+  site: 'aircanada.com',
+  origins: AEROPLAN.origins,
+  openUrl: AEROPLAN.overviewUrl,
+  isSiteUrl: isAeroplanUrl,
+  isAccountPage: isAeroplanAccountPage,
+  pages: [
+    { page: 'overview', label: 'My Aeroplan', url: AEROPLAN.overviewUrl, matches: isAeroplanOverview },
+    // Activity dates the points' expiry, which an Elite member's points don't have.
+    { page: 'activity', label: 'Activity', url: AEROPLAN.activityUrl, matches: isAeroplanActivity, requiresOverviewMember: true,
+      parts: ['points'], shouldVisit: (record) => !isAeroplanElite(record?.account?.tier) },
+    // The eUpgrade credits are the card's list (credits.eUpgrades: passes by expiry date, no balance of their own).
+    { page: 'eupgrades', label: 'eUpgrades', url: AEROPLAN.eUpgradesUrl, matches: isAeroplanEUpgrades, requiresOverviewMember: true,
+      parts: ['awards'] },
+  ],
+  readOptions: aeroplanReadOptions,
+  signedIn: aeroplanSignedIn,
+  anchors: AEROPLAN_ANCHORS,
+  parse: parseAeroplanPage,
+  tracksAwards: false,
+  pointsNeverExpire: isAeroplanElite,
+  get pointsNeverExpireLabel() { return t('精英会籍期间不过期'); },
+  inferredNote: (date) => t('最近一次积分活动 {date} + 18 个月。持有 Aeroplan 联名信用卡（主卡）的会员积分不过期。', { date }),
+  get inactivityRule() { return t('连续 18 个月没有赚分、用分或转分，积分才会过期'); },
+  get pointsNote() { return t('Aeroplan 不显示积分过期日：连续 18 个月没有积分活动才清零，精英会员和联名卡主卡持卡人不过期。点卡片上的刷新图标会按 Activity 里最近的记录推算。'); },
+};
