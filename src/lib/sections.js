@@ -1,6 +1,6 @@
 // The parts of an account card the user can turn off, in the card's "…" › 调整显示内容. A part
 // turned off (its key in record.hidden) is left off the card, the summary at the top, the toolbar
-// count, reminders, the change summary and the CSV export. A page read only for parts that are all
+// count, reminders and the change summary. A page read only for parts that are all
 // off is not opened (programs.js page.parts, followUp.parts): what it showed last is kept, so turning
 // the part back on shows that at once, marked as old until the next read. A part read on a page that
 // is read anyway (an account's first page) stays up to date. Everything is shown until the user
@@ -74,4 +74,13 @@ export function sectionEntries(record) {
     ...(record?.awards || []).map((award) => ({ ...award, section: 'awards' })),
     ...Object.entries(record?.credits || {}).flatMap(([key, credit]) => (credit.entries || []).map((entry) => ({ ...entry, section: section(key) }))),
   ];
+}
+
+// Whether a metric of the account's history (lib/series.js) belongs to a part the user shows: the
+// points, the tier progress, a credit's part. The tier itself is always shown.
+export function metricShown(record, metric) {
+  if (metric === 'tier') return true;
+  if (metric === 'points') return sectionShown(record, 'points');
+  if (metric.startsWith('credit:')) return sectionShown(record, creditSection(record)(metric.slice('credit:'.length)));
+  return sectionShown(record, 'progress');
 }

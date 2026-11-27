@@ -57,7 +57,7 @@ All data is kept in Chrome on this computer and is not synced to other devices:
 
 - **`chrome.storage.local`**:
   - account records
-  - a summary of the last 25 reads (time, page, balance, number of awards)
+  - each account's history: the points, status, status progress and balances each read showed, reads showing the same value kept as one stretch; deleted with the account
   - settings (including the interface language)
   - each site's last refresh status
   - which reminders have been sent
@@ -77,7 +77,7 @@ All data is kept in Chrome on this computer and is not synced to other devices:
 
 ## What leaves AwardOwl only when you do it
 
-- **Export CSV / JSON**: the file is saved where you choose. With "Hide numbers" on, the export leaves out member numbers, balances and amounts.
+- **Export a backup**: the file is saved where you choose. It holds all your account data, whole member numbers and balances included: keep it safe.
 - **Copy the debug log**: it goes to your clipboard; you decide whom to send it to. The debug log has no member numbers, balances or amounts.
 - **Copy the whole member number**: the number goes to your clipboard.
 - **Notifications**: shown on this computer by Chrome; they can be turned off in settings.

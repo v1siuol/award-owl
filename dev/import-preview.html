@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Import preview</title>
+    <link rel="stylesheet" href="../src/popup/popup.css" />
+  </head>
+  <body class="page">
+    <div id="app"></div>
+    <script type="module">
+      await import('./mock-chrome.js');
+      await import('../src/popup/import.js');
+    </script>
+  </body>
+</html>

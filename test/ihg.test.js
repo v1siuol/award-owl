@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { toCSV } from '../src/lib/export.js';
 import { IHG, isIhgActivityPage, isIhgAwardsPage, isIhgUrl, parseIhgPage } from '../src/lib/ihg.js';
 import { pointsExpiryExempt, programById, programFor } from '../src/lib/programs.js';
 import { dueReminders } from '../src/lib/reminders.js';
@@ -50,25 +49,25 @@ test('legacy Free Nights keeps booking and stay deadlines scoped to the same cer
 });
 
 test('the wallet confirms the real empty state and keeps awards when only a shell has rendered', () => {
-  const before = applyCapture({}, [], parse(read('free-nights'), IHG.freeNightsUrl, member).record);
+  const before = applyCapture({}, {}, parse(read('free-nights'), IHG.freeNightsUrl, member).record);
   const empty = parse(read('wallet-empty'), IHG.walletUrl, member).record;
   assert.equal(empty.accountKey, 'ihg:93456');
   assert.equal(empty.noAwards, true);
-  assert.deepEqual(applyCapture(before.records, before.history, empty).saved.after.awards, []);
+  assert.deepEqual(applyCapture(before.records, before.series, empty).saved.after.awards, []);
   const partial = read('wallet-empty').replace("If you earn Free Nights, you'll find them here.", 'Loading…');
   const result = parse(partial, IHG.walletUrl, member).record;
   assert.equal(result.sourcePage, 'overview');
-  assert.deepEqual(applyCapture(before.records, before.history, result).saved.after.awards, before.saved.after.awards);
+  assert.deepEqual(applyCapture(before.records, before.series, result).saved.after.awards, before.saved.after.awards);
   assert.equal(parse(read('wallet-empty'), IHG.walletUrl).ok, false, 'an account number is required from the wallet or the verified overview');
   const different = read('free-nights').replace('718293456', '718293458');
   assert.equal(parse(different, IHG.freeNightsUrl, member).reason, 'member-mismatch');
 });
 
 test('earning summary uses status qualifying totals and keeps the saved balance and awards', () => {
-  const initial = applyCapture({}, [], parse(read('free-nights'), IHG.freeNightsUrl).record);
+  const initial = applyCapture({}, {}, parse(read('free-nights'), IHG.freeNightsUrl).record);
   const parsed = parse(read('earnings-summary'), IHG.progressUrl, { ...member, overviewTier: 'Platinum Elite' });
   assert.deepEqual(parsed.record.tierProgress, { year: 2026, nights: 14, qualifyingPoints: 16330 });
-  const { saved } = applyCapture(initial.records, initial.history, parsed.record);
+  const { saved } = applyCapture(initial.records, initial.series, parsed.record);
   assert.deepEqual(saved.after.tierProgress, { ...parsed.record.tierProgress, capturedAt });
   assert.equal(saved.after.points.balance, 18232);
   assert.equal(saved.after.awards.length, 2);
@@ -88,19 +87,18 @@ test('Club expiry uses posted earn or redeem dates and upgrading drops existing 
   assert.equal(activity.points.lastActivity, '2026-10-22');
   assert.equal(activity.points.expiresAt, '2027-10-22');
   assert.equal(activity.points.expiresInferred, true);
-  const first = applyCapture({}, [], activity);
-  const elite = applyCapture(first.records, first.history, parse(read('overview')).record);
+  const first = applyCapture({}, {}, activity);
+  const elite = applyCapture(first.records, first.series, parse(read('overview')).record);
   assert.equal(elite.saved.after.points.expiresAt, null);
   assert.equal(elite.saved.after.points.expiresInferred, false);
   assert.equal(pointsExpiryExempt(programById('ihg'), elite.saved.after.account.tier), true);
   assert.equal(pointsExpiryExempt(programById('ihg'), 'Club Member'), false);
 });
 
-test('IHG certificates participate in reminders and exports', () => {
-  const { records } = applyCapture({}, [], parse(read('free-nights'), IHG.freeNightsUrl).record);
+test('IHG certificates participate in reminders', () => {
+  const { records } = applyCapture({}, {}, parse(read('free-nights'), IHG.freeNightsUrl).record);
   const settings = normalizeSettings({ syncPrograms: ['ihg'] });
   const { notifications } = dueReminders({ records, settings, today });
   assert.equal(notifications.length, 1);
   assert.match(notifications[0].message, /2026-12-02/);
-  assert.match(toCSV(records, today), /IHG One Rewards,尾号 93456,Platinum Elite,18232/);
 });

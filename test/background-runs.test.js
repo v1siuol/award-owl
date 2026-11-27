@@ -248,13 +248,16 @@ test('a refresh upgrades its own four-digit overview when a detail page reveals 
     assert.equal(local.dump().records[shortKey], undefined);
     assert.equal(local.dump().records[fullKey].points.balance, 28_640);
     assert.ok(local.dump().records[fullKey].awards.length > 0);
-    assert.equal(local.dump().history.some((entry) => entry.accountKey === shortKey), false);
+    assert.equal(Object.hasOwn(local.dump().series, shortKey), false, 'the history moves with the record');
+    assert.equal(local.dump().series[fullKey].points.at(-1).v, 28_640);
 
     PAGES[DELTA.overviewUrl] = PAGES[DELTA.overviewUrl].replace('28,640', '28,740');
     const repeat = await send({ type: 'oneClick', programIds: [DELTA.id] });
     assert.match(repeat.results[0].changes.join('\n'), /里程 \+100（28,640 → 28,740）/);
     assert.equal(local.dump().records[shortKey], undefined);
     assert.equal(local.dump().records[fullKey].points.balance, 28_740);
+    await send({ type: 'deleteAccounts', accountKeys: [fullKey] });
+    assert.equal(Object.hasOwn(local.dump().series, fullKey), false, 'deleting the account deletes its history');
   } finally {
     PAGES[DELTA.overviewUrl] = overview;
     PAGES[DELTA.certificatesUrl] = certificates;
@@ -287,7 +290,7 @@ test('a disabled program disappears from the popup and returns with its saved da
   assert.equal(hidden.ok, true);
   assert.equal(hidden.dashboard.accounts.some((account) => account.program === 'chase'), false);
   assert.deepEqual(local.dump().records, before.records);
-  assert.deepEqual(local.dump().history, before.history);
+  assert.deepEqual(local.dump().series, before.series);
 
   const restored = await send({ type: 'setSyncProgram', programId: 'chase', enabled: true });
   assert.equal(restored.dashboard.accounts.find((account) => account.program === 'chase').points.balance, 36_842);
@@ -604,4 +607,47 @@ test("a page read only for parts the account turned off is not opened: United's 
   await send({ type: 'setSectionShown', accountKey: keyOf('delta'), section: 'awards', shown: true });
   assert.deepEqual(await pages('delta'), ['overview', 'awards']);
   assert.match((await frontLines()).at(-1), /foreground=true/);
+});
+
+test('a backup restores into an emptied browser, hidden numbers or not', async () => {
+  await readAll();
+  const before = local.dump();
+  const bodies = [];
+  const { download } = chrome.downloads;
+  chrome.downloads.download = async ({ url }) => { bodies.push(decodeURIComponent(url.slice(url.indexOf(',') + 1))); };
+  try {
+    assert.equal((await send({ type: 'exportBackup', popup: { accountOrder: ['x'], theme: 'dark' } })).ok, true);
+  } finally {
+    chrome.downloads.download = download;
+  }
+  const [backup] = bodies;
+  assert.equal((await send({ type: 'clearAll' })).ok, true);
+  // The restore page is a tab of AwardOwl's own: it is answered like the popup, not as a site's page.
+  const ownTab = { id: 'award-owl', tab: { id: 7, url: 'chrome-extension://award-owl/src/popup/import.html' },
+    url: 'chrome-extension://award-owl/src/popup/import.html', frameId: 0 };
+  const preview = await send({ type: 'importData', text: backup, preview: true }, ownTab);
+  assert.deepEqual([preview.mode, preview.accounts, preview.localAccounts], ['replace', Object.keys(before.records).length, 0]);
+  assert.deepEqual(local.dump().records ?? {}, {}, 'a preview saves nothing');
+  assert.deepEqual(await send({ type: 'importData', text: backup }, { ...ownTab, url: 'https://www.hyatt.com/', tab: { id: 8 } }), { ok: true },
+    'a site\'s page cannot import');
+  const restored = await send({ type: 'importData', text: backup }, ownTab);
+  assert.deepEqual(restored.popup, { accountOrder: ['x'], theme: 'dark' });
+  assert.deepEqual(local.dump().records, before.records);
+  assert.deepEqual(local.dump().series, before.series);
+  const again = await send({ type: 'importData', text: backup });
+  assert.deepEqual([again.mode, again.added, again.updated, again.kept], ['merge', 0, 0, Object.keys(before.records).length]);
+  assert.deepEqual(local.dump().series, before.series, 'the same backup twice changes nothing');
+});
+
+test('the passport reads every account\'s history, and a span the user deletes is gone', async () => {
+  await readAll();
+  const data = await send({ type: 'passportData' });
+  assert.equal(data.ok, true);
+  assert.deepEqual(data.series, local.dump().series);
+  const [key, account] = Object.entries(data.series).find(([, history]) => history.points?.length);
+  const [{ from }] = account.points;
+  assert.deepEqual(await send({ type: 'deleteSpan', accountKey: key, metric: 'points', from }), { ok: true });
+  assert.equal((local.dump().series[key].points || []).some((span) => span.from === from), false);
+  assert.equal((await send({ type: 'deleteSpan', accountKey: key, metric: 'points', from })).ok, false, 'nothing left to delete');
+  assert.equal((await send({ type: 'deleteSpan', accountKey: 'nope:1', metric: 'points', from })).ok, false);
 });

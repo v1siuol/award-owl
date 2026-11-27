@@ -100,6 +100,11 @@ const EVENTS = {
   // not start at all; fresh: the sites a run of every site passed over, read in full a moment ago.
   'capture.dispatch': { programs, reason: oneOf('start', 'joined', 'fresh', 'no-selection', 'no-permission') },
   'account.delete': { program, count },
+  // A backup restored (lib/backup.js restoredState): into an empty browser, or merged with its accounts.
+  'data.import': { mode: oneOf('replace', 'merge'), added: count, updated: count, kept: count },
+  // A span of an account's history the user deleted (lib/series.js withoutSpan): which kind of number.
+  'series.delete': { metric: oneOf('points', 'tier', 'credit', 'nights', 'basePoints', 'qualifyingPoints', 'stays', 'eligibleSpend', 'mqd',
+    'loyaltyPoints', 'statusPoints', 'sqc', 'flyOnPoints', 'pqp', 'pqf') },
   // Whether a visit to a site reads it (lib/schedule.js shouldRefreshOnVisit, background/auto.js).
   'auto.check': { program, trigger: oneOf('visit', 'follow-up'), due: bool,
     reason: oneOf('busy', 'recent-visit', 'off', 'not-selected', 'no-permission', 'today', 'signed-out', 'never', 'stale', 'check-failed') },

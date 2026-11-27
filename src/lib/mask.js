@@ -3,10 +3,8 @@
 // credits, including a dated batch of points), and every dollar amount (credits, eligible spend,
 // Delta's MQD, quarterly spending or cash back). What says where the member stands stays: tiers,
 // award names and how many there are, dates, and tier progress that is not in dollars (nights,
-// stays, qualifying points, PQP / PQF). Pure, for the popup and exports.
+// stays, qualifying points, PQP / PQF). Pure, for the popup.
 
-import { pointsCount } from './awards.js';
-import { normalizeMemberAccount } from './member-suffix.js';
 import { t } from './i18n.js';
 
 export const MASK = '•••';
@@ -37,45 +35,4 @@ export function maskText(text) {
   return s.split(' · ').map((part) => BALANCE_LINE.test(part)
     ? part.replace(NUMBER, (m) => (/^[+\-−]/.test(m) ? `${m[0]}${MASK}` : MASK))
     : part).join(' · ');
-}
-
-// An award or credit entry with its amount, or its count of points, blanked.
-const maskEntry = (e) => (e.amount != null ? { ...e, amount: null } : pointsCount(e) ? { ...e, quantity: null } : e);
-
-// An account without its whole member number.
-const withoutNumber = ({ memberNumber, ...account }) => account;
-
-// A copy of the records for a masked export: no member numbers (keys become "hyatt:*****",
-// numbered when a program has several), no balances, no money amounts.
-export function maskRecords(records) {
-  const seen = new Map();
-  const out = {};
-  const blankMoney = (money) => (money ? { ...money, amount: null } : money);
-  for (const record of Object.values(records || {})) {
-    const n = (seen.get(record.program) || 0) + 1;
-    seen.set(record.program, n);
-    const accountKey = `${record.program}:*****${n > 1 ? `-${n}` : ''}`;
-    const account = normalizeMemberAccount(record.account);
-    const credits = record.credits && Object.fromEntries(Object.entries(record.credits).map(([kind, credit]) => [kind, {
-      ...credit,
-      ...(credit.balance !== undefined && { balance: typeof credit.balance === 'number' ? null : blankMoney(credit.balance) }),
-      ...(credit.earned != null && { earned: null }),
-      ...(credit.entries && { entries: credit.entries.map(maskEntry) }),
-    }]));
-    out[accountKey] = {
-      ...record,
-      accountKey,
-      account: account && { ...withoutNumber(account), ...(account.memberSuffix && { memberSuffix: '*****' }) },
-      ...(record.boaSpending && { boaSpending: { ...record.boaSpending, spent: null, cap: null } }),
-      ...(record.chaseQuarterlyProgress && { chaseQuarterlyProgress: null }),
-      ...(record.amexCredits && { amexCredits: record.amexCredits.map((c) => ({ ...c, value: null })) }),
-      ...(record.discoverQuarterly?.status === 'active' && { discoverQuarterly: { ...record.discoverQuarterly, earned: null, cap: null } }),
-      ...(record.points && { points: { ...record.points, balance: null, ...(record.points.expiringBalance != null && { expiringBalance: null }) } }),
-      ...((record.tierProgress?.eligibleSpend != null || record.tierProgress?.mqd != null) &&
-        { tierProgress: { ...record.tierProgress, eligibleSpend: null, mqd: null } }),
-      awards: (record.awards || []).map(maskEntry),
-      ...(credits && { credits }),
-    };
-  }
-  return out;
 }

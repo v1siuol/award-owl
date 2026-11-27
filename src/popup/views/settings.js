@@ -4,7 +4,7 @@
 
 import { logFilename } from '../../lib/debug-log.js';
 import { ALL_ORIGINS, PROGRAMS } from '../../lib/programs.js';
-import { clearAll, exportAs, revokePermissions, saveSettings } from '../actions.js';
+import { clearAll, exportBackup, openImport, revokePermissions, saveSettings } from '../actions.js';
 import { group, h } from '../dom.js';
 import { siteNames } from '../permissions.js';
 import { LANGUAGES, THEMES, applyTheme, render, report, savedTheme, send, setLanguagePref, showError, ui, writePref } from '../ui.js';
@@ -148,7 +148,6 @@ export function settingsView() {
   };
   const autoCapture = h('input', { type: 'checkbox', role: 'switch', checked: s.autoCapture });
   autoCapture.addEventListener('change', () => saveSettings({ autoCapture: autoCapture.checked }, 'refresh'));
-  const masked = ui.masked ? t('（已打码）') : '';
   return h('div', { class: 'settings' },
     group({
       title: t('网站'),
@@ -186,8 +185,8 @@ export function settingsView() {
       )),
     debugLogView(),
     group({ title: t('数据'), note: [noticeView('data'), t('全部数据（包括调试日志）只存在这个浏览器里。')] },
-      h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('csv', 'data') }, t('导出 {format}', { format: 'CSV' }) + masked),
-      h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('json', 'data') }, t('导出 {format}', { format: 'JSON' }) + masked),
+      h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportBackup('data') }, t('导出备份')),
+      h('button', { type: 'button', class: 'list-row row-button', onclick: openImport }, t('从备份恢复…')),
       h('button', { type: 'button', class: 'list-row row-button destructive', onclick: () => clearAll('data') }, t('清空所有数据'))),
     // A closing line rather than a row: the version, for a bug report, and where the code is (the
     // README, the privacy policy and issues). Neither is a setting. It stays in English in either

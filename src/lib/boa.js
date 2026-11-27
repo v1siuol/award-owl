@@ -171,5 +171,5 @@ export const boa = {
   signedIn: { selector: signOut, text: '^log\\s*out$' },
   readOptions,
   parse, tracksAwards: false, tracksPoints: false, groupsCards: true,
-  balances: [{ key: 'boaRewards', label: 'Cash Rewards', exportType: 'boa-cash-rewards', money: true }],
+  balances: [{ key: 'boaRewards', label: 'Cash Rewards', money: true }],
 };

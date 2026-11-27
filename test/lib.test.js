@@ -6,14 +6,12 @@ import { captureChanges, trackCapture } from '../src/lib/capture-changes.js';
 import { expiryIsFar, firstReminderDays } from '../src/lib/expiry.js';
 import { applyOrder, moveKey } from '../src/lib/order.js';
 import { addMonths, calendarSpan, daysBetween, findDate, lastDateIn, spanText, todayISO } from '../src/lib/dates.js';
-import { csvCell, toCSV, toJSON } from '../src/lib/export.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { FRESH_READ_MS, freshRead, shouldRefreshOnVisit } from '../src/lib/schedule.js';
 import {
   applyCapture, buildDashboard, nextExpirationFor, normalizeSettings, staleAccountsFor, staleAge, upcomingCount, upcomingExpirationsFor, urgencyOf,
 } from '../src/lib/store.js';
 import { htmlToLines } from '../src/lib/text.js';
-import { maskRecords } from '../src/lib/mask.js';
 import { PROGRAMS, programById } from '../src/lib/programs.js';
 import { wantedFollow } from '../src/lib/sections.js';
 
@@ -91,7 +89,7 @@ test('refresh on visiting hyatt.com: on by default, at most once a day', () => {
   const local = (d, h) => new Date(2026, 10, d, h).toISOString();
   const now = Date.parse(local(20, 21));
   const on = normalizeSettings({ syncPrograms: ['hyatt'] });
-  const at = (iso) => applyCapture({}, [], record({ capturedAt: iso })).records;
+  const at = (iso) => applyCapture({}, {}, record({ capturedAt: iso })).records;
   assert.deepEqual(shouldRefreshOnVisit({ records: {}, settings: normalizeSettings({ autoCapture: false, syncPrograms: ['hyatt'] }), now }), { due: false, reason: 'off' });
   assert.deepEqual(shouldRefreshOnVisit({ records: {}, settings: on, now }), { due: true, reason: 'never' });
   assert.deepEqual(shouldRefreshOnVisit({ records: at(local(20, 0)), settings: on, now }), { due: false, reason: 'today' }, 'earlier today');
@@ -111,7 +109,7 @@ test('refresh on visiting hyatt.com: on by default, at most once a day', () => {
     { due: false, reason: 'today' },
     'an attempt after that sign-in counts again',
   );
-  const otherPageOnly = applyCapture({}, [], record({ sourcePage: 'other', capturedAt: local(20, 8) })).records;
+  const otherPageOnly = applyCapture({}, {}, record({ sourcePage: 'other', capturedAt: local(20, 8) })).records;
   assert.deepEqual(shouldRefreshOnVisit({ records: otherPageOnly, settings: on, now }), { due: true, reason: 'never' },
     'only awards-page reads count for a site with awards');
 });
@@ -141,24 +139,21 @@ test('a run of every site passes over a site read in full within the hour, every
   assert.equal(fresh({ ...read('hyatt:1', 10), ...read('marriott:1', 300, { program: 'marriott' }) }, ok(10)) && true, true, 'other sites do not count');
 });
 
-test('the whole member number stays from the read that showed it, and goes from masked exports', () => {
+test('the whole member number stays from the read that showed it', () => {
   const whole = { memberSuffix: '789A', memberNumber: '12345789A', tier: 'Discoverist', status: null };
-  let state = applyCapture({}, [], record({ account: whole }));
-  state = applyCapture(state.records, state.history, record({ sourcePage: 'activity', capturedAt: '2026-11-21T12:00:00.000Z' }));
+  let state = applyCapture({}, {}, record({ account: whole }));
+  state = applyCapture(state.records, state.series, record({ sourcePage: 'activity', capturedAt: '2026-11-21T12:00:00.000Z' }));
   assert.equal(state.records['hyatt:789A'].account.memberNumber, '12345789A', 'a page showing only the ending keeps it');
-  const other = applyCapture({}, [], record({ account: { ...whole, memberNumber: '99999999X' } })).records['hyatt:789A'];
+  const other = applyCapture({}, {}, record({ account: { ...whole, memberNumber: '99999999X' } })).records['hyatt:789A'];
   assert.equal(other.account.memberNumber, undefined, 'a number that does not end in the account\'s ending is not kept');
-  const masked = maskRecords(state.records);
-  assert.doesNotMatch(toJSON(masked) + toCSV(masked, TODAY), /12345789A|789A/);
-  assert.equal(Object.hasOwn(Object.values(masked)[0].account, 'memberNumber'), false);
 });
 
 test('awards page capture replaces the award list; other pages keep it', () => {
-  let state = applyCapture({}, [], record({ awards: [award('a', '2026-12-10'), award('b', '2027-01-01')] }));
+  let state = applyCapture({}, {}, record({ awards: [award('a', '2026-12-10'), award('b', '2027-01-01')] }));
   assert.equal(state.records['hyatt:789A'].awards.length, 2);
   assert.equal(state.records['hyatt:789A'].awardsCapturedAt, '2026-11-20T12:00:00.000Z');
 
-  state = applyCapture(state.records, state.history, record({
+  state = applyCapture(state.records, state.series, record({
     sourcePage: 'other',
     awards: [],
     capturedAt: '2026-11-21T12:00:00.000Z',
@@ -170,15 +165,11 @@ test('awards page capture replaces the award list; other pages keep it', () => {
   assert.equal(r.points.expiresAt, '2028-11-01');
   assert.equal(r.awardsCapturedAt, '2026-11-20T12:00:00.000Z');
 
-  state = applyCapture(state.records, state.history, record({ awards: [award('b', '2027-01-01')], points: { balance: null, lastActivity: null, expiresAt: null } }));
+  state = applyCapture(state.records, state.series, record({ awards: [award('b', '2027-01-01')], points: { balance: null, lastActivity: null, expiresAt: null } }));
   const r2 = state.records['hyatt:789A'];
   assert.deepEqual(r2.awards.map((a) => a.id), ['b'], 'a used award disappears');
   assert.equal(r2.points.balance, 1631, 'a missing balance does not wipe the old one');
   assert.equal(r2.points.expiresAt, '2028-11-01', 'older activity does not replace newer');
-  assert.equal(state.history.length, 3);
-  assert.equal(state.history[0].source, 'manual');
-  state = applyCapture(state.records, state.history, record({ captureSource: 'auto-visit' }));
-  assert.equal(state.history[0].source, 'auto-visit');
 });
 
 test('capture changes compare the final account to its baseline across pages and key adoption', () => {
@@ -187,14 +178,14 @@ test('capture changes compare the final account to its baseline across pages and
     account: { memberSuffix: null, tier: 'Discoverist' },
     awards: [award('old', '2026-12-10', 'Old award'), award('expired', '2026-11-01', 'Expired award')],
   });
-  const initial = applyCapture({}, [], original);
+  const initial = applyCapture({}, {}, original);
   const updates = new Map();
-  const first = applyCapture(initial.records, initial.history, record({
+  const first = applyCapture(initial.records, initial.series, record({
     points: { balance: 500 },
     awards: [award('new', '2027-01-01', 'New award')],
   }));
   trackCapture(updates, first.saved);
-  const second = applyCapture(first.records, first.history, record({
+  const second = applyCapture(first.records, first.series, record({
     sourcePage: 'activity',
     points: { balance: 381, lastActivity: '2026-11-01', expiresAt: '2028-11-01', expiresInferred: true },
   }));
@@ -208,26 +199,47 @@ test('capture changes compare the final account to its baseline across pages and
 });
 
 test('capture changes show a balance delta and ignore a repeated capture', () => {
-  const initial = applyCapture({}, [], record());
-  const updated = applyCapture(initial.records, initial.history, record({ points: { balance: 1381 } }));
+  const initial = applyCapture({}, {}, record());
+  const updated = applyCapture(initial.records, initial.series, record({ points: { balance: 1381 } }));
   assert.deepEqual(captureChanges(updated.saved, TODAY), ['积分 +1,000（381 → 1,381）']);
-  const repeated = applyCapture(updated.records, updated.history, record({ points: { balance: 1381 }, capturedAt: '2026-11-21T12:00:00.000Z' }));
+  const repeated = applyCapture(updated.records, updated.series, record({ points: { balance: 1381 }, capturedAt: '2026-11-21T12:00:00.000Z' }));
   assert.deepEqual(captureChanges(repeated.saved, TODAY), []);
 });
 
+test('a 0 where points were stored waits for a second read that shows it too', () => {
+  const at = (day) => `2026-11-${day}T12:00:00.000Z`;
+  const read = (state, balance, day) => applyCapture(state.records, state.series, record({ points: { balance }, capturedAt: at(day) }));
+  const initial = applyCapture({}, {}, record({ capturedAt: at(20) }));
+  const zero = read(initial, 0, 21);
+  assert.equal(zero.saved.after.points.balance, 381, 'one 0 keeps the stored balance');
+  assert.equal(zero.saved.after.points.zeroSeenAt, at(21));
+  assert.equal(zero.saved.after.pointsCapturedAt, at(20), 'and its read time, so the card can show it as old');
+  assert.deepEqual(captureChanges(zero.saved, TODAY), ['读到积分 0，和上次不同：下次再读到 0 才更新']);
+  const unread = applyCapture(zero.records, zero.series, record({ sourcePage: 'other', points: { balance: null }, capturedAt: at(22) }));
+  assert.equal(unread.saved.after.points.zeroSeenAt, at(21), 'a read without a balance keeps the 0 waiting');
+  const confirmed = read(unread, 0, 23);
+  assert.equal(confirmed.saved.after.points.balance, 0);
+  assert.equal(confirmed.saved.after.points.zeroSeenAt, undefined);
+  assert.deepEqual(captureChanges(confirmed.saved, TODAY), ['积分 -381（381 → 0）']);
+  const back = read(read(initial, 0, 21), 381, 22).saved.after;
+  assert.equal(back.points.zeroSeenAt, undefined, 'a balance read again drops the waiting 0');
+  assert.equal(read({ records: {}, series: {} }, 0, 21).saved.after.points.balance, 0, 'a first read of 0 is taken as it is');
+  assert.equal(read(confirmed, 0, 24).saved.after.points.balance, 0, 'and so is a 0 after a 0');
+});
+
 test('an Account Activity capture replaces the stored activity date, even a later one', () => {
-  let state = applyCapture({}, [], record({
+  let state = applyCapture({}, {}, record({
     sourcePage: 'other',
     awards: [],
     points: { balance: 500, lastActivity: '2026-11-08', expiresAt: '2028-11-08', expiresInferred: true },
   }));
-  state = applyCapture(state.records, state.history, record({
+  state = applyCapture(state.records, state.series, record({
     sourcePage: 'activity',
     awards: [],
     points: { balance: 500, lastActivity: '2026-10-14', expiresAt: '2028-10-14', expiresInferred: true },
   }));
   assert.equal(state.records['hyatt:789A'].points.expiresAt, '2028-10-14');
-  state = applyCapture(state.records, state.history, record({
+  state = applyCapture(state.records, state.series, record({
     sourcePage: 'activity',
     awards: [],
     points: { balance: 500, lastActivity: null, expiresAt: null, expiresInferred: false },
@@ -236,16 +248,16 @@ test('an Account Activity capture replaces the stored activity date, even a late
 });
 
 test('accounts: default record is adopted, different members stay separate', () => {
-  let state = applyCapture({}, [], record({ accountKey: 'hyatt:default', account: { memberSuffix: null, tier: 'Discoverist', status: null } }));
+  let state = applyCapture({}, {}, record({ accountKey: 'hyatt:default', account: { memberSuffix: null, tier: 'Discoverist', status: null } }));
   assert.deepEqual(Object.keys(state.records), ['hyatt:default']);
-  state = applyCapture(state.records, state.history, record());
+  state = applyCapture(state.records, state.series, record());
   assert.deepEqual(Object.keys(state.records), ['hyatt:789A']);
-  state = applyCapture(state.records, state.history, record({ accountKey: 'hyatt:111B', account: { memberSuffix: '111B', tier: 'Globalist', status: null } }));
+  state = applyCapture(state.records, state.series, record({ accountKey: 'hyatt:111B', account: { memberSuffix: '111B', tier: 'Globalist', status: null } }));
   assert.deepEqual(Object.keys(state.records).sort(), ['hyatt:111B', 'hyatt:789A']);
 });
 
 test('dashboard sorts awards and counts the ones due within 60 days', () => {
-  const { records } = applyCapture({}, [], record({
+  const { records } = applyCapture({}, {}, record({
     awards: [award('later', '2027-01-20'), award('none', null), award('gone', '2026-11-01'),
       award('soon', '2026-11-25'), award('last-day', '2027-01-19')],
   }));
@@ -263,7 +275,7 @@ test('dashboard sorts awards and counts the ones due within 60 days', () => {
 });
 
 test('disabled programs are excluded from the dashboard, badge and reminders while their records remain', () => {
-  const { records } = applyCapture({}, [], record({ awards: [award('soon', '2026-11-25')] }));
+  const { records } = applyCapture({}, {}, record({ awards: [award('soon', '2026-11-25')] }));
   const paused = normalizeSettings();
   const hidden = buildDashboard(records, paused, TODAY);
   assert.equal(hidden.hasSavedAccounts, true);
@@ -334,13 +346,13 @@ test('the summary merges identical lines of one account and names the next thing
 test('accounts too old to trust are listed for the summary', () => {
   const fresh = record();
   const old = record({ accountKey: 'hyatt:1111', capturedAt: '2026-09-01T12:00:00.000Z', awardsCapturedAt: '2026-09-01T12:00:00.000Z' });
-  const { accounts } = buildDashboard(applyCapture(applyCapture({}, [], fresh).records, [], { ...old, account: { memberSuffix: '1111' } }).records,
+  const { accounts } = buildDashboard(applyCapture(applyCapture({}, {}, fresh).records, {}, { ...old, account: { memberSuffix: '1111' } }).records,
     SETTINGS, TODAY);
   assert.deepEqual(staleAccountsFor(accounts).map((acc) => [acc.accountKey, acc.refreshAge]), [['hyatt:1111', 80]]);
 });
 
 test('reminders catch up, fire once per threshold, skip expired', () => {
-  const { records } = applyCapture({}, [], record({
+  const { records } = applyCapture({}, {}, record({
     awards: [award('soon', '2026-11-25'), award('mid', '2027-02-28'), award('gone', '2026-11-01')],
   }));
   const first = dueReminders({ records, settings: SETTINGS, notified: {}, today: TODAY });
@@ -358,23 +370,11 @@ test('reminders catch up, fire once per threshold, skip expired', () => {
 });
 
 test('stale reminder fires once per capture', () => {
-  const { records } = applyCapture({}, [], record({ capturedAt: '2026-10-01T12:00:00.000Z' }));
+  const { records } = applyCapture({}, {}, record({ capturedAt: '2026-10-01T12:00:00.000Z' }));
   const first = dueReminders({ records, settings: SETTINGS, notified: {}, today: TODAY });
   assert.equal(first.notifications.length, 1);
   assert.match(first.notifications[0].message, /50 天没更新/);
   assert.equal(dueReminders({ records, settings: SETTINGS, notified: first.notified, today: '2026-11-25' }).notifications.length, 0);
-});
-
-test('CSV export escapes text and guards formulas', () => {
-  assert.equal(csvCell('a,b'), '"a,b"');
-  assert.equal(csvCell('say "hi"'), '"say ""hi"""');
-  assert.equal(csvCell('=HYPERLINK("x")'), '"\'=HYPERLINK(""x"")"');
-  assert.equal(csvCell(-3), '-3');
-  const { records } = applyCapture({}, [], record({ awards: [award('a', '2026-12-10', 'Category 1-4, Free Night')] }));
-  const lines = toCSV(records, TODAY).replace(/^﻿/, '').trim().split('\r\n');
-  assert.equal(lines.length, 2);
-  assert.match(lines[1], /^World of Hyatt,尾号 789A,Discoverist,381,,,free-night,"Category 1-4, Free Night",,2026-12-10,20,/);
-  assert.equal(JSON.parse(toJSON(records, 'x')).records.length, 1);
 });
 
 test('manifest points at files that exist and asks for narrow permissions', () => {
@@ -440,7 +440,7 @@ test('the user\'s card order', () => {
 });
 
 test('each piece remembers when it was last read', () => {
-  const first = applyCapture({}, [], record({
+  const first = applyCapture({}, {}, record({
     capturedAt: '2026-09-01T12:00:00.000Z', sourcePage: 'awards', points: { balance: 500 },
     tierProgress: { nights: 3, year: 2026 },
   }));
@@ -450,7 +450,7 @@ test('each piece remembers when it was last read', () => {
   assert.equal(r1.awardsCapturedAt, '2026-09-01T12:00:00.000Z');
 
   // A later page that only had the balance: the awards and tier progress keep their older dates.
-  const second = applyCapture(first.records, first.history, record({ capturedAt: '2026-11-20T12:00:00.000Z', sourcePage: 'other', points: { balance: 600 } }));
+  const second = applyCapture(first.records, first.series, record({ capturedAt: '2026-11-20T12:00:00.000Z', sourcePage: 'other', points: { balance: 600 } }));
   const r2 = second.records['hyatt:789A'];
   assert.equal(r2.pointsCapturedAt, '2026-11-20T12:00:00.000Z');
   assert.equal(r2.tierProgress.capturedAt, '2026-09-01T12:00:00.000Z');
@@ -473,8 +473,8 @@ test("a URL under a program's host permission, any page of the site", async () =
   assert.equal(matchesOrigins('not a url', ['https://*.hyatt.com/*']), false);
 });
 
-test("an account's tier progress the user turned off stays stored, and is neither reported nor exported", () => {
-  const read = (records, nights, at) => applyCapture(records, [], record({ capturedAt: at, sourcePage: 'overview',
+test("an account's tier progress the user turned off stays stored, and is not reported", () => {
+  const read = (records, nights, at) => applyCapture(records, {}, record({ capturedAt: at, sourcePage: 'overview',
     tierProgress: { nights, basePoints: 1000, year: 2026 } }));
   let { records } = read({}, 3, '2026-09-01T12:00:00.000Z');
   records['hyatt:789A'].hidden = ['progress'];
@@ -483,14 +483,12 @@ test("an account's tier progress the user turned off stays stored, and is neithe
   assert.deepEqual(after.hidden, ['progress'], 'the choice stays with the account');
   assert.equal(after.tierProgress.nights, 5, 'the progress is still kept');
   assert.equal(captureChanges(next.saved, TODAY, SETTINGS).some((line) => /房晚/.test(line)), false);
-  assert.doesNotMatch(toCSV(next.records, TODAY), /tier-nights|nights/);
   delete next.records['hyatt:789A'].hidden;
-  assert.match(toCSV(next.records, TODAY), /tier-nights,2026 5 nights/);
   const tracked = read(next.records, 7, '2026-11-21T12:00:00.000Z');
   assert.ok(captureChanges(tracked.saved, TODAY, SETTINGS).some((line) => /房晚 5 → 7/.test(line)));
 });
 
-test('a part of a card the user turned off leaves the summary, the toolbar count, reminders, the changes and the CSV, and is still kept', () => {
+test('a part of a card the user turned off leaves the summary, the toolbar count, reminders and the changes, and is still kept', () => {
   const award = { id: 'free-night|cat-1-4|2026-12-01|1', type: 'free-night', label: 'Free Night Award Category 1-4', category: 'Category 1-4',
     expiresAt: '2026-12-01', details: [] };
   const base = record({ points: { balance: 381, lastActivity: '2024-12-10', expiresAt: '2026-12-10', expiresInferred: false }, awards: [award] });
@@ -506,12 +504,10 @@ test('a part of a card the user turned off leaves the summary, the toolbar count
   assert.equal(items(['points', 'awards']).expiringSoon, 0);
   // The card still has it, to show while its parts are chosen.
   assert.deepEqual(items(['awards']).accounts[0].awards.map(({ section }) => section), ['awards']);
-  assert.doesNotMatch(toCSV(records(['awards']), TODAY), /Free Night/);
-  assert.match(toCSV(records(), TODAY), /Free Night/);
 
   // A read: what changed in a part turned off is not news, and the choice stays with the account.
   const saved = { 'hyatt:789A': { ...base, awards: [], hidden: ['awards'] } };
-  const read = applyCapture(saved, [], record({ awards: [award] }));
+  const read = applyCapture(saved, {}, record({ awards: [award] }));
   assert.deepEqual(read.records['hyatt:789A'].hidden, ['awards']);
   assert.equal(read.records['hyatt:789A'].awards.length, 1, 'the award is still kept');
   assert.equal(captureChanges(read.saved, TODAY, SETTINGS).some((line) => /Free Night/.test(line)), false);
@@ -527,7 +523,6 @@ test("a balance turned off takes its dated entries with it: United's TravelBank"
   assert.equal(dashboard().expiringSoon, 1);
   assert.equal(dashboard(['travelBank']).expiringSoon, 0);
   assert.equal(dashboard(['travelBank']).accounts[0].awards[0].section, 'travelBank');
-  assert.doesNotMatch(toCSV({ [united.accountKey]: { ...united, hidden: ['travelBank'] } }, TODAY), /TravelBank/);
 });
 
 test("credits with no balance of their own go with the card's list: United's travel credits and Club passes", () => {

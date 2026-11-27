@@ -255,3 +255,10 @@ export function biltStatusNotes(progress, tier) {
   }
   return notes.filter(Boolean);
 }
+
+// Whether a tier is the base membership everyone has (Hyatt's Member, Bilt's Blue): what the
+// passport leaves out of the years of a status.
+export function isBaseTier(programId, tier) {
+  const name = String(tier || '').trim().toLowerCase();
+  return !name || !tierTone(tier) || name === LADDERS[programId]?.baseTier;
+}

@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import { entriesCoverBalance } from '../src/lib/balances.js';
 import { captureChanges } from '../src/lib/capture-changes.js';
 import { creditAmount } from '../src/lib/awards.js';
-import { toCSV } from '../src/lib/export.js';
 import { programById, programFor, selectedPrograms } from '../src/lib/programs.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
@@ -88,7 +87,7 @@ test('the signed-out United form and non-balance mileage totals are ignored', ()
 
 test('United reminders use the mileage capture date', () => {
   const r = parse().record;
-  const { records, saved } = applyCapture({}, [], r);
+  const { records, saved } = applyCapture({}, {}, r);
   const settings = normalizeSettings({ syncPrograms: ['united'] });
   const today = '2026-11-20';
   assert.equal(buildDashboard(records, settings, today).accounts[0].refreshAge, 0);
@@ -125,8 +124,8 @@ test('a Wallet snapshot preserves the amount, currency and deadline type with no
 });
 
 test('Wallet and TravelBank refresh independently and share display, export and expiry reminders', () => {
-  const wallet = applyCapture({}, [], parse(withWallet()).record);
-  const bank = applyCapture(wallet.records, wallet.history, parseBank().record);
+  const wallet = applyCapture({}, {}, parse(withWallet()).record);
+  const bank = applyCapture(wallet.records, wallet.series, parseBank().record);
   assert.equal(bank.saved.after.points.balance, 42750);
   const settings = normalizeSettings({ syncPrograms: ['united'] });
   const today = '2026-11-20';
@@ -136,17 +135,14 @@ test('Wallet and TravelBank refresh independently and share display, export and 
   assert.ok(changes.includes('新增 TravelBank $22.45（2026-12-10 到期）'));
   assert.ok(changes.includes('新增 TravelBank $1,000.00（2027-03-11 到期）'));
   assert.match(dueReminders({ records: bank.records, settings, today }).notifications[0].title, /旅行额度快到期/);
-  const exportText = toCSV(bank.records, today);
-  assert.match(exportText, /Future Flight Credit \$75\.00/);
-  assert.match(exportText, /TravelBank 总余额 \$1,022\.45/);
 
   const noExpiryTable = travelBank.replace(/<table class=.*?<\/table>/s, '');
-  const balanceOnly = applyCapture(bank.records, bank.history, parseBank(noExpiryTable.replace('$1,022.45', '$1,010.00')).record);
+  const balanceOnly = applyCapture(bank.records, bank.series, parseBank(noExpiryTable.replace('$1,022.45', '$1,010.00')).record);
   assert.equal(balanceOnly.saved.after.credits.travelBank.entries.length, 2);
   assert.equal(creditAmount(balanceOnly.saved.after.credits.travelBank.balance), '$1,010.00');
   assert.ok(captureChanges(balanceOnly.saved, today).includes('TravelBank 余额 $1,022.45 → $1,010.00'), 'rows no longer match, so the balance is reported');
 
-  const emptyWallet = applyCapture(balanceOnly.records, balanceOnly.history, parse().record);
+  const emptyWallet = applyCapture(balanceOnly.records, balanceOnly.series, parse().record);
   assert.deepEqual(emptyWallet.saved.after.credits.wallet.entries, []);
   assert.equal(emptyWallet.saved.after.credits.travelBank.entries.length, 2);
 });

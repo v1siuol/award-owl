@@ -136,6 +136,10 @@ export function captureChangeDetails(saved, today, settings) {
       changes.push(`${balanceLabel} ${delta > 0 ? '+' : ''}${formatPoints(delta)}${t('（{note}）', { note: `${formatPoints(previousBalance)} → ${formatPoints(balance)}` })}`);
     }
   }
+  // A 0 this read showed and the balance did not take yet (store.js mergeRecord).
+  if (after.points?.zeroSeenAt && after.points.zeroSeenAt === after.capturedAt) {
+    changes.push(t('读到{label} 0，和上次不同：下次再读到 0 才更新', { label: balanceLabel }));
+  }
 
   const expiryLabel = t('{label}到期日', { label: balanceLabel });
   const fields = [

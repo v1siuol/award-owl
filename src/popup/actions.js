@@ -1,11 +1,11 @@
-// What the popup asks the background to do: capture, save settings, grant permissions, export.
+// What the popup asks the background to do: capture, save settings, grant permissions, back up.
 // Each one updates `ui` and re-renders. Feedback goes through report (ui.js): under the settings
 // group when a scope is given, else in the main page's status box.
 
 import { CHASE } from '../lib/chase.js';
 import { PROGRAMS, programById, syncablePrograms } from '../lib/programs.js';
 import { askablePrograms, programsWithoutPermission, requestHostPermission, revokedPrograms, revokedStatus, siteNames } from './permissions.js';
-import { refresh, render, report, send, showError, ui, writePref } from './ui.js';
+import { refresh, render, report, savedOrder, savedTheme, send, showError, ui, writePref } from './ui.js';
 import { t } from '../lib/i18n.js';
 
 // programIds: only these sites (a card's own "重新抓取"); none for every synced site. Returns the
@@ -211,8 +211,9 @@ export async function revokePermissions(origins, names, scope = null) {
   });
 }
 
-export const exportAs = (format, scope = null) => attempt(scope, async () => {
-  const res = await send({ type: 'exportData', format, masked: ui.masked });
+// The backup (lib/backup.js) carries the popup's own preferences too, which only the popup can read.
+export const exportBackup = (scope = null) => attempt(scope, async () => {
+  const res = await send({ type: 'exportBackup', popup: { accountOrder: savedOrder(), theme: savedTheme() } });
   if (!res?.ok) throw new Error(res?.error || t('导出失败。'));
 });
 
@@ -227,6 +228,12 @@ export async function clearAll(scope = null) {
     report('ok', t('已清空。'), scope);
   });
 }
+
+// The passport (passport.js): charts want more room than the popup has.
+export const openPassport = () => chrome.tabs.create({ url: chrome.runtime.getURL('src/popup/passport.html') });
+
+// Restoring a backup takes a tab of its own: a file chooser opened from the popup closes it.
+export const openImport = () => chrome.tabs.create({ url: chrome.runtime.getURL('src/popup/import.html') });
 
 // A card's record, or a Chase sign-in's cards: only ever at the user's word.
 export async function deleteAccounts(accountKeys) {

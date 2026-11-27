@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { toCSV, toJSON } from '../src/lib/export.js';
 import { HILTON, isHiltonAccountPage, isHiltonUrl, parseHiltonPage } from '../src/lib/hilton.js';
-import { maskRecords } from '../src/lib/mask.js';
 import { programFor, syncablePrograms } from '../src/lib/programs.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
@@ -49,18 +47,19 @@ test('reads all current rewards, retains equal-date certificates, and keys the a
 });
 
 test('ignores preview, loading and unrelated dialogs, while an explicit empty result clears old awards', () => {
-  const first = applyCapture({}, [], read().record);
+  const first = applyCapture({}, {}, read().record);
   const empty = '<div data-testid="rewards-available"><p>You do not have any current rewards.</p></div>';
   for (const markup of [inline, inline + '<div role="dialog"><h2>Current rewards</h2><p>Loading…</p></div>',
     inline + '<div role="dialog"><h2>Sign In</h2><p>No rewards available</p></div>']) {
     const pending = read(markup, '2026-11-22T18:00:00.000Z').record;
     assert.equal(pending.sourcePage, 'overview');
-    const after = applyCapture(first.records, first.history, pending).saved.after;
+    const after = applyCapture(first.records, first.series, pending).saved.after;
     assert.deepEqual(after.awards, first.saved.after.awards);
     assert.equal(after.awardsCapturedAt, first.saved.after.awardsCapturedAt);
   }
-  const cleared = applyCapture(first.records, first.history, read(`<main><p>Points balance: 0</p><p>Hilton Honors #987654321</p>${empty}</main>`).record).saved.after;
-  assert.equal(cleared.points.balance, 0);
+  const cleared = applyCapture(first.records, first.series, read(`<main><p>Points balance: 0</p><p>Hilton Honors #987654321</p>${empty}</main>`).record).saved.after;
+  assert.ok(cleared.points.balance > 0, 'a 0 after a balance waits for a second read (store.js mergeRecord)');
+  assert.ok(cleared.points.zeroSeenAt);
   assert.equal(cleared.noAwards, true);
   assert.deepEqual(cleared.awards, []);
 });
@@ -73,21 +72,21 @@ test('the live dashboard layout shows Total Points and omits the rewards section
   assert.deepEqual(captured.tierProgress, { year: 2026, nights: 0, stays: 0, eligibleSpend: 0 });
   assert.equal(captured.noAwards, true);
   assert.deepEqual(captured.warnings, []);
-  const first = applyCapture({}, [], read().record);
-  assert.deepEqual(applyCapture(first.records, first.history, captured).saved.after.awards, []);
+  const first = applyCapture({}, {}, read().record);
+  assert.deepEqual(applyCapture(first.records, first.series, captured).saved.after.awards, []);
   const withPoints = read(noRewardsHtml.replace('<span>0</span>', '<span>15,500</span>')).record;
   assert.equal(withPoints.points.balance, 15500);
   assert.equal(withPoints.noAwards, true);
 });
 
 test('a new current list replaces used rewards, and a complete overview with only used rewards clears the list', () => {
-  const first = applyCapture({}, [], read().record);
+  const first = applyCapture({}, {}, read().record);
   const used = '<div data-testid="award-card-used"><h4>Free Night Reward</h4><p>Valid until Dec 3, 2026</p></div>';
   const current = '<div data-testid="award-card-new"><h4>Free Night Reward</h4><p>Expires: Sep 8, 2027</p></div>';
   const refreshed = read(inline + `<div role="dialog"><h2>Current rewards</h2>
     <div id="tab-panel-currentRewards">${current}</div>
     <div id="tab-panel-usedRewards" hidden>${used}</div></div>`, '2026-11-22T18:00:00.000Z').record;
-  const second = applyCapture(first.records, first.history, refreshed);
+  const second = applyCapture(first.records, first.series, refreshed);
   assert.deepEqual(second.saved.after.awards.map(({ expiresAt }) => expiresAt), ['2027-09-08']);
 
   const usedToday = used.replace('Dec 3, 2026', 'Sep 8, 2027');
@@ -95,14 +94,14 @@ test('a new current list replaces used rewards, and a complete overview with onl
     const history = `<section ${attribute}><h2>Used rewards</h2>${usedToday}</section>`;
     const overview = noRewardsHtml.replace('</main>', `${history}</main>`);
     const parsed = read(overview, '2026-11-23T18:00:00.000Z').record;
-    const cleared = applyCapture(second.records, second.history, parsed).saved.after;
+    const cleared = applyCapture(second.records, second.series, parsed).saved.after;
     assert.equal(cleared.noAwards, true);
     assert.deepEqual(cleared.awards, []);
     assert.equal(cleared.awardsCapturedAt, parsed.capturedAt);
 
     const pending = read(overview.replace('data-testid="usePointsWrapper"', '')).record;
     assert.equal(pending.sourcePage, 'overview');
-    assert.deepEqual(applyCapture(second.records, second.history, pending).saved.after.awards, second.saved.after.awards);
+    assert.deepEqual(applyCapture(second.records, second.series, pending).saved.after.awards, second.saved.after.awards);
   }
 });
 
@@ -114,14 +113,14 @@ test('Hilton progress uses actual totals from the tracker, excluding goals and o
 });
 
 test('a partial dashboard or missing rewards panel with award markup keeps the saved awards', () => {
-  const first = applyCapture({}, [], read().record);
+  const first = applyCapture({}, {}, read().record);
   const partial = noRewardsHtml.replace('data-testid="usePointsWrapper"', '');
   const panelMissing = noRewardsHtml.replace('</main>', '<div data-testid="award-card-incomplete"></div></main>');
   for (const markup of [partial, panelMissing]) {
     const parsed = read(markup).record;
     assert.equal(parsed.points.balance, 0);
     assert.equal(parsed.sourcePage, 'overview');
-    assert.deepEqual(applyCapture(first.records, first.history, parsed).saved.after.awards, first.saved.after.awards);
+    assert.deepEqual(applyCapture(first.records, first.series, parsed).saved.after.awards, first.saved.after.awards);
   }
   assert.equal(parseHiltonPage({ html: noRewardsHtml, url: HILTON.overviewUrl, ready: false }).record.sourcePage, 'overview');
 });
@@ -130,8 +129,8 @@ test('a shown points expiry takes precedence and certificate dates never become 
   const shown = html.replace('</strong>', '</strong><p>Points expire on Dec 30, 2027</p>');
   assert.equal(read(shown).record.points.expiresAt, '2027-12-30');
   assert.equal(read(shown).record.points.expiresInferred, false);
-  const first = applyCapture({}, [], read(shown).record);
-  const after = applyCapture(first.records, first.history, read().record).saved.after;
+  const first = applyCapture({}, {}, read(shown).record);
+  const after = applyCapture(first.records, first.series, read().record).saved.after;
   assert.equal(after.points.expiresAt, '2027-12-30', 'an inference from the same activity must not replace a shown date');
   const noActivity = html.replace('data-testid="recent-activity"', 'data-testid="unrelated-list"');
   assert.equal(read(noActivity).record.points.expiresAt, null);
@@ -145,13 +144,9 @@ test('rejects sign-in screens and reports a missing account separately', () => {
   assert.equal(read('<main><p>Earn 50,000 points with Hilton</p></main>').reason, 'missing-account-data');
 });
 
-test('Hilton awards are shown, exported and reminded through the existing account flows', () => {
-  const { records } = applyCapture({}, [], read().record);
+test('Hilton awards are shown and reminded through the existing account flows', () => {
+  const { records } = applyCapture({}, {}, read().record);
   const settings = normalizeSettings({ syncPrograms: ['hilton'] });
   assert.equal(buildDashboard(records, settings, date).expiringSoon, 2);
   assert.equal(dueReminders({ records, settings, today: date }).notifications.length, 2);
-  assert.match(toCSV(records, date), /Hilton Honors,尾号 54321,Diamond Reserve,61025/);
-  const exported = toJSON(maskRecords(records));
-  assert.match(exported, /Hilton Free Night Reward/);
-  assert.doesNotMatch(exported, /54321|61025|9123456789/);
 });

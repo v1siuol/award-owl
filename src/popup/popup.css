@@ -206,7 +206,7 @@ button.ghost.on { background: var(--accent-tint); }
 button.link.quiet { color: var(--muted); }
 button.link.quiet:not(:disabled):hover { color: var(--text); opacity: 1; }
 .sync-programs + .list-row::before { content: ""; position: absolute; top: 0; left: var(--row-x); right: 0; border-top: 0.5px solid var(--separator); }
-/* A whole row that is a button: "导出 CSV", "清空所有数据". */
+/* A whole row that is a button: "导出备份", "清空所有数据". */
 button.row-button { width: 100%; border-radius: 0; justify-content: flex-start; font-size: 13px; color: var(--accent); }
 button.row-button.destructive { color: var(--critical); }
 button.row-button:hover { background: var(--fill); }
@@ -635,3 +635,47 @@ button[data-tip] { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* The backup restore page (import.html): the popup's look, in a tab. */
+body.page { width: auto; max-width: 420px; margin: 40px auto; padding: 0 16px; }
+body.page #app { padding: 0; }
+.page-title { margin: 0; padding: 0 var(--row-x); font-size: 17px; font-weight: 600; }
+.settings .file-row input[type="file"] { flex: 1; width: auto; min-width: 0; padding: 0; text-align: left; background: none; }
+
+/* The passport (passport.html): the years of a status, and a chart per number. */
+body.page.wide { max-width: 760px; }
+.passport-head { display: flex; align-items: center; justify-content: space-between; }
+.passport-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px;
+  background: var(--surface); border-radius: var(--radius-group); }
+.passport-card .group-note { padding: 6px 0; }
+.account-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.status-tiers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.range-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 var(--row-x); }
+.custom-range { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.custom-range input { font: inherit; color: var(--text); background: var(--fill); border: 0; border-radius: var(--radius-inner); padding: 3px 6px; }
+.metric-tabs { align-self: flex-start; flex-wrap: wrap; }
+
+.chart { position: relative; }
+.trend { display: block; overflow: visible; }
+.trend .grid { stroke: var(--fill-strong); stroke-width: 1; }
+.trend .axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.trend .run { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.trend .gap { stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; opacity: 0.35; }
+.trend .read, .trend .hover-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.trend .picked { stroke: var(--accent); stroke-width: 10; stroke-linecap: round; opacity: 0.25; }
+.trend .cross { stroke: var(--faint); stroke-width: 1; }
+.trend .end-value { fill: var(--text); font-size: 12px; font-weight: 600; }
+.trend .hit { fill: transparent; cursor: pointer; outline: none; }
+.trend .hit:focus-visible { stroke: var(--accent); stroke-width: 1; }
+.chart-tip { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; gap: 1px;
+  padding: 5px 8px; border-radius: 7px; background: var(--tip-bg); color: var(--tip-text); font-size: 11px; white-space: nowrap; pointer-events: none; }
+.chart-tip[hidden] { display: none; }
+.chart-tip strong { font-size: 13px; }
+
+.span-table summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.span-table table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 12px; }
+.span-table th { text-align: left; font-weight: 400; color: var(--muted); padding: 4px 6px; }
+.span-table td { padding: 5px 6px; border-top: 1px solid var(--fill-strong); }
+.span-table td.num { font-variant-numeric: tabular-nums; }
+.span-table td.actions { text-align: right; }
+.span-table tr.picked td { background: var(--accent-tint); }

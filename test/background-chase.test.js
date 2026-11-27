@@ -192,19 +192,19 @@ test('Chase refuses to save the home balance alone or any part of an incomplete 
   const url = `${CHASE.overviewUrl}?partial`;
   const own = await chrome.tabs.create({ url, active: true });
   PAGES[url] = fixture('chase-overview').replaceAll('36,842', '1,234');
-  const previous = await local.get(['records', 'history']);
+  const previous = await local.get(['records', 'series']);
   try {
     const current = await send({ type: 'startChaseLogin', currentPage: true });
     assert.equal(current.ok, false);
     assert.match(current.error, /没能读全 Chase 卡片/);
-    assert.deepEqual(await local.get(['records', 'history']), previous);
+    assert.deepEqual(await local.get(['records', 'series']), previous);
     panelsOn.set(CHASE.overviewUrl, ['Sapphire Preferred (...2468), 1,234 pts', 'Freedom Flex (...0075), loading']);
     const refresh = await send({ type: 'oneClick', programIds: [CHASE.id] });
     const [result] = refresh.results;
     assert.equal(result.ok, false);
     assert.equal(result.steps[0].reason, 'card-list-incomplete');
     assert.equal(result.action.url, CHASE.selectorUrl);
-    assert.deepEqual(await local.get(['records', 'history']), previous);
+    assert.deepEqual(await local.get(['records', 'series']), previous);
   } finally {
     panelsOn.set(CHASE.overviewUrl, ['Sapphire Preferred (...2468), 36,842 pts']);
     delete PAGES[url];

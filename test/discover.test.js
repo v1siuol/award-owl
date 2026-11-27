@@ -4,7 +4,6 @@ import { test } from 'node:test';
 
 import { captureChanges } from '../src/lib/capture-changes.js';
 import { DISCOVER, discoverQuarterlyReads, discoverToActivate, discoverRewardsUrl, isDiscoverOverview, isDiscoverQuarterly, parseDiscoverPage } from '../src/lib/discover.js';
-import { maskRecords } from '../src/lib/mask.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { normalizeSettings } from '../src/lib/store.js';
 
@@ -55,9 +54,6 @@ test('Discover reads exact cashback from the current quarter, leaving out other 
   const updated = read(rewards.replace('$18.42', '$19.25')).record;
   assert.deepEqual(captureChanges({ before: record, after: identical }), []);
   assert.deepEqual(captureChanges({ before: record, after: updated }), ['2026 Q4 季度 5% 返现 $18.42 → $19.25']);
-  const masked = Object.values(maskRecords({ [record.accountKey]: record }))[0];
-  assert.equal(masked.discoverQuarterly.earned, null);
-  assert.equal(masked.account.memberSuffix, '*****');
 });
 
 test('Discover separates zero earned, waiting for activation, and a calendar not shown', () => {

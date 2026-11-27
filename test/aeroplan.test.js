@@ -6,8 +6,6 @@ import { AEROPLAN, isAeroplanActivity, isAeroplanEUpgrades, isAeroplanOverview, 
 import { rewardParts } from '../src/lib/awards.js';
 import { extraBalances } from '../src/lib/balances.js';
 import { captureChanges } from '../src/lib/capture-changes.js';
-import { toCSV, toJSON } from '../src/lib/export.js';
-import { maskRecords } from '../src/lib/mask.js';
 import { pointsExpiryExempt, programById, programFor } from '../src/lib/programs.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { pageWanted } from '../src/lib/sections.js';
@@ -84,19 +82,19 @@ test('an Elite member\'s points never expire, so Activity is read only for a mem
 });
 
 test('Activity dates the points\' expiry 18 months after the newest transaction', () => {
-  const first = applyCapture({}, [], parse(asMember(fixture('overview'))).record);
+  const first = applyCapture({}, {}, parse(asMember(fixture('overview'))).record);
   const { record } = parse(asMember(fixture('activity')), AEROPLAN.activityUrl, { overviewMember: '00345' });
   assert.equal(record.sourcePage, 'activity');
   assert.deepEqual(record.points, { balance: 87654, lastActivity: '2026-11-14', expiresAt: '2028-05-14', expiresInferred: true });
   assert.doesNotMatch(JSON.stringify(record), /SAMPL3|Sample Partner|25,000/);
-  const saved = applyCapture(first.records, first.history, record).saved.after;
+  const saved = applyCapture(first.records, first.series, record).saved.after;
   assert.equal(saved.points.expiresAt, '2028-05-14');
   assert.match(program.inferredNote(saved.points.lastActivity), /2026-11-14 \+ 18 个月/);
 
   // Elite: the same activity, no expiry.
-  const elite = applyCapture({}, [], parse(fixture('overview')).record);
+  const elite = applyCapture({}, {}, parse(fixture('overview')).record);
   const eliteActivity = parse(fixture('activity'), AEROPLAN.activityUrl, { overviewMember: '00345' }).record;
-  assert.equal(applyCapture(elite.records, elite.history, eliteActivity).saved.after.points.expiresAt, null);
+  assert.equal(applyCapture(elite.records, elite.series, eliteActivity).saved.after.points.expiresAt, null);
 
   assert.equal(parse(fixture('activity'), AEROPLAN.activityUrl, { overviewMember: '99999' }).reason, 'member-mismatch');
   const empty = parse(asMember(fixture('activity')).replace(/<mat-accordion[\s\S]*<\/mat-accordion>/, ''), AEROPLAN.activityUrl).record;
@@ -112,9 +110,9 @@ test('eUpgrade credits are the card\'s passes, one per expiry date, kept when th
     [['aeroplan-eupgrade', 4, '2027-01-05'], ['aeroplan-eupgrade', 8, '2028-01-05']]);
   assert.deepEqual(rewardParts(credits.entries[0]), { name: 'eUpgrade', value: '4 张升舱券' });
   assert.equal(record.sourcePage, 'other', 'not an award list');
-  assert.deepEqual(extraBalances(applyCapture({}, [], record).saved.after), []);
+  assert.deepEqual(extraBalances(applyCapture({}, {}, record).saved.after), []);
 
-  const before = applyCapture({}, [], record);
+  const before = applyCapture({}, {}, record);
   for (const partial of [
     fixture('eupgrades').replace(/<ul class="eupgrade-tab-expiring-credits-list"[\s\S]*?<\/ul>/, ''),
     fixture('eupgrades').replace('>12</span>', '>13</span>'),
@@ -122,7 +120,7 @@ test('eUpgrade credits are the card\'s passes, one per expiry date, kept when th
     const read = parse(partial, AEROPLAN.eUpgradesUrl);
     assert.equal(read.record.credits, undefined);
     assert.deepEqual(read.record.warnings, ['没读到完整的 eUpgrade 升舱券列表，保留上次的数据。']);
-    assert.equal(applyCapture(before.records, before.history, read.record).saved.after.credits.eUpgrades.entries.length, 2);
+    assert.equal(applyCapture(before.records, before.series, read.record).saved.after.credits.eUpgrades.entries.length, 2);
   }
 
   const none = parse(fixture('eupgrades').replace('>12</span>', '>0</span>').replace(/<ul class="eupgrade-tab-expiring-credits-list"[\s\S]*?<\/ul>/, ''),
@@ -134,16 +132,11 @@ test('eUpgrade credits are the card\'s passes, one per expiry date, kept when th
 });
 
 test('Aeroplan points, SQC and eUpgrades feed reminders, progress reporting and masked export', () => {
-  const initial = applyCapture({}, [], parse(asMember(fixture('overview'))).record);
-  let { records, history } = initial;
-  ({ records, history } = applyCapture(records, history, parse(asMember(fixture('activity')), AEROPLAN.activityUrl).record));
-  ({ records } = applyCapture(records, history, parse(asMember(fixture('eupgrades')), AEROPLAN.eUpgradesUrl).record));
+  const initial = applyCapture({}, {}, parse(asMember(fixture('overview'))).record);
+  let { records, series } = initial;
+  ({ records, series } = applyCapture(records, series, parse(asMember(fixture('activity')), AEROPLAN.activityUrl).record));
+  ({ records } = applyCapture(records, series, parse(asMember(fixture('eupgrades')), AEROPLAN.eUpgradesUrl).record));
   const { notifications } = dueReminders({ records, settings, today });
   assert.ok(notifications.some(({ message }) => /eUpgrade 在 2027-01-05 过期/.test(message)));
   assert.ok(captureChanges(initial.saved, today, settings).some((message) => /SQC 41,250/.test(message)));
-  const csv = toCSV(records, today);
-  assert.match(csv, /Air Canada Aeroplan,尾号 00345,Aeroplan Member,87654,2028-05-14,yes/);
-  assert.match(csv, /41250 SQC/);
-  assert.match(csv, /aeroplan-eupgrade,eUpgrade 4 张升舱券,,2027-01-05/);
-  assert.doesNotMatch(toJSON(maskRecords(records), capturedAt), /00345|87654|100200345/);
 });

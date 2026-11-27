@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { amex, amexMonthEnd, amexShortName } from '../src/lib/amex.js';
-import { maskRecords } from '../src/lib/mask.js';
 import { readOptionsProblems } from '../src/lib/read-options.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { buildDashboard, normalizeSettings } from '../src/lib/store.js';
@@ -40,8 +39,6 @@ test('Amex pages: only the Benefits page is read; masking blanks the amounts', (
   assert.equal(amexShortName('The Platinum Card® from American Express'), 'Platinum');
   assert.equal(amexShortName('American Express® Gold Card'), 'Gold');
   assert.equal(amexShortName('Hilton Honors American Express Aspire Card'), 'Hilton Honors Aspire');
-  const [masked] = Object.values(maskRecords({ 'amex:12345': read().record }));
-  assert.deepEqual(masked.amexCredits.map(({ value, max }) => [value, max]), [[null, 25]]);
 });
 
 // The fixture's card: $10 of $25 used, read in November 2026.

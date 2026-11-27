@@ -6,7 +6,6 @@ import {
   BILT, isBiltActivityPage, isBiltProfilePage, isBiltProfileWaypoint, isBiltUrl, isBiltWalletPage, parseBiltPage,
 } from '../src/lib/bilt.js';
 import { captureChanges } from '../src/lib/capture-changes.js';
-import { toCSV } from '../src/lib/export.js';
 import { programById, programFor } from '../src/lib/programs.js';
 import { applyCapture, buildDashboard, normalizeSettings } from '../src/lib/store.js';
 import { biltStatusNotes, tierGapText } from '../src/lib/tiers.js';
@@ -103,20 +102,19 @@ test('the activity list is read even before the account menu has its values', ()
 });
 
 test('a Bilt capture merges both pages and reports changes', () => {
-  let state = applyCapture({}, [], wallet().record);
-  state = applyCapture(state.records, state.history, activity().record);
+  let state = applyCapture({}, {}, wallet().record);
+  state = applyCapture(state.records, state.series, activity().record);
   const saved = state.records['bilt:default'];
   assert.equal(saved.points.expiresAt, '2028-05-17');
   assert.equal(saved.credits.biltCash.balance.amount, 212.4);
 
   const spent = wallet(fixture('bilt-wallet.html').replace('$212.40', '$12.40'));
-  const next = applyCapture(state.records, state.history, spent.record);
+  const next = applyCapture(state.records, state.series, spent.record);
   assert.equal(next.records['bilt:default'].points.expiresAt, '2028-05-17', 'Wallet keeps the inferred expiry');
   assert.deepEqual(captureChanges(next.saved, TODAY), ['Bilt Cash $212.40 → $12.40']);
 
   const view = buildDashboard(next.records, normalizeSettings({ syncPrograms: ['bilt'] }), TODAY).accounts[0];
   assert.deepEqual(view.awards, [], 'Bilt Cash is a balance, not a dated award');
-  assert.match(toCSV(next.records, TODAY), /Bilt Cash \$12\.40/);
 });
 
 test('a signed-out or unrelated Bilt page is rejected', () => {
@@ -130,8 +128,8 @@ test('a $0.00 Bilt Cash placeholder never replaces the saved balance', () => {
   const unsure = parseBiltPage({ html: placeholder, url: BILT.walletUrl, today: TODAY, ready: false, waitedMs: 20000 }).record;
   assert.equal(unsure.credits, undefined);
   assert.ok(unsure.warnings.some((w) => w.includes('$0.00')));
-  let state = applyCapture({}, [], wallet().record);
-  state = applyCapture(state.records, state.history, unsure);
+  let state = applyCapture({}, {}, wallet().record);
+  state = applyCapture(state.records, state.series, unsure);
   assert.equal(state.records['bilt:default'].credits.biltCash.balance.amount, 212.4);
   assert.deepEqual(captureChanges(state.saved, TODAY), []);
 
@@ -156,8 +154,8 @@ test('an activity page that never rendered is a warning, not a failed capture', 
   assert.equal(res.ok, true);
   assert.equal(res.record.points.lastActivity, null);
   assert.ok(res.record.warnings.some((w) => w.includes('等了 20 秒，页头积分没有，活动行没有')));
-  let state = applyCapture({}, [], activity().record);
-  state = applyCapture(state.records, state.history, res.record);
+  let state = applyCapture({}, {}, activity().record);
+  state = applyCapture(state.records, state.series, res.record);
   assert.equal(state.records['bilt:default'].points.expiresAt, '2028-05-17', 'the stored inference is kept');
 });
 
@@ -183,15 +181,15 @@ test('Personal information gives the Member ID, and nothing else of the page lea
 test("two people's Bilt accounts stay apart: each read is saved under its Member ID", () => {
   const read = (records, memberId, points) => {
     const html = fixture('bilt-profile.html').replaceAll('1000012345', memberId);
-    let state = applyCapture(records, [], profile(html).parsed.record);
+    let state = applyCapture(records, {}, profile(html).parsed.record);
     const member = state.saved.after.account.memberSuffix;
     const page = fixture('bilt-wallet.html').replaceAll('58,240', points);
     const walletRead = parseBiltPage({ html: page, url: BILT.walletUrl, capturedAt: CAPTURED_AT, today: TODAY, overviewMember: member });
-    state = applyCapture(state.records, state.history, walletRead.record);
+    state = applyCapture(state.records, state.series, walletRead.record);
     return state.records;
   };
   // A record from before Member IDs were read becomes the first account read.
-  let records = applyCapture({}, [], wallet().record).records;
+  let records = applyCapture({}, {}, wallet().record).records;
   assert.deepEqual(Object.keys(records), ['bilt:default']);
   records = read(records, '1000012345', '58,240');
   assert.deepEqual(Object.keys(records), ['bilt:12345']);

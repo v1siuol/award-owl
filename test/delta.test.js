@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { DELTA, parseDeltaPage } from '../src/lib/delta.js';
-import { toCSV } from '../src/lib/export.js';
-import { maskRecords } from '../src/lib/mask.js';
 import { pointsExpiryExempt, programFor } from '../src/lib/programs.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { applyCapture, normalizeSettings } from '../src/lib/store.js';
@@ -43,23 +41,23 @@ test('the certificates page syncs miles and scoped active rewards without storin
 
 test('only a complete wallet replaces the saved awards', () => {
   const html = read('certificates');
-  const initial = applyCapture({}, [], parse(html).record);
+  const initial = applyCapture({}, {}, parse(html).record);
   const withWallet = (contents) => html.replace(/<idp-edoc-ecert>[\s\S]*?<\/idp-edoc-ecert>/, `<idp-edoc-ecert>${contents}</idp-edoc-ecert>`);
   const empty = parse(withWallet('<idp-add-edoc><p aria-label="addErrMsg">You currently have no recent or active certificates or eCredits to display here.</p></idp-add-edoc><h2>Look Up eCredits or Certificates</h2>')).record;
   assert.equal(empty.noAwards, true);
-  assert.deepEqual(applyCapture(initial.records, initial.history, empty).saved.after.awards, []);
+  assert.deepEqual(applyCapture(initial.records, initial.series, empty).saved.after.awards, []);
   for (const contents of ['<p>Loading…</p>', '<h3>eCredit</h3><p>Issued Nov 8, 2026</p>']) {
     const partial = parse(withWallet(contents)).record;
     assert.equal(partial.sourcePage, 'overview');
-    assert.deepEqual(applyCapture(initial.records, initial.history, partial).saved.after.awards, initial.saved.after.awards);
+    assert.deepEqual(applyCapture(initial.records, initial.series, partial).saved.after.awards, initial.saved.after.awards);
   }
 });
 
 test('only posted MQDs count towards the Medallion bar and its year-end deadline', () => {
   const html = read('overview');
-  const initial = applyCapture({}, [], parse(read('certificates')).record);
+  const initial = applyCapture({}, {}, parse(read('certificates')).record);
   const record = parse(html, DELTA.overviewUrl, { overviewMember: '45678' }).record;
-  const { saved } = applyCapture(initial.records, initial.history, record);
+  const { saved } = applyCapture(initial.records, initial.series, record);
   assert.deepEqual(record.tierProgress, { year: 2026, mqd: 4299.5 });
   assert.equal(saved.after.awards.length, 2);
   assert.match(tierGapText('delta', record.tierProgress, record.account.tier), /Silver Medallion.*\$700\.5 MQD/);
@@ -69,8 +67,8 @@ test('only posted MQDs count towards the Medallion bar and its year-end deadline
   assert.deepEqual(zero.tierProgress, { year: 2026, mqd: 0 });
   const partial = parse(html.replace('>$2,500<', '>Pending $2,500<'), DELTA.overviewUrl).record;
   assert.equal(partial.tierProgress, undefined);
-  const missing = applyCapture(initial.records, initial.history, record);
-  assert.equal(applyCapture(missing.records, missing.history, partial).saved.after.tierProgress.mqd, 4299.5);
+  const missing = applyCapture(initial.records, initial.series, record);
+  assert.equal(applyCapture(missing.records, missing.series, partial).saved.after.tierProgress.mqd, 4299.5);
 });
 
 test('Delta rejects a login page and a different member during the same refresh', () => {
@@ -90,17 +88,12 @@ test('Delta preserves visible digits and associates a four-digit detail page wit
   assert.equal(parse(withEnding('15678'), DELTA.certificatesUrl, { overviewMember: '05678' }).reason, 'member-mismatch');
 });
 
-test('Delta travel rewards participate in reminders and exports', () => {
-  const initial = applyCapture({}, [], parse(read('certificates')).record);
-  const { records } = applyCapture(initial.records, initial.history, parse(read('overview'), DELTA.overviewUrl).record);
+test('Delta travel rewards participate in reminders', () => {
+  const initial = applyCapture({}, {}, parse(read('certificates')).record);
+  const { records } = applyCapture(initial.records, initial.series, parse(read('overview'), DELTA.overviewUrl).record);
   const { notifications } = dueReminders({ records, settings: normalizeSettings({ syncPrograms: ['delta'] }), today });
   assert.ok(notifications.some(({ message }) => /CA\$175\.50.*2027-01-25/.test(message)));
   assert.ok(notifications.some(({ message }) => /Companion Certificate 完成旅行截止 2026-12-08/.test(message)));
-  const csv = toCSV(records, today);
-  assert.match(csv, /Delta Air Lines,尾号 45678,SkyMiles Member,28640/);
-  assert.match(csv, /\$4299\.5 MQD/);
-  assert.match(csv, /Delta eCredit CA\$175\.50/);
-  assert.doesNotMatch(toCSV(maskRecords(records), today), /175\.50|45678|28640/);
 });
 
 test('with no status in the banner (November 2026), the tier comes from the header account panel', () => {

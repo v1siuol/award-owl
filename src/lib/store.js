@@ -1,17 +1,16 @@
 // Pure functions for merging captures and building the popup view. No chrome.* here.
 
 import { amexMonthEnd } from './amex.js';
-import { rewardEntries } from './awards.js';
 import { listed } from './chase.js';
 import { daysBetween, localDateOf } from './dates.js';
 import { withMemberNumber } from './member-suffix.js';
 import { accountGroup, canSyncProgram, lastRefreshAt, pointsExpiryExempt, programById, selectedPrograms } from './programs.js';
 import { sectionEntries, sectionShown, shownRecord } from './sections.js';
+import { withRead } from './series.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   reminderDays: [180, 60, 7], staleDays: 30, autoCapture: true, syncPrograms: [], notifications: true,
 });
-export const HISTORY_LIMIT = 25;
 export const UPCOMING_EXPIRY_DAYS = 60;
 
 export function normalizeSettings(input) {
@@ -74,7 +73,14 @@ export function mergeRecord(prev, next) {
     };
   }
   const prevPoints = prev.points || {};
+  // A 0 where a balance was stored waits for a second read that shows it too: a page that drew its 0
+  // before the number loaded is likelier than every point gone at once, and a 0 turns the points'
+  // expiry reminders off. Until then the stored balance stays, with its read time (so it can show as
+  // old); zeroSeenAt says when the 0 was read.
+  const zeroUnconfirmed = next.points?.balance === 0 && prevPoints.balance > 0 && !prevPoints.zeroSeenAt;
+  if (zeroUnconfirmed) next = { ...next, points: { ...next.points, balance: null } };
   const nextPoints = next.points || {};
+  const zeroSeenAt = zeroUnconfirmed ? next.capturedAt : nextPoints.balance == null ? prevPoints.zeroSeenAt : null;
   // The latest Account Activity capture is the truth: it replaces the stored date even when that
   // date is later, since the activity list is the only source for it. Captures from other pages
   // never carry activity, so they keep what is stored.
@@ -114,6 +120,7 @@ export function mergeRecord(prev, next) {
       // How many of the points expire on that date, where the site lists them by date (JAL).
       ...(!expiryExempt && activitySource.expiresAt && activitySource.expiringBalance != null && { expiringBalance: activitySource.expiringBalance }),
       ...(accountExpiryExempt && { expiryExempt: true }),
+      ...(zeroSeenAt && { zeroSeenAt }),
     },
     // The awards page is the only source for awards, and a new capture of it replaces the old list.
     awards: tookAwards ? next.awards : prev.awards || [],
@@ -139,10 +146,12 @@ function targetKey(records, record, another) {
 
 // A member number not seen before is a new account: a record of its own, added with nothing asked.
 // another: see targetKey.
-export function applyCapture(records, history, record, overview, { another = false } = {}) {
+export function applyCapture(records, series, record, overview, { another = false } = {}) {
   const all = { ...(records || {}) };
+  const allSeries = { ...(series || {}) };
   const { key, from } = targetKey(all, record, another);
   const before = all[from] || null;
+  const seriesBefore = allSeries[from];
   const shortRead = overview?.saved?.after;
   const shortKey = shortRead?.accountKey;
   const shortSuffix = shortRead?.account?.memberSuffix;
@@ -154,31 +163,32 @@ export function applyCapture(records, history, record, overview, { another = fal
   // user's choices for it (hidden) come along.
   const shortRecord = promote ? all[shortKey] : null;
   const hidden = before?.hidden ?? shortRecord?.hidden;
+  if (from !== key) {
+    delete allSeries[from];
+    if (seriesBefore) allSeries[key] = seriesBefore;
+  }
   if (promote) {
     // The two pages belong to this refresh tab. Transfer only what it actually read,
     // since a record from an earlier run with the short ending could belong to another account.
-    previous = mergeRecord(before, { ...overview.record, accountKey: key, account: { ...overview.record.account, memberSuffix: suffix } });
+    const overviewRead = { ...overview.record, accountKey: key, account: { ...overview.record.account, memberSuffix: suffix } };
+    previous = mergeRecord(before, overviewRead);
+    allSeries[key] = withRead(allSeries[key], overviewRead, before, previous);
     delete all[shortKey];
+    delete allSeries[shortKey];
     const oldShort = overview.saved.before;
     if (oldShort) all[oldShort.accountKey] = oldShort;
-    history = history?.map((entry) => entry.accountKey === shortKey && entry.capturedAt === shortRead.capturedAt
-      ? { ...entry, accountKey: key } : entry);
+    if (oldShort && overview.saved.seriesBefore) allSeries[oldShort.accountKey] = overview.saved.seriesBefore;
   }
   const merged = mergeRecord(previous, { ...record, accountKey: key, ...(hidden?.length && { hidden }) });
   if (from !== key) delete all[from];
   all[key] = merged;
-  const entry = {
-    accountKey: key,
-    capturedAt: record.capturedAt,
-    sourcePage: record.sourcePage,
-    source: record.captureSource || 'manual',
-    url: record.url,
-    awardCount: rewardEntries(record).length,
-    balance: record.points?.balance ?? null,
-  };
+  const accountSeries = withRead(allSeries[key], record, previous, merged);
+  if (accountSeries) allSeries[key] = accountSeries;
   return {
-    records: all, history: [entry, ...(history || [])].slice(0, HISTORY_LIMIT),
-    saved: { before, after: merged, ...(promote && { replacedKey: shortKey }) },
+    records: all, series: allSeries,
+    // seriesBefore: the account's series before this read, to put back if a later page of the run
+    // shows the read was another account's (promote, above).
+    saved: { before, after: merged, ...(seriesBefore && { seriesBefore }), ...(promote && { replacedKey: shortKey }) },
   };
 }
 

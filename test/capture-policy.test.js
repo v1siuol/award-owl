@@ -158,7 +158,7 @@ test('declared balances are listed and diffed without knowing the program', () =
 test('program hooks are declared in the shape shared code expects', () => {
   for (const program of PROGRAMS) {
     for (const spec of program.balances || []) {
-      assert.ok(spec.key && spec.label && spec.exportType, `${program.id} balance ${spec.key}`);
+      assert.ok(spec.key && spec.label, `${program.id} balance ${spec.key}`);
     }
     if (program.openTabBalance) assert.ok(program.openTabBalance.note && program.readOptions(program.openUrl).pointsBalance, program.id);
   }

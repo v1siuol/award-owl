@@ -24,13 +24,16 @@
 //   &masked=1 / &masked=0             -> hide numbers on or off
 //   /dev/preview.html?sites=hyatt,united -> only these sites captured (like all=1)
 //   &asked=1                          -> the notification question already answered
+//   /dev/import-preview.html          -> the backup restore page (takes the same parameters; ?empty=1 restores into nothing)
+//   /dev/passport-preview.html        -> the passport; &history=1 makes up a year of history for every account
 
 import { trackCapture } from '../src/lib/capture-changes.js';
 import { runChanges } from '../src/lib/capture-policy.js';
 import { formatLog } from '../src/lib/debug-log.js';
-import { toCSV, toJSON } from '../src/lib/export.js';
+import { readBackup, restoredState, toBackup } from '../src/lib/backup.js';
+import { withoutSpan } from '../src/lib/series.js';
 import { loginAction } from '../src/lib/login-wait.js';
-import { maskRecords, memberText } from '../src/lib/mask.js';
+import { memberText } from '../src/lib/mask.js';
 import { todayISO } from '../src/lib/dates.js';
 import { sentences, t } from '../src/lib/i18n.js';
 import { AEROPLAN } from '../src/lib/aeroplan.js';
@@ -94,7 +97,7 @@ const fixtures = {
   [amex.openUrl]: await (await fetch('../test/fixtures/amex-benefits.html')).text(),
 };
 
-let state = { records: {}, history: [], settings: normalizeSettings() };
+let state = { records: {}, series: {}, settings: normalizeSettings() };
 
 function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
   const program = programFor(url);
@@ -114,8 +117,8 @@ function captureFixture(url, capturedAt = new Date().toISOString(), overview) {
   if (!parsed.ok) return parsed;
   const recordsToSave = parsed.records || [parsed.record];
   const saves = recordsToSave.map((record) => {
-    const { records, history, saved } = applyCapture(state.records, state.history, record, undefined);
-    Object.assign(state, { records, history });
+    const { records, series, saved } = applyCapture(state.records, state.series, record, undefined);
+    Object.assign(state, { records, series });
     return saved;
   });
   return { ...parsed, record: recordsToSave[0], saves };
@@ -174,6 +177,30 @@ if (params.get('twochase') === '1') {
 if (params.get('chasegone') === '1' && state.records['chase:6004']) {
   const old = new Date(Date.now() - 50 * 86400000).toISOString();
   state.records['chase:6004'] = { ...state.records['chase:6004'], capturedAt: old, chaseMissingSince: new Date(Date.now() - 86400000).toISOString() };
+}
+
+// history=1: a year of made-up reads before the real ones, for the passport. Progress counts start
+// again with the year; Hyatt's points have a 0 read wrong once, to delete.
+if (params.get('history') === '1') {
+  const at = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString();
+  const thisYear = new Date().getFullYear();
+  for (const [key, account] of Object.entries(state.series)) {
+    for (const [metric, spans] of Object.entries(account)) {
+      const latest = spans.at(-1);
+      if (metric === 'tier') {
+        account.tier = [{ v: latest.v, from: at(420), to: at(200) }, ...spans];
+        continue;
+      }
+      const made = Array.from({ length: 8 }, (_, i) => {
+        const yearly = latest.year != null;
+        const share = yearly ? (i < 4 ? 0.5 + i * 0.15 : (i - 3) * 0.2) : 0.3 + i * 0.1;
+        return { v: Math.round(latest.v * share * 100) / 100, ...(yearly && { year: i < 4 ? thisYear - 1 : thisYear }),
+          from: at(360 - i * 45), to: at(350 - i * 45) };
+      });
+      if (key.startsWith('hyatt:') && metric === 'points') made.splice(6, 0, { v: 0, from: at(95), to: at(95) });
+      account[metric] = [...made, ...spans];
+    }
+  }
 }
 
 // The Sapphire Preferred's hotel credit, as a Chase run reads it on chase.com (chase-benefits.js).
@@ -374,15 +401,32 @@ const handlers = {
     return { ok: true, level: params.get('notify') === 'denied' ? 'denied' : 'granted', os: params.get('os') || 'mac' };
   },
   clearAll: () => {
-    state = { records: {}, history: [], settings: normalizeSettings() };
+    state = { records: {}, series: {}, settings: normalizeSettings() };
     return { ok: true };
   },
   // The text the extension would download, kept on window.__export for checking.
-  exportData: (msg) => {
-    const records = msg.masked ? maskRecords(state.records) : state.records;
-    window.__export = msg.format === 'csv' ? toCSV(records, todayISO()) : toJSON(records);
-    console.log('[mock] export', msg.format, msg.masked ? '(masked)' : '');
+  exportBackup: (msg) => {
+    window.__export = toBackup({ ...state, notified: {}, popup: msg.popup });
+    console.log('[mock] export backup');
     return { ok: true };
+  },
+  // dev/passport-preview.html.
+  passportData: () => ({ ok: true, records: state.records, series: state.series, today: todayISO() }),
+  deleteSpan: (msg) => {
+    state.series = { ...state.series, [msg.accountKey]: withoutSpan(state.series[msg.accountKey], msg.metric, msg.from) };
+    return { ok: true };
+  },
+  // dev/import-preview.html: restoring a backup into this mock's state.
+  importData: (msg) => {
+    const read = readBackup(msg.text);
+    if (!read.ok) return read;
+    const restored = restoredState({ ...state, notified: {} }, read.backup);
+    const { mode, added, updated, kept } = restored;
+    const summary = { ok: true, mode, added, updated, kept, accounts: Object.keys(read.backup.records).length,
+      localAccounts: Object.keys(state.records).length, exportedAt: read.backup.exportedAt };
+    if (msg.preview) return summary;
+    Object.assign(state, { records: restored.records, series: restored.series });
+    return { ...summary, ...(mode === 'replace' && { popup: restored.popup, language: restored.language }) };
   },
 };
 
@@ -390,7 +434,9 @@ const handlers = {
 const local = params.get('lang') ? { language: params.get('lang') } : {};
 
 globalThis.chrome = {
-  runtime: { sendMessage: async (msg) => handlers[msg.type](msg), getManifest: () => manifest },
+  // getURL: a page of the extension; no favicons here (views/brand.js shows the initials).
+  runtime: { sendMessage: async (msg) => handlers[msg.type](msg), getManifest: () => manifest,
+    getURL: (path) => (path.includes('_favicon') ? null : `/${path}`) },
   i18n: { getUILanguage: () => navigator.language },
   storage: {
     local: {

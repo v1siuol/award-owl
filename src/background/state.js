@@ -19,12 +19,12 @@ export function exclusive(task) {
 }
 
 export async function loadState() {
-  const s = await chrome.storage.local.get(['records', 'history', 'settings', 'notified', 'autoRefresh']);
+  const s = await chrome.storage.local.get(['records', 'series', 'settings', 'notified', 'autoRefresh']);
   const records = s.records || {};
   for (const record of Object.values(records)) record.account = normalizeMemberAccount(record.account);
   return {
     records,
-    history: s.history || [],
+    series: s.series || {},
     settings: normalizeSettings(s.settings),
     notified: s.notified || {},
     // Refresh status per program: { hyatt: { lastAttemptAt, lastResult, lastSuccessAt, lastBlockedPage,

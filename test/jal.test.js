@@ -3,9 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { captureChanges } from '../src/lib/capture-changes.js';
-import { toCSV, toJSON } from '../src/lib/export.js';
 import { JAL, isJalMileage, isJalSignInHop, isJalStatement, parseJalPage } from '../src/lib/jal.js';
-import { maskRecords } from '../src/lib/mask.js';
 import { programById, programFor } from '../src/lib/programs.js';
 import { applyCapture, normalizeSettings } from '../src/lib/store.js';
 import { nextTierName, tierGapText, tierTicks, tierTone } from '../src/lib/tiers.js';
@@ -86,23 +84,18 @@ test('FLY ON ladder: Crystal 30,000, Sapphire 50,000, Diamond 100,000; tier colo
 });
 
 test('both pages make one JAL card: miles, the expiring batch, status and FLY ON Points', () => {
-  const first = applyCapture({}, [], parse(statement, JAL.statementUrl).record);
-  const second = applyCapture(first.records, first.history, parse(mileage, JAL.mileageUrl).record);
+  const first = applyCapture({}, {}, parse(statement, JAL.statementUrl).record);
+  const second = applyCapture(first.records, first.series, parse(mileage, JAL.mileageUrl).record);
   const card = second.records['jal:default'];
   assert.deepEqual(card.points, { balance: 48250, lastActivity: null, expiresAt: '2027-01-31', expiresInferred: false, expiringBalance: 1200 });
   assert.equal(card.account.tier, 'JMB Crystal');
 
   // Next read: the January batch used up, so February's is the earliest.
   const later = statement.replace('name="expMlg" value="1200"', 'name="expMlg" value="0"').replace('>48,250<', '>47,050<');
-  const third = applyCapture(second.records, second.history, parse(later, JAL.statementUrl).record);
+  const third = applyCapture(second.records, second.series, parse(later, JAL.statementUrl).record);
   assert.deepEqual(third.records['jal:default'].points, { balance: 47050, lastActivity: null, expiresAt: '2027-06-30', expiresInferred: false, expiringBalance: 3050 });
 
-  const more = applyCapture(third.records, third.history, parse(mileage.replace(/>36,420</g, '>40,000<'), JAL.mileageUrl).record);
+  const more = applyCapture(third.records, third.series, parse(mileage.replace(/>36,420</g, '>40,000<'), JAL.mileageUrl).record);
   assert.ok(captureChanges(more.saved, today, settings).some((message) => /FLY ON Points 36,420 → 40,000/.test(message)));
-  const csv = toCSV(more.records, today);
-  assert.match(csv, /JAL Mileage Bank,,JMB Crystal,48250,/);
-  assert.match(csv, /2026 40000 FLY ON Points/);
-  const masked = toJSON(maskRecords(more.records), capturedAt);
-  assert.doesNotMatch(masked, /48250|3050/);
   assert.match(program.pointsNote, /36 个月/);
 });

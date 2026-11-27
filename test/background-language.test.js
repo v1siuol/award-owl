@@ -11,12 +11,12 @@ beforeEach(() => reset());
 after(() => setLanguage('zh'));
 
 test('the worker answers in the saved language, and keeps it when all data is deleted', async () => {
-  assert.equal((await send({ type: 'exportData', format: 'json' })).error, '还没有数据可以导出。');
+  assert.equal((await send({ type: 'exportBackup' })).error, '还没有数据可以导出。');
   await local.set({ language: 'en' });
-  assert.equal((await send({ type: 'exportData', format: 'json' })).error, 'Nothing to export yet.');
+  assert.equal((await send({ type: 'exportBackup' })).error, 'Nothing to export yet.');
   assert.equal((await send({ type: 'clearAll' })).ok, true);
   assert.equal(local.dump().language, 'en', 'a preference, not data');
-  assert.equal((await send({ type: 'exportData', format: 'json' })).error, 'Nothing to export yet.');
+  assert.equal((await send({ type: 'exportBackup' })).error, 'Nothing to export yet.');
   await local.set({ language: 'zh' });
-  assert.equal((await send({ type: 'exportData', format: 'json' })).error, '还没有数据可以导出。');
+  assert.equal((await send({ type: 'exportBackup' })).error, '还没有数据可以导出。');
 });

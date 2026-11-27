@@ -5,7 +5,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { toCSV, toJSON } from '../src/lib/export.js';
 import { nextStep } from '../src/lib/next-step.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { shouldRefreshOnVisit } from '../src/lib/schedule.js';
@@ -20,11 +19,11 @@ const hyatt = (suffix, capturedAt = '2026-11-20T10:00:00.000Z', extra = {}) => (
 });
 
 test('a member number not seen before adds an account; the others stay, and the popup shows them all', () => {
-  let { records, saved } = applyCapture({}, [], hyatt('1111A'));
+  let { records, saved } = applyCapture({}, {}, hyatt('1111A'));
   assert.equal(saved.before, null);
-  ({ records, saved } = applyCapture(records, [], hyatt('2222B')));
+  ({ records, saved } = applyCapture(records, {}, hyatt('2222B')));
   assert.equal(saved.before, null, 'another member number is another account');
-  ({ records, saved } = applyCapture(records, [], hyatt('1111A', '2026-11-21T10:00:00.000Z', { points: { balance: 1500 } })));
+  ({ records, saved } = applyCapture(records, {}, hyatt('1111A', '2026-11-21T10:00:00.000Z', { points: { balance: 1500 } })));
   assert.equal(saved.before.points.balance, 1000, 'a stored one is updated');
   assert.deepEqual(Object.keys(records).sort(), ['hyatt:1111A', 'hyatt:2222B']);
   assert.equal('profile' in records['hyatt:1111A'], false);
@@ -36,9 +35,9 @@ test('a member number not seen before adds an account; the others stay, and the 
 test('a sign-in to add another account does not take over a record saved before its number was known', () => {
   const unnumbered = { ...hyatt('x'), accountKey: 'hyatt:default', account: { memberSuffix: null, tier: 'Discoverist' } };
   const records = { 'hyatt:default': unnumbered };
-  assert.deepEqual(Object.keys(applyCapture(records, [], hyatt('1111A')).records), ['hyatt:1111A'],
+  assert.deepEqual(Object.keys(applyCapture(records, {}, hyatt('1111A')).records), ['hyatt:1111A'],
     'a read with the number adopts the only record, saved before it was known');
-  assert.deepEqual(Object.keys(applyCapture(records, [], hyatt('2222B'), null, { another: true }).records).sort(),
+  assert.deepEqual(Object.keys(applyCapture(records, {}, hyatt('2222B'), null, { another: true }).records).sort(),
     ['hyatt:2222B', 'hyatt:default'], 'signed in to add another: that record may be someone else\'s, and stays');
 });
 
@@ -124,11 +123,3 @@ test('reminders name the account, and an old account signed in elsewhere says to
   assert.match(plain.message, /打开插件点刷新图标再抓一次/);
 });
 
-test('the export lists every account, by its member number', () => {
-  const records = { a: hyatt('1111A'), b: hyatt('2222B') };
-  const csv = toCSV(records, TODAY).split('\r\n');
-  assert.match(csv[0], /^﻿?program,account,/);
-  assert.match(csv[1], /^World of Hyatt,尾号 1111A/);
-  assert.match(csv[2], /^World of Hyatt,尾号 2222B/);
-  assert.deepEqual(Object.keys(JSON.parse(toJSON(records, 'x'))), ['exportedAt', 'records']);
-});

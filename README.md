@@ -87,7 +87,7 @@ Each account shows this year's qualifying progress as bars with a tick per tier,
 
 ### Show only what you care about
 
-A card's **… › Choose what to show** lets you click any part of the card to turn it off or on: points, each balance, status progress, a quarter's progress, the award list (a row in it turns the part it belongs to). A small check at the part's left shows which are on, and nothing on the card moves. What you turn off stays in its place, faded, until you click **Done**; then it's off the card, the summary, the toolbar count, reminders and the CSV export. A page read only for what you turned off isn't opened at all (Delta, with its certificates off, is then read in a background tab instead of one in front); what it showed last is kept, so turning the part back on shows it at once, marked as old until the next refresh. Everything is shown until you turn it off. A Chase, BofA or Discover sign-in's cards are chosen together from the group's **…**, each card on its own: a Freedom Flex's 5% bar, a Sapphire Preferred's hotel credit.
+A card's **… › Choose what to show** lets you click any part of the card to turn it off or on: points, each balance, status progress, a quarter's progress, the award list (a row in it turns the part it belongs to). A small check at the part's left shows which are on, and nothing on the card moves. What you turn off stays in its place, faded, until you click **Done**; then it's off the card, the summary, the toolbar count and reminders. A page read only for what you turned off isn't opened at all (Delta, with its certificates off, is then read in a background tab instead of one in front); what it showed last is kept, so turning the part back on shows it at once, marked as old until the next refresh. Everything is shown until you turn it off. A Chase, BofA or Discover sign-in's cards are chosen together from the group's **…**, each card on its own: a Freedom Flex's 5% bar, a Sapphire Preferred's hotel credit.
 
 <table>
   <tr>
@@ -112,7 +112,7 @@ A card's **… › Choose what to show** lets you click any part of the card to 
 
 ### Hide numbers before you share
 
-The eye icon hides what says who you are and what you hold: member numbers, balances and dollar amounts. Tiers, award names, dates and non-dollar progress stay, so a screenshot still makes sense. Exports made while it's on are masked too.
+The eye icon hides what says who you are and what you hold: member numbers, balances and dollar amounts. Tiers, award names, dates and non-dollar progress stay, so a screenshot still makes sense.
 
 ### Refreshes itself, mostly
 
@@ -136,7 +136,8 @@ Every six hours AwardOwl checks what's due, at 180, 60 and 7 days before by defa
 - Light, dark or system appearance.
 - Your own card order: drag a card's handle.
 - With more cards than fit on one screen, a row of their icons under the title bar goes to each one; a red dot marks a card with something expiring within 7 days.
-- Export everything as CSV or JSON.
+- The passport icon in the title bar opens the **Passport**: each account's years of status (base membership left out), and charts of points, status progress and balances over time; a value read wrong can be deleted in the table under its chart. History is kept from when AwardOwl was installed.
+- Back up everything to a file and restore it in another browser or after reinstalling (Settings › Data); into a browser that already has accounts, the two are merged.
 - A debug log with no personal data, ending with the structure of each page read (tags only, text reduced to its shape), to help fix a parser when a site changes.
 
 ## Privacy
@@ -174,7 +175,7 @@ sh scripts/screenshots.sh        # regenerate docs/images (needs the server abov
 | `src/popup/` | The popup: `popup.js`, shared state in `ui.js`, one `views/*.js` per part |
 | `src/lib/programs.js` | Every supported program and its rules |
 | `src/lib/<program>.js` | One parser per program |
-| `src/lib/` (others) | Merging reads, reminders, tiers, masking, dates, export, i18n, the debug log's whitelist |
+| `src/lib/` (others) | Merging reads, reminders, tiers, masking, dates, backup, i18n, the debug log's whitelist |
 | `test/`, `test-support/` | Tests, synthetic fixture pages, fake Chrome, jsdom helpers, a virtual clock |
 | `dev/` | The popup preview and browser pages that test `readPage()` |
 

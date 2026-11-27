@@ -318,7 +318,7 @@ test('a card gone from its Chase list stays with its sign-in, marked, and is nei
     const before = records;
     const saved = [];
     for (const record of chaseCardKeys(records, endings.map((ending) => card(ending, at)))) {
-      const applied = applyCapture(records, [], record);
+      const applied = applyCapture(records, {}, record);
       records = applied.records;
       saved.push(applied.saved.after.accountKey);
     }
@@ -375,8 +375,8 @@ test('only the selected Freedom Flex gets its quarterly tracker and keeps it on 
     const [flex, ...other] = read(meter);
     assert.deepEqual(flex.chaseQuarterlyProgress, { unit, value, capturedAt, quarter: '2026 Q4' });
     assert.ok(other.every((r) => !r.chaseQuarterlyProgress));
-    const { records } = applyCapture({}, [], flex);
-    const next = applyCapture(records, [], read(undefined)[0]);
+    const { records } = applyCapture({}, {}, flex);
+    const next = applyCapture(records, {}, read(undefined)[0]);
     assert.deepEqual(next.saved.after.chaseQuarterlyProgress, flex.chaseQuarterlyProgress);
   }
   assert.ok(read({ matches: ['$22/$75 earned'] }, '2468').every((r) => !r.chaseQuarterlyProgress));
@@ -406,7 +406,7 @@ test("a Freedom Flex's own home is read for that card alone, without the card li
     'nothing more to read after it');
   // It keeps its group: merged into the stored card, the other cards untouched.
   const stored = { ...flex, groupAt: '2026-11-22T11:59:00Z', chaseQuarterlyProgress: undefined, points: { balance: 1_000 } };
-  const { records } = applyCapture({ 'chase:0075': stored }, [], flex);
+  const { records } = applyCapture({ 'chase:0075': stored }, {}, flex);
   assert.equal(records['chase:0075'].groupAt, '2026-11-22T11:59:00Z');
   assert.equal(records['chase:0075'].points.balance, 1_250);
 });

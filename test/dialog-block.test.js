@@ -46,7 +46,7 @@ test('a blocked field the parse still filled is not reported', () => {
 });
 
 test('a blocked award list keeps the stored awards and updates the rest', () => {
-  const before = applyCapture({}, [], record({ awards: [award('a', '2027-01-10'), award('b', '2027-03-01')] }));
+  const before = applyCapture({}, {}, record({ awards: [award('a', '2027-01-10'), award('b', '2027-03-01')] }));
   const partial = record({
     points: { balance: 61000, lastActivity: '2026-11-15', expiresAt: null, expiresInferred: false },
     awards: [award('a', '2027-01-10')],
@@ -59,7 +59,7 @@ test('a blocked award list keeps the stored awards and updates the rest', () => 
   assert.equal(stripped.noAwards, false);
   assert.deepEqual(partial.awards.map((a) => a.id), ['a'], 'the input record is not changed');
 
-  const after = applyCapture(before.records, before.history, stripped).records['marriott:1234'];
+  const after = applyCapture(before.records, before.series, stripped).records['marriott:1234'];
   assert.deepEqual(after.awards.map((a) => a.id), ['a', 'b']);
   assert.equal(after.awardsCapturedAt, '2026-11-20T12:00:00.000Z');
   assert.equal(after.points.balance, 61000);

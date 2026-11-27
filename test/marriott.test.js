@@ -50,8 +50,8 @@ test('overview without the Awards panel keeps the stored awards', () => {
   assert.equal(res.record.points.expiresAt, '2028-03-03');
   assert.ok(res.record.warnings.some((w) => w.includes('Awards 面板')));
 
-  let state = applyCapture({}, [], parseMarriottPage({ html: fixture('marriott-overview.html'), url: OVERVIEW, capturedAt: CAPTURED_AT, today: TODAY }).record);
-  state = applyCapture(state.records, state.history, res.record);
+  let state = applyCapture({}, {}, parseMarriottPage({ html: fixture('marriott-overview.html'), url: OVERVIEW, capturedAt: CAPTURED_AT, today: TODAY }).record);
+  state = applyCapture(state.records, state.series, res.record);
   assert.equal(state.records['marriott:56789'].awards.length, 3);
 });
 
@@ -62,8 +62,8 @@ test('balance stays within its node and uses the live snapshot when present', ()
   assert.equal(parse(87250).points.balance, 87250);
   assert.equal(parse(0).points.balance, 0, 'a zero balance remains valid');
 
-  const previous = applyCapture({}, [], parse(87250));
-  const next = applyCapture(previous.records, previous.history, parse(null));
+  const previous = applyCapture({}, {}, parse(87250));
+  const next = applyCapture(previous.records, previous.series, parse(null));
   assert.equal(next.saved.after.points.balance, 87250, 'a missing reading keeps a saved balance');
   assert.ok(parse(null).warnings.includes('没读到积分余额。'));
 });
@@ -84,8 +84,8 @@ test('a signed-out or unrelated Marriott page is rejected', () => {
 
 test('a newer Marriott capture replaces the shown expiry even without a last-activity date', () => {
   const first = parseMarriottPage({ html: fixture('marriott-overview.html'), url: OVERVIEW, capturedAt: CAPTURED_AT, today: TODAY }).record;
-  let state = applyCapture({}, [], first);
-  state = applyCapture(state.records, state.history, {
+  let state = applyCapture({}, {}, first);
+  state = applyCapture(state.records, state.series, {
     ...first,
     capturedAt: '2026-12-01T12:00:00.000Z',
     points: { balance: 90000, lastActivity: null, expiresAt: '2028-11-30', expiresInferred: false },

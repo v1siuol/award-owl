@@ -4,8 +4,6 @@ import { test } from 'node:test';
 
 import { CATHAY, isCathaySummary, parseCathayPage } from '../src/lib/cathay.js';
 import { captureChanges } from '../src/lib/capture-changes.js';
-import { toCSV, toJSON } from '../src/lib/export.js';
-import { maskRecords } from '../src/lib/mask.js';
 import { pointsExpiryExempt, programById, programFor } from '../src/lib/programs.js';
 import { applyCapture, normalizeSettings } from '../src/lib/store.js';
 import { nextTierName, tierDeadline, tierGapText, tierTicks, tierTone } from '../src/lib/tiers.js';
@@ -69,12 +67,8 @@ test('the Status Points ladder runs Silver to Diamond Exec; the site shows no mi
   assert.match(program.pointsNote, /18 个月/);
 });
 
-test('Cathay miles and Status Points feed progress reporting and masked export', () => {
-  const first = applyCapture({}, [], parse(fixture.replace('<b>450</b>', '<b>300</b>')).record);
-  const second = applyCapture(first.records, first.history, parse().record);
+test('Cathay miles and Status Points feed progress reporting', () => {
+  const first = applyCapture({}, {}, parse(fixture.replace('<b>450</b>', '<b>300</b>')).record);
+  const second = applyCapture(first.records, first.series, parse().record);
   assert.ok(captureChanges(second.saved, today, settings).some((message) => /Status Points 300 → 450/.test(message)));
-  const csv = toCSV(second.records, today);
-  assert.match(csv, /Cathay Asia Miles,尾号 23456,Cathay Gold,123456,,/);
-  assert.match(csv, /2026 450 Status Points/);
-  assert.doesNotMatch(toJSON(maskRecords(second.records), capturedAt), /23456|123456|1700123456/);
 });

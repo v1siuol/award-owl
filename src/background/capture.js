@@ -157,7 +157,7 @@ async function captureOnce(tabId, source, deadline,
     if (canSave && !(await canSave())) return { ok: false, reason: 'cancelled' };
     checkCaptureDeadline(deadline);
     if (!canSyncProgram(state.settings, program.id)) return syncDisabled(program);
-    let { records, history } = state;
+    let { records, series } = state;
     // A read without the member number can't tell several stored accounts of the site apart: saving
     // it would write one person's data over another's (Bilt shows its number on one page only).
     // Signed in to add another account (another), it can't tell that one from the stored one either.
@@ -177,8 +177,8 @@ async function captureOnce(tabId, source, deadline,
       incoming = [{ ...incoming[0], accountKey: key, account: { ...incoming[0].account, memberSuffix: records[key].account.memberSuffix } }];
     }
     for (const record of incoming) {
-      const applied = applyCapture(records, history, record, overview, { another });
-      ({ records, history } = applied);
+      const applied = applyCapture(records, series, record, overview, { another });
+      ({ records, series } = applied);
       saves.push(applied.saved);
     }
     // A Chase list read is the whole list: a card of this sign-in it no longer shows is marked.
@@ -200,7 +200,7 @@ async function captureOnce(tabId, source, deadline,
       ...(accounts.length && { signedInAccounts: accounts }),
     };
     const autoRefresh = Object.keys(patch).length && { ...state.auto, [program.id]: { ...status, ...patch } };
-    await chrome.storage.local.set({ records, history, ...(autoRefresh && { autoRefresh }) });
+    await chrome.storage.local.set({ records, series, ...(autoRefresh && { autoRefresh }) });
     // Signed in elsewhere and read some other way (a visit, one-click): the wait for it is over.
     if (source !== 'login-resume' && await endLoginWait(program.id, accounts)) {
       logEvent('login.wait', { program: program.id, phase: 'ended', reason: 'read' });

@@ -48,16 +48,16 @@ test('Hyatt Account Overview gives this year\'s nights and base points, not the 
 
 test('an overview capture adds nights without touching the stored awards', () => {
   const awards = parseHyattPage({ html: fixture('hyatt-awards.html'), url: HYATT.awardsUrl, capturedAt: CAPTURED_AT, today: TODAY }).record;
-  let state = applyCapture({}, [], awards);
+  let state = applyCapture({}, {}, awards);
   const overview = parseHyattPage({ html: fixture('hyatt-overview.html'), url: HYATT.overviewUrl, capturedAt: CAPTURED_AT, today: TODAY }).record;
-  state = applyCapture(state.records, state.history, overview);
+  state = applyCapture(state.records, state.series, overview);
   const saved = state.records['hyatt:6789A'];
   assert.equal(saved.awards.length, awards.awards.length);
   assert.equal(saved.tierProgress.nights, 12);
   assert.deepEqual(captureChanges(state.saved, TODAY), [
     '2026 年房晚 12', '基础积分 3,100', '升 Explorist 还差 18 晚，或 46,900 基础积分（2026-12-31 截止）',
   ]);
-  const again = applyCapture(state.records, state.history, overview);
+  const again = applyCapture(state.records, state.series, overview);
   assert.deepEqual(captureChanges(again.saved, TODAY), [], 'unchanged nights are not reported');
 });
 
@@ -75,7 +75,7 @@ test('Marriott nights come from the "Stay N more nights" sentence, not the anima
   const none = parse('');
   assert.equal(none.tierProgress, undefined);
   assert.ok(none.warnings.some((w) => w.includes('房晚')));
-  const changes = captureChanges(applyCapture({}, [], res.record).saved, TODAY);
+  const changes = captureChanges(applyCapture({}, {}, res.record).saved, TODAY);
   assert.ok(changes.includes('2026 年房晚 27'));
   assert.ok(changes.includes('升 Platinum Elite 还差 23 晚（2026-12-31 截止）'));
 });
@@ -123,11 +123,11 @@ test('IHG Silver requires qualifying nights and higher tiers also accept qualify
 
 test('a partial qualifying snapshot keeps other same-year measures and resets them for a new year', () => {
   const record = { program: 'ihg', accountKey: 'ihg:1234', account: { memberSuffix: '1234' }, sourcePage: 'overview' };
-  const before = applyCapture({}, [], { ...record, tierProgress: { year: 2026, nights: 14, qualifyingPoints: 16330 } });
-  const partial = applyCapture(before.records, before.history,
+  const before = applyCapture({}, {}, { ...record, tierProgress: { year: 2026, nights: 14, qualifyingPoints: 16330 } });
+  const partial = applyCapture(before.records, before.series,
     { ...record, tierProgress: { year: 2026, nights: 15 }, capturedAt: '2026-11-22T12:00:00Z' });
   assert.equal(partial.saved.after.tierProgress.qualifyingPoints, 16330);
-  const newYear = applyCapture(partial.records, partial.history,
+  const newYear = applyCapture(partial.records, partial.series,
     { ...record, tierProgress: { year: 2027, nights: 0 }, capturedAt: '2027-01-01T12:00:00Z' });
   assert.equal(newYear.saved.after.tierProgress.qualifyingPoints, undefined);
 });

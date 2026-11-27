@@ -33,7 +33,7 @@ import { boa } from './boa.js';
 // Optional hooks, so shared code never asks which program it is looking at:
 // balances:       money or counts kept under record.credits besides the points balance; expiryNote:
 //                 { text, tip } under a non-zero balance whose expiry the site does not show
-//                 ({ key, label, changeLabel?, exportType, money?, entriesCoverBalance? }).
+//                 ({ key, label, changeLabel?, money?, entriesCoverBalance? }).
 // tracksPoints:   false for cards that only track quarterly cashback, with no points box.
 // creditParts:    keys under record.credits that are not balances but a part of the card the user
 //                 can turn off on its own (sections.js): Chase's hotel credit.
@@ -243,9 +243,9 @@ const united = {
   get balanceLabel() { return t(this.balanceWord); },
   pointsNeverExpire: true,
   balances: [
-    { key: 'travelBank', get label() { return t('TravelBank 总余额'); }, get changeLabel() { return t('TravelBank 余额'); }, exportType: 'travel-bank-balance',
+    { key: 'travelBank', get label() { return t('TravelBank 总余额'); }, get changeLabel() { return t('TravelBank 余额'); },
       money: true, entriesCoverBalance: true },
-    { key: 'plusPoints', label: 'PlusPoints', exportType: 'plus-points-balance' },
+    { key: 'plusPoints', label: 'PlusPoints' },
   ],
 };
 
@@ -318,7 +318,7 @@ const alaska = {
   signedIn: alaskaSignedIn,
   parse: parseAlaskaPage,
   pointsNeverExpire: true,
-  balances: [{ key: 'alaskaWallet', get label() { return t('Wallet 可用余额'); }, get changeLabel() { return t('Wallet 余额'); }, exportType: 'alaska-wallet-balance', money: true }],
+  balances: [{ key: 'alaskaWallet', get label() { return t('Wallet 可用余额'); }, get changeLabel() { return t('Wallet 余额'); }, money: true }],
 };
 
 // Points expire after 18 months without earning, redeeming, donating, transferring or converting,
@@ -457,7 +457,7 @@ const bilt = {
   tracksAwards: false,
   // Bilt Cash expires batch by batch, but bilt.com shows only the total: the card says where the
   // dates are (expiryNote) instead of reminding of none.
-  balances: [{ key: 'biltCash', label: 'Bilt Cash', exportType: 'bilt-cash-balance', money: true, expiryNote: {
+  balances: [{ key: 'biltCash', label: 'Bilt Cash', money: true, expiryNote: {
     get text() { return t('到期日在 App 里'); },
     get tip() { return t('Bilt Cash 每笔在获得后第 12 个月的月底到期。bilt.com 网页只显示总额，不列每笔的到期日（Bilt App 的 Wallet 里有），所以插件不提醒 Bilt Cash 到期，请在 App 里查看。'); },
   } }],
@@ -521,7 +521,7 @@ const discover = {
   readOptions: discoverReadOptions,
   signedIn: discoverSignedIn,
   parse: parseDiscoverPage,
-  balances: [{ key: 'discoverRewards', label: 'Discover Rewards', exportType: 'discover-rewards-balance', money: true }],
+  balances: [{ key: 'discoverRewards', label: 'Discover Rewards', money: true }],
   groupsCards: true,
   cardName: (record) => record.cardName ?? null,
   tracksAwards: false,

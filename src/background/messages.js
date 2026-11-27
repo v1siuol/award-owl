@@ -4,8 +4,9 @@
 import { todayISO } from '../lib/dates.js';
 import { CHASE } from '../lib/chase.js';
 import { formatLog, outlineEntries, settingsChanges } from '../lib/debug-log.js';
-import { toCSV, toJSON } from '../lib/export.js';
-import { maskRecords } from '../lib/mask.js';
+import { popupPrefs, readBackup, restoredState, toBackup } from '../lib/backup.js';
+import { withoutSpan } from '../lib/series.js';
+import { normalizeSettings } from '../lib/store.js';
 import { onPageVisit, syncVisitScript } from './auto.js';
 import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
 import { armLogin, cancelLogins, disarmLogin, pruneLogins, readLoginNow, startLogin } from './login-wait.js';
@@ -13,26 +14,48 @@ import { clearLog, logChange, logEvent, readLog, readPageOutlines } from './debu
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
 import { armOneClick, disarmOneClick, oneClick } from './one-click.js';
 import { clearStorage, dashboardData, exclusive, loadSettings, loadState, updateSettings } from './state.js';
-import { languageLoaded, languageSettled as settledLanguage, t } from '../lib/i18n.js';
+import { LANGUAGE_KEY, languageLoaded, languageSettled as settledLanguage, t } from '../lib/i18n.js';
 
 const SETTING_KEYS = ['reminderDays', 'staleDays', 'autoCapture', 'notifications'];
 // An account key from the popup ("hyatt:6789A"), or null.
 const expectedAccount = (msg) => (typeof msg.expect === 'string' && /^[a-z]+:[\w-]{1,40}$/i.test(msg.expect) ? msg.expect : null);
 
-async function exportData(format, masked = false) {
-  const { records: stored } = await loadState();
-  if (!Object.keys(stored).length) return { ok: false, error: t('还没有数据可以导出。') };
-  // "Hide numbers" mode in the popup: an export meant for sharing, without member numbers or amounts.
-  const records = masked ? maskRecords(stored) : stored;
-  const today = todayISO();
-  const csv = format === 'csv';
-  const body = csv ? toCSV(records, today) : toJSON(records);
+// The backup (lib/backup.js), always whole. popup: the popup's own preferences, for it to carry.
+async function exportBackup(popup = {}) {
+  const state = await loadState();
+  if (!Object.keys(state.records).length) return { ok: false, error: t('还没有数据可以导出。') };
+  const { [LANGUAGE_KEY]: language } = await chrome.storage.local.get(LANGUAGE_KEY);
+  const body = toBackup({ ...state, language, popup: popupPrefs(popup) });
   await chrome.downloads.download({
-    url: `data:${csv ? 'text/csv' : 'application/json'};charset=utf-8,${encodeURIComponent(body)}`,
-    filename: `award-owl-${today}${masked ? '-masked' : ''}.${csv ? 'csv' : 'json'}`,
+    url: `data:application/json;charset=utf-8,${encodeURIComponent(body)}`,
+    filename: `award-owl-backup-${todayISO()}.json`,
     saveAs: true,
   });
   return { ok: true };
+}
+
+// A backup the user picked (src/popup/import.js). preview: what restoring it would do, saving
+// nothing. The popup's preferences come back for the page to write, on a restore into an empty browser.
+async function importData(text, preview) {
+  if (typeof text !== 'string') return { ok: false, error: t('没能读取这个文件。') };
+  const read = readBackup(text);
+  if (!read.ok) return read;
+  return exclusive(async () => {
+    const state = await loadState();
+    const restored = restoredState(state, read.backup);
+    const { mode, added, updated, kept } = restored;
+    const summary = { ok: true, mode, added, updated, kept, accounts: Object.keys(read.backup.records).length,
+      localAccounts: Object.keys(state.records).length, exportedAt: read.backup.exportedAt };
+    if (preview) return summary;
+    await chrome.storage.local.set({
+      records: restored.records, series: restored.series, notified: restored.notified,
+      ...(restored.settings && { settings: normalizeSettings(restored.settings) }),
+      ...(restored.language && { [LANGUAGE_KEY]: restored.language }),
+    });
+    logEvent('data.import', { mode, added, updated, kept });
+    await runChecksUnlocked();
+    return { ...summary, ...(mode === 'replace' && { popup: restored.popup, language: restored.language }) };
+  });
 }
 
 // The setup the debug log's header describes; formatLog keeps only what passes its checks.
@@ -61,7 +84,27 @@ const handlers = {
   async dashboard() {
     return { ok: true, dashboard: await dashboardData() };
   },
-  exportData: (msg) => exportData(msg.format, msg.masked === true),
+  exportBackup: (msg) => exportBackup(msg.popup),
+  importData: (msg) => importData(msg.text, msg.preview === true),
+  // The passport page (src/popup/passport.js): the accounts and their history.
+  async passportData() {
+    const { records, series } = await loadState();
+    return { ok: true, records, series, today: todayISO() };
+  },
+  // The user deleting a value read wrong from an account's history (lib/series.js withoutSpan).
+  deleteSpan: (msg) =>
+    exclusive(async () => {
+      const { series } = await loadState();
+      const key = String(msg.accountKey || '');
+      if (!Object.hasOwn(series, key) || typeof msg.metric !== 'string' || typeof msg.from !== 'string') {
+        return { ok: false, error: t('没有这条记录。') };
+      }
+      const account = withoutSpan(series[key], msg.metric, msg.from);
+      if (account === series[key]) return { ok: false, error: t('没有这条记录。') };
+      await chrome.storage.local.set({ series: { ...series, [key]: account } });
+      logEvent('series.delete', { metric: msg.metric.startsWith('credit:') ? 'credit' : msg.metric });
+      return { ok: true };
+    }),
   // Before a permission prompt the popup arms what it is about to start (only one thing at a time),
   // and disarms when the prompt is refused or asks for something else.
   async armOneClick(msg) {
@@ -153,11 +196,15 @@ const handlers = {
   // Only the user deletes an account: a card's own record, or a Chase sign-in's cards (accountKeys).
   deleteAccounts: (msg) =>
     exclusive(async () => {
-      const { records } = await loadState();
+      const { records, series } = await loadState();
       const keys = Array.isArray(msg.accountKeys) ? msg.accountKeys.map(String).filter((key) => Object.hasOwn(records, key)) : [];
       const programs = [...new Set(keys.map((key) => records[key].program))];
-      for (const key of keys) delete records[key];
-      await chrome.storage.local.set({ records });
+      // Its history goes with it.
+      for (const key of keys) {
+        delete records[key];
+        delete series[key];
+      }
+      await chrome.storage.local.set({ records, series });
       for (const program of programs) logEvent('account.delete', { program, count: keys.filter((key) => key.startsWith(`${program}:`)).length });
       await runChecksUnlocked();
       return { ok: true };
@@ -198,8 +245,9 @@ const handlers = {
 
 export function onMessage(msg, sender, sendResponse) {
   if (sender.id !== chrome.runtime.id) return false;
-  // From a page (the visit script): a visit, nothing else; the reading goes on after the answer.
-  if (sender.tab) {
+  // From a site's page (the visit script): a visit, nothing else; the reading goes on after the answer.
+  // AwardOwl's own pages in a tab (the backup restore page) ask like the popup.
+  if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''))) {
     if (msg?.type === 'pageVisit' && sender.frameId === 0) languageLoaded().then(() => onPageVisit(sender.tab)).catch(() => {});
     sendResponse({ ok: true });
     return false;

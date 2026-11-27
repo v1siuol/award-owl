@@ -4,8 +4,6 @@ import { test } from 'node:test';
 
 import { ALASKA, alaskaReadOptions, isAlaskaWallet, parseAlaskaPage } from '../src/lib/alaska.js';
 import { captureChanges } from '../src/lib/capture-changes.js';
-import { toCSV, toJSON } from '../src/lib/export.js';
-import { maskRecords } from '../src/lib/mask.js';
 import { pointsExpiryExempt, programFor } from '../src/lib/programs.js';
 import { dueReminders } from '../src/lib/reminders.js';
 import { applyCapture, normalizeSettings } from '../src/lib/store.js';
@@ -74,10 +72,10 @@ test('wallet rows preserve balances and deadlines without saving payment or rede
 });
 
 test('only a fully loaded wallet replaces saved awards and an unconfirmed zero keeps the balance', () => {
-  const before = applyCapture({}, [], wallet().record);
+  const before = applyCapture({}, {}, wallet().record);
   const confirmed = wallet(emptyWallet).record;
   assert.equal(confirmed.noAwards, true);
-  const cleared = applyCapture(before.records, before.history, confirmed).saved.after;
+  const cleared = applyCapture(before.records, before.series, confirmed).saved.after;
   assert.deepEqual(cleared.awards, []);
   assert.equal(cleared.credits.alaskaWallet.balance.amount, 0);
   const truncated = wallet(fixture('wallet').replace('Showing 2/2', 'Showing 2/3')).record;
@@ -85,15 +83,15 @@ test('only a fully loaded wallet replaces saved awards and an unconfirmed zero k
   const missingDiscount = wallet(emptyWallet.replace('data-testid="no-discounts"', '')).record;
   for (const partial of [truncated, unresolved, missingDiscount]) {
     assert.equal(partial.sourcePage, 'overview');
-    const merged = applyCapture(before.records, before.history, partial).saved.after;
+    const merged = applyCapture(before.records, before.series, partial).saved.after;
     assert.deepEqual(merged.awards, before.saved.after.awards);
     if (partial === unresolved) assert.equal(merged.credits.alaskaWallet.balance.amount, 230);
   }
 });
 
 test('Alaska progress and dated wallet entries appear in reminders, change summaries and exports', () => {
-  const initial = applyCapture({}, [], overview());
-  const { records, saved } = applyCapture(initial.records, initial.history, wallet().record);
+  const initial = applyCapture({}, {}, overview());
+  const { records, saved } = applyCapture(initial.records, initial.series, wallet().record);
   assert.equal(saved.after.points.balance, 18740);
   assert.equal(saved.after.tierProgress.statusPoints, 12500);
   assert.ok(captureChanges(initial.saved, today, settings).some((line) => /12,500 Status Points|Status Points 12,500/.test(line)));
@@ -101,7 +99,4 @@ test('Alaska progress and dated wallet entries appear in reminders, change summa
   const { notifications } = dueReminders({ records, settings, today });
   assert.ok(notifications.some(({ message }) => /Wallet Credit \$180\.00.*2027-01-15/.test(message)));
   assert.ok(notifications.some(({ message }) => /Companion Fare.*2027-02-04/.test(message)));
-  assert.match(toCSV(records, today), /12500 Status Points/);
-  assert.match(toCSV(records, today), /Wallet 可用余额 \$230\.00/);
-  assert.doesNotMatch(toJSON(maskRecords(records), capturedAt), /45678|18740|"amount": 230|"amount": 180|PRIVATE/);
 });
