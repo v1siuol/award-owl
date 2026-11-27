@@ -26,7 +26,7 @@ const BRANDS = {
 };
 
 // chrome-extension://<id>/_favicon/?pageUrl=…; null where there is no extension (the preview).
-function faviconUrl(pageUrl, size) {
+export function faviconUrl(pageUrl, size) {
   const base = globalThis.chrome?.runtime?.getURL?.('/_favicon/');
   return base ? `${base}?pageUrl=${encodeURIComponent(pageUrl)}&size=${size}` : null;
 }
@@ -36,9 +36,12 @@ function faviconUrl(pageUrl, size) {
 // a moment before the favicon, a flicker across every icon.
 const loadedIcons = new Set();
 
+// A program's tile colour and initials (the share image draws its icons itself).
+export const brandOf = (programId) => BRANDS[programId] || { color: '#8e8e93', initials: (programById(programId)?.name || '?').slice(0, 1) };
+
 export function brandIcon(programId, size = 24) {
   const program = programById(programId);
-  const brand = BRANDS[programId] || { color: '#8e8e93', initials: (program?.name || '?').slice(0, 1) };
+  const brand = brandOf(programId);
   const src = program && faviconUrl(program.openUrl, size * 2);
   const tile = h('span', {
     class: `brand-icon${brand.initials.length > 2 ? ' long' : ''}${src && loadedIcons.has(src) ? ' has-favicon' : ''}`, 'aria-hidden': 'true',

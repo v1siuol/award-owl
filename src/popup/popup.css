@@ -650,10 +650,13 @@ body.page.wide { max-width: 760px; }
 .passport-card .group-note { padding: 6px 0; }
 .account-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .status-tiers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.range-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 var(--row-x); }
+/* A section's head: its title on the left, what it is shown by on the right (wrapping under it when
+   narrow). */
+body.page .group-head { flex-wrap: wrap; align-items: center; row-gap: 6px; }
+.head-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.page-title { display: inline-flex; align-items: center; gap: 10px; }
 .custom-range { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .custom-range input { font: inherit; color: var(--text); background: var(--fill); border: 0; border-radius: var(--radius-inner); padding: 3px 6px; }
-.metric-tabs { align-self: flex-start; flex-wrap: wrap; }
 
 .chart { position: relative; }
 .trend { display: block; overflow: visible; }
@@ -679,3 +682,18 @@ body.page.wide { max-width: 760px; }
 .span-table td.num { font-variant-numeric: tabular-nums; }
 .span-table td.actions { text-align: right; }
 .span-table tr.picked td { background: var(--accent-tint); }
+
+/* The share image's sheet (passport-share.js): the image, copy, save. */
+.share-sheet { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: rgb(0 0 0 / 0.4); }
+.share-panel { display: flex; flex-direction: column; gap: 12px; max-width: 600px; max-height: 100%; padding: 16px;
+  border-radius: var(--radius-group); background: var(--surface); }
+/* At its own size where it fits (the image is drawn at twice that, sharp on a 2x screen), else
+   smaller to the window's height rather than scroll. */
+.share-panel img { align-self: center; width: 560px; max-width: 100%; height: auto; max-height: calc(100vh - 160px); object-fit: contain;
+  min-height: 0; border-radius: 10px;
+  box-shadow: 0 0 0 0.5px var(--separator); }
+.share-actions { display: flex; gap: 8px; }
+.share-actions > * { flex: 1; }
+.share-actions .button-like { display: inline-flex; align-items: center; justify-content: center; padding: 6px 12px; border-radius: 10px;
+  background: var(--fill); color: var(--text); text-decoration: none; font-weight: 500; }

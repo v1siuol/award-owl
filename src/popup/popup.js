@@ -61,7 +61,7 @@ function headerView() {
         'aria-label': ui.masked ? t('显示数字') : t('隐藏数字'),
       }, icon(ui.masked ? 'eye-off' : 'eye')),
       // The passport: the history of every account, once there is one.
-      ui.dashboard?.accounts.length ? h('button', { type: 'button', class: 'ghost icon-button', 'aria-label': t('会籍护照'), 'data-tip': t('会籍护照'),
+      ui.dashboard?.accounts.length ? h('button', { type: 'button', class: 'ghost icon-button', 'aria-label': t('护照'), 'data-tip': t('护照'),
         onclick: openPassport }, icon('passport')) : null,
       h('button', { type: 'button', class: 'ghost icon-button nav-settings', 'aria-label': t('设置'), onclick: () => go('settings') }, icon('gear')),
     ),

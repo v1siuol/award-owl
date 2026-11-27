@@ -60,6 +60,8 @@ const ICONS = {
   ],
   copy: [['rect', { x: 8, y: 8, width: 13, height: 13, rx: 2 }], ['path', { d: 'M5 16H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1' }]],
   check: [['path', { d: 'M20 6 9 17l-5-5' }]],
+  // Share: an arrow up out of a tray.
+  share: [['path', { d: 'M12 3v12' }], ['path', { d: 'm8 7 4-4 4 4' }], ['path', { d: 'M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2' }]],
   // The passport: a booklet with a globe.
   passport: [['rect', { x: 5, y: 2, width: 14, height: 20, rx: 2 }], ['circle', { cx: 12, cy: 10, r: 3 }], ['path', { d: 'M9 17h6' }]],
   close: [['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]],

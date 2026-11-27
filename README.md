@@ -136,7 +136,7 @@ Every six hours AwardOwl checks what's due, at 180, 60 and 7 days before by defa
 - Light, dark or system appearance.
 - Your own card order: drag a card's handle.
 - With more cards than fit on one screen, a row of their icons under the title bar goes to each one; a red dot marks a card with something expiring within 7 days.
-- The passport icon in the title bar opens the **Passport**: each account's years of status (base membership left out), and charts of points, status progress and balances over time; a value read wrong can be deleted in the table under its chart. History is kept from when AwardOwl was installed.
+- The passport icon in the title bar opens the **Passport**: each account's years of status (base membership left out), and charts of points, status progress and balances over time; a value read wrong can be deleted in the table under its chart, and a year's status makes an image to copy or save (no member numbers or balances in it). History is kept from when AwardOwl was installed.
 - Back up everything to a file and restore it in another browser or after reinstalling (Settings › Data); into a browser that already has accounts, the two are merged.
 - A debug log with no personal data, ending with the structure of each page read (tags only, text reduced to its shape), to help fix a parser when a site changes.
 

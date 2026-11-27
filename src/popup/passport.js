@@ -1,6 +1,7 @@
-// The passport, in a tab of its own (the popup is too narrow for a chart): each account's history
-// (lib/series.js) as the years of its status above the base, and a chart per number with the reads
-// behind it, where a value read wrong can be deleted. One date range scopes every chart.
+// The passport (护照), in a tab of its own (the popup is too narrow for a chart): each account's
+// history (lib/series.js) as the years of its status above the base, and a chart per number with
+// the reads behind it, where a value read wrong can be deleted. One date range scopes every chart.
+// Every section has its title on the left and what it is shown by on the right.
 
 import { savedLanguagePref, t } from '../lib/i18n.js';
 import { MEMBER_MASK, memberText } from '../lib/mask.js';
@@ -9,9 +10,11 @@ import { programById } from '../lib/programs.js';
 import { tierTone } from '../lib/tiers.js';
 import { h, icon } from './dom.js';
 import { spanDates, trendChart, valueText } from './passport-chart.js';
+import { statusImage } from './passport-share.js';
 import { applyLanguage, applyTheme, readPref, savedOrder, savedTheme, send, writePref } from './ui.js';
 import { brandIcon } from './views/brand.js';
 
+const OWL = new URL('../../icons/icon-128.png', import.meta.url).href;
 const RANGE_LABELS = { '3m': '近 3 个月', '1y': '近 1 年', all: '全部', custom: '自定义' };
 
 const app = document.getElementById('app');
@@ -61,12 +64,16 @@ function statusView(accounts) {
   }
   const thisYear = Number(page.data.today.slice(0, 4));
   const year = years.includes(page.statusYear) ? page.statusYear : years.includes(thisYear) ? thisYear : years[0];
-  const rows = byAccount.flatMap(({ record, years: list }) => {
+  const held = byAccount.flatMap(({ record, years: list }) => {
     const tiers = list.find((entry) => entry.year === year)?.tiers;
-    return tiers ? h('div', { class: 'list-row status-row' },
-      h('span', { class: 'account-name' }, brandIcon(record.program, 20), accountName(record)),
-      h('span', { class: 'status-tiers' }, tiers.map(tierChip))) : [];
+    return tiers ? [{ record, tiers }] : [];
   });
+  const rows = held.map(({ record, tiers }) => h('div', { class: 'list-row status-row' },
+    h('span', { class: 'account-name' }, brandIcon(record.program, 20), accountName(record)),
+    h('span', { class: 'status-tiers' }, tiers.map(tierChip))));
+  // The image names each program only: no member number, whoever looks at it.
+  const share = () => openShare(year, held.map(({ record, tiers }) => ({ programId: record.program,
+    name: record.programName || programById(record.program)?.name || record.program, tiers })));
   const pick = (picked) => {
     page.statusYear = picked;
     draw();
@@ -74,11 +81,48 @@ function statusView(accounts) {
   return h('section', { class: 'group' },
     h('div', { class: 'group-head' },
       h('h2', { class: 'group-title' }, t('会籍')),
-      h('div', { class: 'segmented', role: 'group', 'aria-label': t('年份') }, [...years].reverse().map((option) =>
-        h('button', { type: 'button', 'aria-pressed': String(option === year), onclick: () => pick(option) }, option)))),
+      h('div', { class: 'head-controls' },
+        h('div', { class: 'segmented', role: 'group', 'aria-label': t('年份') }, [...years].reverse().map((option) =>
+          h('button', { type: 'button', 'aria-pressed': String(option === year), onclick: () => pick(option) }, option))),
+        h('button', { type: 'button', class: 'ghost icon-button', 'aria-label': t('生成 {year} 年会籍图片', { year }),
+          'data-tip': t('生成 {year} 年会籍图片', { year }), onclick: share }, icon('share')))),
     h('div', { class: 'card' }, rows));
 }
 
+// The image of a year's status (passport-share.js) over the page, to copy or save.
+async function openShare(year, rows) {
+  const blob = await statusImage({ year, rows });
+  const url = URL.createObjectURL(blob);
+  const note = h('p', { class: 'group-note', role: 'status' });
+  const close = () => {
+    sheet.remove();
+    URL.revokeObjectURL(url);
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (event) => { if (event.key === 'Escape') close(); };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      note.textContent = t('已复制图片。');
+    } catch {
+      note.textContent = t('没能复制，可以保存后再分享。');
+    }
+  };
+  const sheet = h('div', { class: 'share-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('分享图片'),
+    onclick: (event) => { if (event.target === sheet) close(); } },
+    h('div', { class: 'share-panel' },
+      h('img', { src: url, alt: t('{year} 年会籍', { year }) }),
+      h('div', { class: 'share-actions' },
+        h('button', { type: 'button', class: 'primary', onclick: copy }, t('复制图片')),
+        h('a', { class: 'button-like', href: url, download: `awardowl-status-${year}.png` }, t('保存')),
+        h('button', { type: 'button', class: 'button-like', onclick: close }, t('关闭'))),
+      note));
+  document.addEventListener('keydown', onKey);
+  document.body.append(sheet);
+  sheet.querySelector('button.primary').focus();
+}
+
+// The charts' section: its title, and the range every chart below shows on the right.
 function rangeView() {
   const pick = (range) => {
     page.range = range;
@@ -89,10 +133,13 @@ function rangeView() {
   const date = (end) => h('input', { type: 'date', value: page.custom?.[end] ?? '', max: page.data.today,
     'aria-label': end === 'from' ? t('开始日期') : t('结束日期'),
     onchange: (event) => { page.custom = { ...page.custom, [end]: event.target.value }; draw(); } });
-  return h('div', { class: 'range-row' },
-    h('div', { class: 'segmented', role: 'group', 'aria-label': t('时间范围') }, [...RANGES, 'custom'].map((range) =>
-      h('button', { type: 'button', 'aria-pressed': String(page.range === range), onclick: () => pick(range) }, t(RANGE_LABELS[range])))),
-    page.range === 'custom' ? h('span', { class: 'custom-range' }, date('from'), '–', date('to')) : null);
+  return h('div', { class: 'group' },
+    h('div', { class: 'group-head' },
+      h('h2', { class: 'group-title' }, t('趋势')),
+      h('div', { class: 'head-controls' },
+        page.range === 'custom' ? h('span', { class: 'custom-range' }, date('from'), '–', date('to')) : null,
+        h('div', { class: 'segmented', role: 'group', 'aria-label': t('时间范围') }, [...RANGES, 'custom'].map((range) =>
+          h('button', { type: 'button', 'aria-pressed': String(page.range === range), onclick: () => pick(range) }, t(RANGE_LABELS[range])))))));
 }
 
 async function deleteSpan(record, metric, span) {
@@ -136,10 +183,11 @@ function accountView(record, range, width) {
     draw();
   };
   return h('section', { class: 'group' },
-    h('div', { class: 'group-head' }, h('h2', { class: 'group-title account-name' }, brandIcon(record.program, 18), accountName(record))),
+    h('div', { class: 'group-head' },
+      h('h2', { class: 'group-title account-name' }, brandIcon(record.program, 18), accountName(record)),
+      metrics.length > 1 ? h('div', { class: 'segmented', role: 'group', 'aria-label': t('数字') }, metrics.map(({ metric, label }) =>
+        h('button', { type: 'button', 'aria-pressed': String(metric === chosen.metric), onclick: () => choose(metric) }, label))) : null),
     h('div', { class: 'passport-card' },
-      metrics.length > 1 ? h('div', { class: 'segmented metric-tabs', role: 'group', 'aria-label': t('数字') }, metrics.map(({ metric, label }) =>
-        h('button', { type: 'button', 'aria-pressed': String(metric === chosen.metric), onclick: () => choose(metric) }, label))) : null,
       spans.length
         ? trendChart({ metric: chosen, spans, range, width, masked: page.masked, onPick,
           selected: page.picked?.key === record.accountKey && page.picked.metric === chosen.metric ? page.picked.from : null })
@@ -149,7 +197,7 @@ function accountView(record, range, width) {
 
 function draw() {
   const header = h('header', { class: 'passport-head' },
-    h('h1', { class: 'page-title' }, t('会籍护照')),
+    h('h1', { class: 'page-title' }, h('img', { src: OWL, alt: '', width: 28, height: 28 }), t('护照')),
     h('button', { type: 'button', class: `ghost icon-button${page.masked ? ' on' : ''}`, 'aria-pressed': String(page.masked),
       'aria-label': page.masked ? t('显示数字') : t('隐藏数字'),
       onclick: () => { page.masked = !page.masked; writePref('masked', page.masked ? '1' : '0'); draw(); } }, icon(page.masked ? 'eye-off' : 'eye')));
@@ -178,6 +226,6 @@ window.addEventListener('resize', () => {
 
 applyTheme(savedTheme());
 applyLanguage(await savedLanguagePref());
-document.title = `AwardOwl · ${t('会籍护照')}`;
+document.title = `AwardOwl · ${t('护照')}`;
 await load();
 draw();
