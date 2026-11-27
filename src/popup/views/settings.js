@@ -189,9 +189,12 @@ export function settingsView() {
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('csv', 'data') }, t('导出 {format}', { format: 'CSV' }) + masked),
       h('button', { type: 'button', class: 'list-row row-button', onclick: () => exportAs('json', 'data') }, t('导出 {format}', { format: 'JSON' }) + masked),
       h('button', { type: 'button', class: 'list-row row-button destructive', onclick: () => clearAll('data') }, t('清空所有数据'))),
-    // Where the code is: the README, the privacy policy and issues.
-    group({},
-      h('button', { type: 'button', class: 'list-row row-button', onclick: () => chrome.tabs.create({ url: REPO_URL }) },
-        'GitHub', h('span', { class: 'row-value' }, REPO_URL.replace('https://github.com/', '')))),
+    // A closing line rather than a row: the version, for a bug report, and where the code is (the
+    // README, the privacy policy and issues). Neither is a setting. It stays in English in either
+    // language, a colophon like the name and GitHub beside it.
+    h('footer', { class: 'settings-footer' },
+      `AwardOwl ${chrome.runtime.getManifest?.().version ?? ''}`.trim(), ' · ',
+      'Made with ', h('span', { class: 'heart' }, '♥'), ' · ',
+      h('button', { type: 'button', class: 'link quiet', onclick: () => chrome.tabs.create({ url: REPO_URL }) }, 'GitHub')),
   );
 }

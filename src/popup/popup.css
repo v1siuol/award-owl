@@ -135,8 +135,8 @@ button.nav-back svg { width: 20px; height: 20px; stroke-width: 2.5; margin-right
 .top-actions { gap: 2px; }
 .top:has(.card-index) { flex-wrap: wrap; }
 /* The cards' icons, a click each to its card (views/card-index.js): a second line of the title bar.
-   It reaches 3px into the bar's padding on each side, so all fifteen sites fit on it (24px each in
-   362px); the basis says so, since a flex item's margins do not widen it. More cards wrap. */
+   It reaches 3px into the bar's padding on each side, so fifteen icons fit on a line (24px each in
+   362px); the basis says so, since a flex item's margins do not widen it. More wrap to the next. */
 .card-index { flex-basis: calc(100% + 6px); display: flex; flex-wrap: wrap; margin: 8px -3px 0; }
 button.card-index-item { position: relative; display: inline-flex; padding: 2px; border-radius: 7px; }
 button.card-index-item:hover { background: var(--fill-strong); }
@@ -351,6 +351,10 @@ button.expiry-summary-item:hover { background: var(--fill); }
 }
 .list-row > .row { gap: 16px; }
 .settings-actions { display: flex; gap: 8px; }
+/* The closing line: the version, made with ♥, GitHub. Quiet, like a page's colophon. */
+.settings-footer { margin: -4px 0 4px; font-size: 12px; color: var(--muted); text-align: center; }
+.settings-footer button.link { font-size: inherit; }
+.settings-footer .heart { color: var(--critical); }
 .settings-actions button.primary { flex: 1; }
 .settings-actions button.danger { border-radius: 10px; padding-inline: 14px; }
 .debug-log {

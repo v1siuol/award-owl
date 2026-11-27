@@ -54,6 +54,7 @@ import { htmlElements, htmlToLines } from '../src/lib/text.js';
 import { UNITED } from '../src/lib/united.js';
 
 const params = new URLSearchParams(location.search);
+const manifest = await (await fetch('../manifest.json')).json();
 // The popup's own preferences, set before it loads (for screenshots: docs/images).
 if (params.get('theme')) localStorage.setItem('theme', params.get('theme'));
 if (params.get('masked')) localStorage.setItem('masked', params.get('masked') === '1' ? '1' : '0');
@@ -389,7 +390,7 @@ const handlers = {
 const local = params.get('lang') ? { language: params.get('lang') } : {};
 
 globalThis.chrome = {
-  runtime: { sendMessage: async (msg) => handlers[msg.type](msg) },
+  runtime: { sendMessage: async (msg) => handlers[msg.type](msg), getManifest: () => manifest },
   i18n: { getUILanguage: () => navigator.language },
   storage: {
     local: {
