@@ -4,7 +4,6 @@
 // ui.js keeps the shared state, preferences and formatting; views call render() after a change.
 // actions.js sends requests to the background; dom.js builds elements; views/*.js one part each.
 
-import { CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { progressStatus } from '../lib/one-click-status.js';
 import { syncablePrograms } from '../lib/programs.js';
@@ -73,7 +72,7 @@ setRenderer(() => {
   hideTip();
   const status = statusForDisplay();
   const result = ui.page === 'main' && status ? statusView(status) : null;
-  const hasSignInAction = status?.actions?.some(({ type }) => type === 'login' || type === 'chase-login');
+  const hasSignInAction = status?.actions?.some(({ type }) => type === 'login');
   const lead = ui.page === 'main' ? nextStepViews(result, hasSignInAction) : [];
   const onboardingLogin = Boolean(result && lead[0] === result);
   // Settings report under the group that was used (ui.notice); the status box is the main page's.
@@ -94,8 +93,6 @@ setRenderer(() => {
 // opened while a run (from this popup, a closed one, or the schedule) is going.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'session') return;
-  const login = changes[CHASE_LOGIN_KEY];
-  if (login) ui.chaseLogin = login.newValue;
   const waits = changes[LOGIN_WAIT_KEY];
   if (waits) ui.loginWaits = waits.newValue ?? null;
   const progress = changes.progress?.newValue;
@@ -115,7 +112,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     ui.busy = false;
     ui.status = { kind: 'warn', text: t('抓取被中断，请再点一次右上角的刷新。') };
     refresh().catch((err) => { showError(err); render(); });
-  } else if (login || waits) {
+  } else if (waits) {
     render();
   }
 });
@@ -124,9 +121,8 @@ async function init() {
   // A run may be going, or may have finished while no popup was open.
   // The language first: everything below is worded in it.
   applyLanguage(await savedLanguagePref());
-  const { progress, lastOneClick, [CHASE_LOGIN_KEY]: chaseLogin, [LOGIN_WAIT_KEY]: loginWaits } = await chrome.storage.session
-    .get(['progress', 'lastOneClick', CHASE_LOGIN_KEY, LOGIN_WAIT_KEY]).catch(() => ({}));
-  ui.chaseLogin = chaseLogin;
+  const { progress, lastOneClick, [LOGIN_WAIT_KEY]: loginWaits } = await chrome.storage.session
+    .get(['progress', 'lastOneClick', LOGIN_WAIT_KEY]).catch(() => ({}));
   ui.loginWaits = loginWaits ?? null;
   // Whether the user is already on the tab a sign-in waits on ("回到 …" would do nothing there).
   ui.activeTabId = (await chrome.tabs?.query?.({ active: true, currentWindow: true }).catch(() => []))?.[0]?.id ?? null;

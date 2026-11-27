@@ -86,7 +86,7 @@ export function sitePath(value) {
 const entry = oneOf('toolbar', 'setup', 'account', 'hint', 'regrant');
 const EVENTS = {
   'run.join': { program, source: code, running: code },
-  // A wait for the user to sign in (login-wait.js, chase-login.js): started, aimed at another account,
+  // A wait for the user to sign in (login-wait.js): started, aimed at another account,
   // the sign-out it waits for first seen (signed-out), another of the user's accounts read instead
   // (other-account), and how it ended: read (with the changes it found), read-failed (the read
   // after the sign-in did not work: its run.end says why), expired, tab-closed, blocked (the site

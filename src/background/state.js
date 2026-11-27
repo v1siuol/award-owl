@@ -2,7 +2,6 @@
 // `exclusive`, one at a time.
 
 import { todayISO } from '../lib/dates.js';
-import { CHASE, CHASE_LOGIN_ALARM, CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { LOGIN_WAIT_ALARM, LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { normalizeMemberAccount } from '../lib/member-suffix.js';
 import { readWanted } from '../lib/signed-in.js';
@@ -68,7 +67,7 @@ export const clearStorage = () => exclusive(async () => {
 export const hasHostPermission = (origins) => chrome.permissions.contains({ origins });
 
 // Why the program can't be read now, in the user's words, or null when it can: a sign-in wait
-// (login-wait.js, chase-login.js) neither starts nor goes on then.
+// (login-wait.js) neither starts nor goes on then.
 export async function readBlocker(program) {
   if (!canSyncProgram(await loadSettings(), program.id)) return t('请先在「设置 › 网站」开启 {name}。', { name: program.name });
   if (!(await hasHostPermission(program.origins))) return t('请授予读取 {site} 的权限。', { site: program.site });
@@ -108,13 +107,6 @@ export async function dashboardData() {
 // signed in (another) is over only when the read got that: `accounts` are the keys it got. Call
 // inside `exclusive`. True when it ended a wait.
 export async function endLoginWait(programId, accounts = []) {
-  if (programId === CHASE.id) {
-    const { [CHASE_LOGIN_KEY]: pending } = await chrome.storage.session.get(CHASE_LOGIN_KEY);
-    if (pending?.status !== 'waiting' || !readWanted(accounts, pending)) return false;
-    await chrome.storage.session.set({ [CHASE_LOGIN_KEY]: null });
-    await chrome.alarms.clear(CHASE_LOGIN_ALARM);
-    return true;
-  }
   const { [LOGIN_WAIT_KEY]: waits } = await chrome.storage.session.get(LOGIN_WAIT_KEY);
   if (!waits?.[programId] || !readWanted(accounts, waits[programId])) return false;
   delete waits[programId];

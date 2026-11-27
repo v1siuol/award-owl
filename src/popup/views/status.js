@@ -1,7 +1,7 @@
 // The result box: a run's outcome, a save that failed, a permission that was refused.
 
 import { liveWait } from '../../lib/login-wait.js';
-import { regrant, startChaseLogin, startLogin } from '../actions.js';
+import { regrant, startLogin } from '../actions.js';
 import { h } from '../dom.js';
 import { render, shownText, ui } from '../ui.js';
 import { t } from '../../lib/i18n.js';
@@ -16,10 +16,10 @@ function closeStatus() {
 
 export function statusView(s) {
   const running = s.progress != null;
-  const waiting = ui.chaseLogin?.status === 'waiting' && ui.chaseLogin.expiresAt > Date.now();
-  if (waiting && s.details?.length === 1 && s.actions?.[0]?.type === 'chase-login') return null;
   // A site already open for signing in keeps its button, marked: it brings that tab back.
-  const isWaiting = (a) => (a.type === 'chase-login' && waiting) || (a.type === 'login' && liveWait(ui.loginWaits?.[a.programId]));
+  const isWaiting = (a) => a.type === 'login' && liveWait(ui.loginWaits?.[a.programId]);
+  // A result that only says to sign in, while that sign-in is going: the line above says it already.
+  if (s.details?.length === 1 && s.actions?.length === 1 && isWaiting(s.actions[0])) return null;
   const actions = s.actions?.map((a) => (isWaiting(a) ? { ...a, label: `${a.label}${t('（等待中）')}` } : a));
   const notes = [...new Set((actions || []).map((a) => a.detail).filter(Boolean))];
   // A program's name in bold, then what happened to it; plain lines as they are.
@@ -45,7 +45,7 @@ export function statusView(s) {
     actions?.length
       ? h('div', { class: 'status-actions' }, notes.map((note) => h('p', { class: 'muted small' }, note)),
         h('div', { class: 'row' }, actions.map((a) => h('button', { class: 'secondary small',
-          onclick: () => (a.type === 'chase-login' ? startChaseLogin(false, a.expect ?? null) : a.type === 'login' ? startLogin(a.programId, false, a.expect ?? null)
+          onclick: () => (a.type === 'login' ? startLogin(a.programId, false, a.expect ?? null)
             : a.type === 'regrant' ? regrant(a.programIds) : chrome.tabs.create({ url: a.url })) }, a.label))))
       : null,
   );

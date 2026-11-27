@@ -2,10 +2,9 @@
 // refresh, or one status line with at most one action (see lib/next-step.js for the order).
 
 import { loginText, nextStep } from '../../lib/next-step.js';
-import { CHASE } from '../../lib/chase.js';
 import { liveWaits } from '../../lib/login-wait.js';
 import { canSyncProgram, programById, selectedPrograms } from '../../lib/programs.js';
-import { grantPermission, oneClick, startChaseLogin, startLogin } from '../actions.js';
+import { grantPermission, oneClick, startLogin } from '../actions.js';
 import { reportHint } from '../diagnostics.js';
 import { group, h } from '../dom.js';
 import { memberText } from '../../lib/mask.js';
@@ -34,11 +33,13 @@ async function readLoginNow(programId) {
 export const act = (action, entry = 'account') => {
   if (action.type === 'one-click') return oneClick(action.programIds, entry);
   if (action.type === 'open') return chrome.tabs.create({ url: action.url });
-  if (action.type === 'chase-login') return startChaseLogin(false, action.expect ?? null, action.another === true);
-  if (action.type === 'chase-current-page') return startChaseLogin(true);
   if (action.type === 'grant') return grantPermission(action.programs);
   if (action.type === 'login') return startLogin(action.programId, false, action.expect ?? null, action.another === true);
-  if (action.type === 'login-read-now') return readLoginNow(action.programId);
+  // A program that reads the sign-in tab reads the tab in front: with the permission asked for in
+  // this click if need be, and the time so far shown (startLogin).
+  if (action.type === 'login-read-now') {
+    return programById(action.programId)?.signInTab ? startLogin(action.programId, true) : readLoginNow(action.programId);
+  }
   return null;
 };
 
@@ -73,7 +74,7 @@ function statusLine(step) {
       // A read still going finishes in the background without saving; the box stops waiting for it.
       if (ui.status?.reading) ui.status = { kind: 'warn', text: t('已取消等待。') };
       try {
-        const result = await send({ type: step.cancel || 'cancelChaseLogin' });
+        const result = await send({ type: 'cancelLogins' });
         if (!result?.ok) throw new Error(result?.error || t('无法结束登录等待。'));
       } catch (err) {
         showError(err);
@@ -90,8 +91,11 @@ function switchWaitLine(wait) {
   const program = programById(wait.programId);
   const suffixOf = (key) => ui.dashboard?.accounts?.find((acc) => acc.accountKey === key)?.account?.memberSuffix ?? key.split(':')[1];
   // As its card names it ("账户 2" with numbers hidden); an account no card names, by its ending.
-  const member = (key) => shownAccount(key, suffixOf(key)) ?? memberText(shownMember(suffixOf(key)));
-  const wanted = wait.expect ? member(wait.expect) : t('要添加的账户');
+  // A program that reads the sign-in tab names a sign-in by its cards ("尾号 0075 等 3 张卡").
+  const member = (key) => (program?.signInTab ? signInText(program, key)
+    : shownAccount(key, suffixOf(key)) ?? memberText(shownMember(suffixOf(key))));
+  const wanted = wait.expect ? (program?.signInTab ? t('有{cards}的账号', { cards: member(wait.expect) }) : member(wait.expect))
+    : t('要添加的账户');
   const here = ui.activeTabId != null && ui.activeTabId === wait.tabId;
   const detail = [
     wait.readAs ? (wait.another ? t('刚才读到的还是{who}，已更新那张卡。', { who: member(wait.readAs) })
@@ -105,7 +109,7 @@ function switchWaitLine(wait) {
     ...(here ? { action: { type: 'login-read-now', programId: wait.programId, label: t('已切换') } }
       : { action: { type: 'login', programId: wait.programId, expect: wait.expect ?? null, another: Boolean(wait.another), label: t('回到网站') },
         extra: { type: 'login-read-now', programId: wait.programId, label: t('已切换') } }),
-    dismiss: t('取消等待'), cancel: 'cancelLogins' });
+    dismiss: t('取消等待') });
 }
 
 // Sites AwardOwl opened for signing in again, still waiting (or reading) and still synced.
@@ -122,61 +126,25 @@ function loginWaitLine() {
   if (ui.activeTabId != null && ui.activeTabId === first.tabId) {
     return statusLine({ kind: 'permission', text: t('等待登录 {names}', { names }),
       detail: t('就是这个标签页。登录后会自动读取；已经登录了就点「我已登录」。'),
-      action: { type: 'login-read-now', programId: first.programId, label: t('我已登录') }, dismiss: t('取消等待'), cancel: 'cancelLogins' });
+      action: { type: 'login-read-now', programId: first.programId, label: t('我已登录') }, dismiss: t('取消等待') });
   }
   return statusLine({ kind: 'permission', text: t('等待登录 {names}', { names }),
     detail: t('在打开的网站上登录，登录后会自动读取。已经在别的标签页登录了？点「我已登录」。'),
     action: { type: 'login', programId: first.programId, label: t('回到网站') },
     extra: { type: 'login-read-now', programId: first.programId, label: t('我已登录') },
-    dismiss: t('取消等待'), cancel: 'cancelLogins' });
+    dismiss: t('取消等待') });
 }
 
-// A Chase sign-in in words, by one of its card keys: "尾号 0075 等 3 张卡".
-function chaseLoginText(key) {
+// A sign-in in words, by one of its card keys: "尾号 0075 等 3 张卡".
+function signInText(program, key) {
   const accounts = ui.dashboard?.accounts || [];
-  const login = loginsOf(programById(CHASE.id), accounts).find((cards) => cards.some((acc) => acc.accountKey === key));
+  const login = loginsOf(program, accounts).find((cards) => cards.some((acc) => acc.accountKey === key));
   const member = (suffix) => memberText(shownMember(suffix));
   return login ? loginText(login, accounts, member) : member(keyEnding(key));
 }
 
-// Chase's wait for one of the user's Chase sign-ins while another is (or was) signed in, or for
-// another sign-in than the one signed in when it began, to add it (wait.another).
-function chaseSwitchLine(wait) {
-  const here = ui.activeTabId != null && ui.activeTabId === wait.tabId;
-  const wanted = wait.expect ? t('有{cards}的账号', { cards: chaseLoginText(wait.expect) }) : t('要添加的 Chase 账号');
-  const detail = [
-    wait.readAs ? (wait.another ? t('刚才读到的还是{who}，已更新它的卡片。', { who: chaseLoginText(wait.readAs) })
-      : t('刚才读到的还是{who}，已保存到它的卡片。', { who: chaseLoginText(wait.readAs) })) : null,
-    t('在{where}退出，再登录{who}，显示可用积分后会自动读取。', { where: here ? t('这个标签页') : t(' Chase 官网'), who: wanted }),
-  ].filter(Boolean).join(isEnglish() ? ' ' : '');
-  return statusLine({ kind: 'permission', text: wait.expect ? t('等待切换 Chase 账号') : t('等待登录另一个 Chase 账号'), detail,
-    ...(here ? { action: { type: 'chase-current-page', label: t('读取当前页') } }
-      : { action: { type: 'chase-login', expect: wait.expect ?? null, another: Boolean(wait.another), label: t('回到 Chase') },
-        extra: { type: 'chase-current-page', label: t('读取当前页') } }),
-    dismiss: t('取消等待') });
-}
-
 export function nextStepViews(result, hasSignInAction) {
   const withResult = (view) => [view, result];
-  const status = canSyncProgram(ui.dashboard?.settings, CHASE.id) ? ui.chaseLogin?.status : null;
-  if (!ui.busy && status === 'waiting' && ui.chaseLogin.expiresAt > Date.now()) {
-    if (ui.chaseLogin.expect || ui.chaseLogin.another) return withResult(chaseSwitchLine(ui.chaseLogin));
-    // On the waiting tab itself "回到 Chase" would do nothing: offer the read of this page instead.
-    // Elsewhere: back to that tab, or (signed in in another tab) read the Chase page in front.
-    if (ui.activeTabId != null && ui.activeTabId === ui.chaseLogin.tabId) {
-      return withResult(statusLine({ kind: 'permission', text: t('等待 Chase 显示积分'),
-        detail: t('就是这个标签页。登录后显示出可用积分会自动读取；已经显示了就点「读取当前页」。'),
-        action: { type: 'chase-current-page', label: t('读取当前页') }, dismiss: t('取消等待') }));
-    }
-    return withResult(statusLine({ kind: 'permission', text: t('等待 Chase 显示积分'),
-      detail: t('在官网登录。Chase 显示可用积分后会自动更新。已经在别的标签页登录了？切到那一页再点开插件，点「读取当前页」。'),
-      action: { type: 'chase-login', label: t('回到 Chase') }, extra: { type: 'chase-current-page', label: t('读取当前页') }, dismiss: t('取消等待') }));
-  }
-  if (!ui.busy && status && (status === 'expired' || ui.chaseLogin.expiresAt <= Date.now())) {
-    return withResult(statusLine({ kind: 'attention', text: t('Chase 登录等待已结束'),
-      detail: t('如果你已打开 Chase 账户列表或积分首页，可以直接读取这页。'),
-      action: { type: 'chase-current-page', label: t('从当前积分页读取'), prominent: true }, dismiss: t('关闭') }));
-  }
   const waiting = ui.busy ? null : loginWaitLine();
   if (waiting) return withResult(waiting);
   // A notification check the user started stays until they answer it.

@@ -4,7 +4,6 @@
 // There is no timed refresh: these sites' sign-ins last hours to days, so a tab opened on a timer
 // mostly meets a sign-in page. The "该刷新了" reminder (reminders.js) asks the user instead.
 
-import { CHASE_LOGIN_KEY } from '../lib/chase.js';
 import { listsAwards, programSummary, recordFound } from '../lib/capture-policy.js';
 import { LOGIN_WAIT_KEY } from '../lib/login-wait.js';
 import { canSyncProgram, programFor, syncablePrograms } from '../lib/programs.js';
@@ -131,12 +130,10 @@ function forgetOldVisits(now = Date.now()) {
   for (const [tabId, { at }] of lastVisitDecision) if (now - at >= VISIT_DEBOUNCE_MS) lastVisitDecision.delete(tabId);
 }
 
-// A tab a sign-in waits on is watched by login-wait.js or chase-login.js (tab-watch.js), not read
-// as a visit.
+// A tab a sign-in waits on is watched by login-wait.js (tab-watch.js), not read as a visit.
 async function signInTab(tabId) {
-  const { [LOGIN_WAIT_KEY]: waits = {}, [CHASE_LOGIN_KEY]: chase } = await chrome.storage.session.get([LOGIN_WAIT_KEY, CHASE_LOGIN_KEY]);
-  return Object.values(waits).some((wait) => wait?.tabId === tabId) ||
-    (chase?.status === 'waiting' && chase.tabId === tabId && chase.expiresAt > Date.now());
+  const { [LOGIN_WAIT_KEY]: waits = {} } = await chrome.storage.session.get(LOGIN_WAIT_KEY);
+  return Object.values(waits).some((wait) => wait?.tabId === tabId);
 }
 
 function visitTab(tab) {

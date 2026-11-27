@@ -104,7 +104,6 @@ export async function startLogin(programId, currentPage = false, expect = null, 
   render();
 }
 let ticking = null;
-export const startChaseLogin = (currentPage = false, expect = null, another = false) => startLogin(CHASE.id, currentPage, expect, another);
 
 // The popup is redrawn whole after a change. Redrawn while a switch's knob is still sliding
 // (0.2 s in popup.css), the new switch would appear at the end at once, a visible jump: so a

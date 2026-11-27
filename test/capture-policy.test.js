@@ -123,7 +123,7 @@ test('one-click notification title and the not-selected message', () => {
 
 test('the completed capture status hides disabled programs and their login actions', () => {
   const results = [
-    { programId: 'chase', ok: false, skipped: true, result: 'login-needed', text: 'Chase 登录', action: { type: 'chase-login' } },
+    { programId: 'chase', ok: false, skipped: true, result: 'login-needed', text: 'Chase 登录', action: { type: 'login', programId: 'chase' } },
     { programId: 'hyatt', ok: true, result: 'ok', text: 'Hyatt 本次无变化', changes: [] },
   ];
   const response = { results, ok: true };
@@ -132,7 +132,7 @@ test('the completed capture status hides disabled programs and their login actio
   assert.deepEqual(visible.details, ['Hyatt 本次无变化']);
   assert.deepEqual(visible.actions, []);
   assert.equal(oneClickStatus(response, { syncPrograms: [] }), null);
-  assert.equal(oneClickStatus(response, { syncPrograms: ['chase', 'hyatt'] }).actions[0].type, 'chase-login');
+  assert.equal(oneClickStatus(response, { syncPrograms: ['chase', 'hyatt'] }).actions[0].programId, 'chase');
 });
 
 test('declared balances are listed and diffed without knowing the program', () => {
@@ -234,7 +234,7 @@ test('sites skipped as signed out share one line and one row of short buttons; o
     { name: '没登录', text: 'World of Hyatt、Marriott Bonvoy、Chase Ultimate Rewards' },
   ]);
   assert.deepEqual(status.actions.map(({ type, label }) => [type, label]),
-    [['login', 'hyatt.com'], ['login', 'marriott.com'], ['chase-login', 'chase.com']], 'Chase looks like the others');
+    [['login', 'hyatt.com'], ['login', 'marriott.com'], ['login', 'chase.com']], 'Chase signs in like the others');
   assert.deepEqual(status.actions.map(({ detail }) => detail).filter(Boolean), ['点网站去登录，登录后会自动读取：'], 'said once');
 });
 

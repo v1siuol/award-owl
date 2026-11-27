@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 import { chaseBenefitsUrl } from '../src/lib/chase-benefits.js';
-import { CHASE, CHASE_LOGIN_KEY } from '../src/lib/chase.js';
+import { CHASE } from '../src/lib/chase.js';
 import { accountIssue, siteIssue } from '../src/lib/next-step.js';
 import { oneClickStatus } from '../src/lib/one-click-status.js';
 import { PROGRAMS, programById } from '../src/lib/programs.js';
@@ -55,18 +55,18 @@ test('Chase resumes on the account selector and saves every card with visit refr
   const initial = await send({ type: 'oneClick' });
   const chase = initial.results.find((r) => r.programId === CHASE.id);
   assert.equal(chase.result, 'login-needed');
-  assert.equal(chase.action.type, 'chase-login');
+  assert.equal(chase.action.type, 'login');
   assert.match(chase.action.detail, /ultimaterewardspoints\.chase\.com/);
   assert.equal(initial.dashboard.settings.autoCapture, false);
 
   const beforeReads = injections.length;
-  assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+  assert.equal((await send({ type: 'startLogin', programId: CHASE.id })).ok, true);
   await new Promise(setImmediate);
-  const { tabId } = session.dump()[CHASE_LOGIN_KEY];
+  const { tabId } = session.dump().loginWaits?.chase;
   assert.equal(tabs.get(tabId).active, true);
   assert.equal(tabs.get(tabId).url, loginUrl);
-  assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
-  assert.equal(session.dump()[CHASE_LOGIN_KEY].tabId, tabId, 'reopening uses the same tab');
+  assert.equal((await send({ type: 'startLogin', programId: CHASE.id })).ok, true);
+  assert.equal(session.dump().loginWaits?.chase.tabId, tabId, 'reopening uses the same tab');
   await new Promise(setImmediate);
   const other = await chrome.tabs.create({ url: rewardsUrl });
   try {
@@ -78,19 +78,19 @@ test('Chase resumes on the account selector and saves every card with visit refr
     PAGES[rewardsUrl] = '<main><h1>Choose a card</h1></main>';
     const updated = await chrome.tabs.update(tabId, { url: rewardsUrl });
     await onUpdated(tabId, { status: 'complete' }, updated);
-    assert.equal(session.dump()[CHASE_LOGIN_KEY].status, 'waiting');
+    assert.equal(session.dump().loginWaits?.chase.status, 'waiting');
     assert.equal(local.dump().records['chase:0075'], undefined);
 
     // The card list loads in the same document. No card is selected or confirmed.
     PAGES[rewardsUrl] = fixture('chase-account-selector');
-    await onAlarm({ name: 'chase-login' });
+    await onAlarm({ name: 'login-wait' });
     assert.equal(local.dump().records['chase:2468'].captureSource, 'login-resume');
     assert.equal(local.dump().records['chase:0075'].points.balance, 1_250);
     assert.equal(local.dump().records['chase:6004'].points.balance, 0);
     assert.deepEqual(injections.slice(beforeReads).map(({ id, expectedPage }) => [id, expectedPage]), [[tabId, CHASE.selectorUrl], [tabId, CHASE.selectorUrl]]);
     assert.equal(local.dump().autoRefresh.chase.lastResult, 'ok');
-    assert.equal(session.dump()[CHASE_LOGIN_KEY], null);
-    assert.equal(alarmSettings.has('chase-login'), false);
+    assert.equal(session.dump().loginWaits?.chase, undefined);
+    assert.equal(alarmSettings.has('login-wait'), false);
     assert.equal(tabs.get(tabId).active, true);
     const resumed = session.dump().lastOneClick.results.find((r) => r.programId === 'chase');
     assert.equal(resumed.ok, true);
@@ -99,7 +99,7 @@ test('Chase resumes on the account selector and saves every card with visit refr
     assert.equal(session.dump().lastOneClick.results.length, PROGRAMS.length);
     assert.ok(!notifications.some((item) => item.id === 'chase-captured'), 'the popup shows the result; no notification');
   } finally {
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
     await send({ type: 'deleteAccounts', accountKeys: ['chase:6004'] });
     tabs.delete(other.id);
@@ -115,7 +115,7 @@ test('Chase login resume displays no changes or a single balance change in the p
   const list = fixture('chase-account-selector');
   PAGES[url] = list;
   await chrome.tabs.create({ url, active: true });
-  const read = () => send({ type: 'startChaseLogin', currentPage: true });
+  const read = () => send({ type: 'startLogin', programId: CHASE.id, currentPage: true });
   const details = () => oneClickStatus(session.dump().lastOneClick).details;
 
   assert.equal((await read()).ok, true);
@@ -143,9 +143,9 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
   const tab = await chrome.tabs.create({ url: CHASE.selectorUrl, active: true });
   try {
     await send({ type: 'clearDebugLog' });
-    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
-    // The wait ends (null) once the read, follow-up included, is done.
-    for (let i = 0; i < 400 && session.dump()[CHASE_LOGIN_KEY] !== null; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id })).ok, true);
+    // The wait ends once the read, follow-up included, is done.
+    for (let i = 0; i < 400 && session.dump().loginWaits?.chase; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
     const progress = local.dump().records['chase:0075'].chaseQuarterlyProgress;
     assert.deepEqual([progress?.unit, progress?.value], ['cash', 40]);
     assert.deepEqual([tabs.get(tab.id).url, tabs.get(tab.id).active], [CHASE.selectorUrl, true], 'the sign-in tab is left as it was');
@@ -162,7 +162,7 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
       'Sapphire Preferred 尾号 2468 新增 Chase Travel 酒店额度 $60.00（2027-07-28 重置）'], 'the quarter and the hotel credit are said too');
     assert.match(log, / login\.wait program=chase phase=ended reason=read changes=6$/m, 'the resume count includes the card list, quarterly page and hotel credit');
   } finally {
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     await send({ type: 'deleteAccounts', accountKeys: ['chase:0075'] });
     await send({ type: 'deleteAccounts', accountKeys: ['chase:6004'] });
     tabs.delete(tab.id);
@@ -177,10 +177,10 @@ test("after a Chase sign-in, a Freedom Flex's progress is read in a tab of its o
 test('Chase reads the full chooser from an open home page without opening another tab', async () => {
   const tab = await chrome.tabs.create({ url: CHASE.overviewUrl, active: true });
   try {
-    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id })).ok, true);
     await new Promise(setImmediate);
     assert.equal(local.dump().records['chase:2468'].captureSource, 'login-resume');
-    assert.equal(session.dump()[CHASE_LOGIN_KEY], null);
+    assert.equal(session.dump().loginWaits?.chase, undefined);
     assert.deepEqual([...tabs.keys()], [USER_TAB.id, tab.id]);
   } finally {
     tabs.delete(tab.id);
@@ -194,7 +194,7 @@ test('Chase refuses to save the home balance alone or any part of an incomplete 
   PAGES[url] = fixture('chase-overview').replaceAll('36,842', '1,234');
   const previous = await local.get(['records', 'series']);
   try {
-    const current = await send({ type: 'startChaseLogin', currentPage: true });
+    const current = await send({ type: 'startLogin', programId: CHASE.id, currentPage: true });
     assert.equal(current.ok, false);
     assert.match(current.error, /没能读全 Chase 卡片/);
     assert.deepEqual(await local.get(['records', 'series']), previous);
@@ -208,7 +208,7 @@ test('Chase refuses to save the home balance alone or any part of an incomplete 
   } finally {
     panelsOn.set(CHASE.overviewUrl, ['Sapphire Preferred (...2468), 36,842 pts']);
     delete PAGES[url];
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     await chrome.tabs.remove(own.id);
     activate(USER_TAB.id);
   }
@@ -361,15 +361,15 @@ test('Chase one-click reads the account selector without choosing a card', async
 });
 
 test('Chase rejects an unrelated tab and stops the pending read when its tab closes', async () => {
-  assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, false);
+  assert.equal((await send({ type: 'startLogin', programId: CHASE.id, currentPage: true })).ok, false);
   REDIRECTS[CHASE.selectorUrl] = 'https://secure01ea.chase.com/web/auth/';
-  assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+  assert.equal((await send({ type: 'startLogin', programId: CHASE.id })).ok, true);
   await new Promise(setImmediate);
-  const { tabId } = session.dump()[CHASE_LOGIN_KEY];
+  const { tabId } = session.dump().loginWaits?.chase;
   tabs.delete(tabId);
   await tabRemoved(tabId);
-  assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined);
-  assert.equal(alarmSettings.has('chase-login'), false);
+  assert.equal(session.dump().loginWaits?.chase, undefined);
+  assert.equal(alarmSettings.has('login-wait'), false);
   activate(USER_TAB.id);
   REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
 });
@@ -377,19 +377,19 @@ test('Chase rejects an unrelated tab and stops the pending read when its tab clo
 test('Chase says which of its two conditions is missing, and taking the permission back ends a pending login', async () => {
   REDIRECTS[CHASE.selectorUrl] = 'https://secure01ea.chase.com/web/auth/';
   try {
-    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id })).ok, true);
     await new Promise(setImmediate);
-    assert.equal(session.dump()[CHASE_LOGIN_KEY].status, 'waiting');
+    assert.equal(session.dump().loginWaits?.chase.status, 'waiting');
     fake.hostGranted = false;
     await chrome.permissions.onRemoved.listeners[0]({ origins: [...CHASE.origins] });
     await new Promise(setImmediate);
-    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'the pending login ended at once');
-    assert.equal(alarmSettings.has('chase-login'), false);
-    assert.deepEqual(await send({ type: 'startChaseLogin' }), { ok: false, error: '请授予读取 ultimaterewardspoints.chase.com 的权限。' });
+    assert.equal(session.dump().loginWaits?.chase, undefined, 'the pending login ended at once');
+    assert.equal(alarmSettings.has('login-wait'), false);
+    assert.deepEqual(await send({ type: 'startLogin', programId: CHASE.id }), { ok: false, error: '请授予读取 ultimaterewardspoints.chase.com 的权限。' });
 
     fake.hostGranted = true;
     await send({ type: 'setSyncProgram', programId: CHASE.id, enabled: false });
-    assert.deepEqual(await send({ type: 'startChaseLogin' }), { ok: false, error: `请先在「设置 › 网站」开启 ${CHASE.name}。` });
+    assert.deepEqual(await send({ type: 'startLogin', programId: CHASE.id }), { ok: false, error: `请先在「设置 › 网站」开启 ${CHASE.name}。` });
   } finally {
     fake.hostGranted = true;
     await send({ type: 'setSyncProgram', programId: CHASE.id, enabled: true });
@@ -408,33 +408,33 @@ test('granting the permission starts the Chase login the popup armed, even after
   REDIRECTS[CHASE.selectorUrl] = 'https://secure01ea.chase.com/web/auth/';
   try {
     await granted();
-    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'nothing armed, nothing starts');
+    assert.equal(session.dump().loginWaits?.chase, undefined, 'nothing armed, nothing starts');
 
     assert.equal((await send({ type: 'armLogin', programId: CHASE.id })).ok, true);
     await granted();
-    assert.equal(session.dump()[CHASE_LOGIN_KEY].status, 'waiting');
+    assert.equal(session.dump().loginWaits?.chase.status, 'waiting');
     assert.equal(session.dump().loginArmedAt, undefined, 'the arm is used once');
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
 
     // "从当前积分页读取" with no Chase page in front: the user hears why through a notification.
     activate(USER_TAB.id);
     assert.equal((await send({ type: 'armLogin', programId: CHASE.id, currentPage: true })).ok, true);
     const before = notifications.length;
     await granted();
-    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined);
+    assert.equal(session.dump().loginWaits?.chase, undefined);
     assert.deepEqual(notifications.slice(before).map(({ id, message }) => [id, message]),
       [['login-failed|chase', '请先切到 Chase Ultimate Rewards 的账户列表或积分首页。']]);
 
     await send({ type: 'armLogin', programId: CHASE.id });
     assert.equal((await send({ type: 'disarm' })).ok, true);
     await granted();
-    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'a refused prompt disarms it');
+    assert.equal(session.dump().loginWaits?.chase, undefined, 'a refused prompt disarms it');
 
     await session.set({ loginArmedAt: { at: Date.now() - 3 * 60 * 1000, programId: CHASE.id, currentPage: false } });
     await granted();
-    assert.equal(session.dump()[CHASE_LOGIN_KEY], undefined, 'an arm older than two minutes has run out');
+    assert.equal(session.dump().loginWaits?.chase, undefined, 'an arm older than two minutes has run out');
   } finally {
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     for (const tab of [...tabs.values()]) if (tab.id !== USER_TAB.id) tabs.delete(tab.id);
     activate(USER_TAB.id);
     REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
@@ -453,7 +453,7 @@ test('two Chase sign-ins: a shared card ending stays apart, and a group card wai
   const firstList = fixture('chase-account-selector'); // 2468, 0075, 6004
   const secondList = firstList.replaceAll('2468', '7777').replaceAll('6004', '8888').replaceAll('1,250', '9,999'); // 7777, 0075, 8888
   const records = () => local.dump().records;
-  const wait = () => session.dump()[CHASE_LOGIN_KEY];
+  const wait = () => session.dump().loginWaits?.chase;
   const issue = async (keys) => {
     const { dashboard } = await send({ type: 'dashboard' });
     return accountIssue(chase, dashboard.auto.chase, dashboard.accounts.filter((acc) => keys.includes(acc.accountKey)), dashboard.accounts);
@@ -464,7 +464,7 @@ test('two Chase sign-ins: a shared card ending stays apart, and a group card wai
   try {
     // The first sign-in, read on its page.
     PAGES[page] = firstList;
-    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id, currentPage: true })).ok, true);
     const first = ['chase:2468', 'chase:0075', 'chase:6004'];
     assert.ok(first.every((key) => records()[key]));
     const balance0075 = records()['chase:0075'].points.balance;
@@ -474,7 +474,7 @@ test('two Chase sign-ins: a shared card ending stays apart, and a group card wai
     // millisecond (in use, two sign-ins are never read that close together).
     await new Promise((resolve) => setTimeout(resolve, 2));
     PAGES[page] = secondList;
-    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id, currentPage: true })).ok, true);
     const second = ['chase:7777', 'chase:0075-2', 'chase:8888'];
     assert.ok(second.every((key) => records()[key]), 'the second sign-in has three cards');
     assert.equal(records()['chase:0075'].points.balance, balance0075, "the first sign-in's 0075 is untouched");
@@ -483,12 +483,12 @@ test('two Chase sign-ins: a shared card ending stays apart, and a group card wai
 
     const firstIssue = await issue(first);
     const expect = firstIssue.action.expect;
-    assert.deepEqual([firstIssue.result, firstIssue.action.type, first.includes(expect)], ['other-account', 'chase-login', true]);
+    assert.deepEqual([firstIssue.result, firstIssue.action.type, first.includes(expect)], ['other-account', 'login', true]);
     assert.equal(await issue(second), null);
 
     // The first group's card: Chase is signed in as the second, so its page is not read yet.
     const before = injections.length;
-    assert.equal((await send({ type: 'startChaseLogin', expect })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id, expect })).ok, true);
     assert.deepEqual([wait().expect, wait().sawSignedOut], [expect, false]);
     const tabId = wait().tabId;
     await onUpdated(tabId, { status: 'complete' }, await chrome.tabs.update(tabId, { url: page }));
@@ -502,13 +502,13 @@ test('two Chase sign-ins: a shared card ending stays apart, and a group card wai
     PAGES[page] = firstList.replaceAll('1,250', '1,300');
     await onUpdated(tabId, { status: 'complete' }, await chrome.tabs.update(tabId, { url: page }));
     await settle(() => !wait());
-    assert.equal(wait(), null);
+    assert.equal(wait(), undefined);
     assert.equal(records()['chase:0075'].points.balance, 1_300, "the first sign-in's card was read");
     assert.equal(records()['chase:0075-2'].points.balance, 9_999, "and the second's card with that ending kept its own");
     assert.equal((await issue(second)).result, 'other-account');
   } finally {
     delete PAGES[page];
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     for (const [id, tab] of tabs) if (tab.url === page || tab.url === loginUrl) tabs.delete(id);
     await local.set(saved);
     activate(USER_TAB.id);
@@ -526,21 +526,21 @@ test('another Chase sign-in: the one signed in has to leave first, and the new s
   const firstList = fixture('chase-account-selector'); // 2468, 0075, 6004
   const otherList = firstList.replaceAll('2468', '1111').replaceAll('0075', '2222').replaceAll('6004', '3333');
   const records = () => local.dump().records;
-  const wait = () => session.dump()[CHASE_LOGIN_KEY];
+  const wait = () => session.dump().loginWaits?.chase;
   const mine = { id: fake.nextTab++, url: page, status: 'complete', active: true };
   tabs.set(mine.id, mine);
   activate(mine.id);
   try {
     PAGES[page] = firstList;
-    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id, currentPage: true })).ok, true);
     const first = ['chase:2468', 'chase:0075', 'chase:6004'];
     assert.deepEqual(local.dump().autoRefresh.chase.signedInAccounts.sort(), [...first].sort());
 
     // 登录另一个: Chase is signed in as the first, so the wait is for its sign-out.
-    assert.equal((await send({ type: 'startChaseLogin', another: true })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id, another: true })).ok, true);
     assert.deepEqual([wait().another, wait().from.sort(), wait().sawSignedOut], [true, [...first].sort(), false]);
     // "读取当前页" while the first is still in: read (and kept), and the wait goes on.
-    const again = await send({ type: 'startChaseLogin', currentPage: true });
+    const again = await send({ type: 'startLogin', programId: CHASE.id, currentPage: true });
     assert.equal(again.ok, false);
     assert.match(again.error, /读到的还是原来登录的 Chase 账号（尾号 \d{4} 等），已更新它的卡片/);
     assert.deepEqual([wait().another, wait().sawSignedOut], [true, false]);
@@ -552,7 +552,7 @@ test('another Chase sign-in: the one signed in has to leave first, and the new s
     PAGES[page] = otherList;
     await onUpdated(mine.id, { status: 'complete' }, await chrome.tabs.update(mine.id, { url: page }));
     await settle(() => !wait());
-    assert.equal(wait(), null);
+    assert.equal(wait(), undefined);
     const other = ['chase:1111', 'chase:2222', 'chase:3333'];
     assert.ok(other.every((key) => records()[key]), 'the new sign-in has three cards');
     assert.ok(first.every((key) => records()[key] && !records()[key].chaseMissingSince), "the first sign-in's cards are untouched");
@@ -561,7 +561,7 @@ test('another Chase sign-in: the one signed in has to leave first, and the new s
     assert.equal(details[0].items[0], '已添加 Chase 账号（尾号 1111 等 3 张卡）');
   } finally {
     delete PAGES[page];
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     for (const [id, tab] of tabs) if (tab.url === page || tab.url === loginUrl) tabs.delete(id);
     await local.set(saved);
     activate(USER_TAB.id);
@@ -642,21 +642,21 @@ test('a card gone from the Chase list is marked when the list is saved, and back
   activate(mine.id);
   try {
     PAGES[page] = full;
-    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id, currentPage: true })).ok, true);
     assert.equal(records()['chase:6004'].chaseMissingSince, undefined);
     PAGES[page] = closed;
-    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id, currentPage: true })).ok, true);
     const gone = records()['chase:6004'];
     assert.equal(gone.chaseMissingSince, records()['chase:2468'].capturedAt);
     assert.equal(gone.groupAt, records()['chase:2468'].groupAt, 'it stays with its sign-in');
     const { dashboard } = await send({ type: 'dashboard' });
     assert.equal(dashboard.accounts.find(({ accountKey }) => accountKey === 'chase:6004').stale, false);
     PAGES[page] = full;
-    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id, currentPage: true })).ok, true);
     assert.equal(records()['chase:6004'].chaseMissingSince, undefined);
   } finally {
     delete PAGES[page];
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     tabs.delete(mine.id);
     await local.set(saved);
     activate(USER_TAB.id);
@@ -670,16 +670,20 @@ test('reading the Chase page in front answers with why nothing was read, and log
   activate(mine.id);
   PAGES[page] = '<main><h1>Ultimate Rewards</h1><p>Book travel</p></main>';
   try {
-    const res = await send({ type: 'startChaseLogin', currentPage: true });
+    const res = await send({ type: 'startLogin', programId: CHASE.id, currentPage: true });
     assert.equal(res.ok, false);
     assert.match(res.error, /Chase 积分页面还没显示可用积分/);
     assert.match(res.error, /复制调试日志发给开发者/);
     const { text } = await send({ type: 'debugLog' });
     assert.match(text, / page program=chase page=overview ok=false reason=balance-unavailable .*source=login-resume/);
     assert.match(text, / run\.start program=chase source=read-now\n.* run\.end program=chase result=balance-unavailable ms=\d+/s);
+    // "我已登录" on the wait's line is the same read of the page in front.
+    const again = await send({ type: 'loginReadNow', programId: CHASE.id });
+    assert.deepEqual([again.ok, again.error], [res.ok, res.error]);
+    assert.equal(session.dump().loginWaits.chase.tabId, mine.id, 'the wait goes on, on the page in front');
   } finally {
     delete PAGES[page];
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     tabs.delete(mine.id);
     activate(USER_TAB.id);
   }
@@ -695,7 +699,7 @@ test('a visit that reads Chase signed in clears the earlier "需要重新登录"
   activate(mine.id);
   try {
     const chaseIssue = async () => siteIssue(programById('chase'), (await send({ type: 'dashboard' })).dashboard.auto.chase);
-    assert.equal((await chaseIssue()).action.type, 'chase-login');
+    assert.equal((await chaseIssue()).action.type, 'login');
     await onUpdated(mine.id, { status: 'complete' }, { ...mine });
     for (let i = 0; i < 50 && local.dump().autoRefresh.chase.lastResult !== 'ok'; i += 1) await new Promise(setImmediate);
     assert.equal(local.dump().autoRefresh.chase.lastResult, 'ok');
@@ -717,20 +721,20 @@ test('the half-minute check stops re-reading a Chase page that keeps showing no 
   PAGES[page] = '<main><h1>Welcome!</h1></main>';
   const reads = () => injections.filter(({ id }) => id === mine.id).length;
   try {
-    assert.equal((await send({ type: 'startChaseLogin', currentPage: true })).ok, false);
-    for (let i = 0; i < 4; i += 1) await onAlarm({ name: 'chase-login' });
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id, currentPage: true })).ok, false);
+    for (let i = 0; i < 4; i += 1) await onAlarm({ name: 'login-wait' });
     assert.equal(reads(), 3, 'the read on request and two checks; then the checks stop');
-    assert.equal(session.dump()[CHASE_LOGIN_KEY].misses, 3);
+    assert.equal(session.dump().loginWaits?.chase.misses, 3);
     await tabEvent(mine.id, { status: 'complete' }, { ...mine });
     assert.equal(reads(), 4, 'a page load still reads it');
 
-    await send({ type: 'cancelChaseLogin' });
-    await onAlarm({ name: 'chase-login' });
+    await send({ type: 'cancelLogins' });
+    await onAlarm({ name: 'login-wait' });
     await tabEvent(mine.id, { status: 'complete' }, { ...mine });
     assert.equal(reads(), 4, 'after 取消等待 nothing reads it for the wait');
   } finally {
     delete PAGES[page];
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     tabs.delete(mine.id);
     activate(USER_TAB.id);
   }

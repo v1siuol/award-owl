@@ -1,6 +1,7 @@
 // The popup's status box for a one-click run, from the run's result or its live progress.
 // Pure, so the wording can be tested without a popup.
 
+import { CHASE } from './chase.js';
 import { canSyncProgram, programById } from './programs.js';
 import { FRESH_READ_MS } from './schedule.js';
 import { listText, t } from './i18n.js';
@@ -88,7 +89,7 @@ export function oneClickStatus(res, settings) {
   }
   const skipped = results.filter((r) => r.skipped);
   const allSkipped = skipped.length > 0 && skipped.length === results.length;
-  const chaseNeedsAction = results.length === 1 && results[0].action?.type === 'chase-login';
+  const chaseNeedsAction = results.length === 1 && results[0].programId === CHASE.id && results[0].skipped && results[0].action?.type === 'login';
   const timedOut = results.some((r) => r.result === 'timeout');
   let text = (filtered ? null : res?.message) || res?.error || t('抓取失败。');
   const resumed = res?.resumedLogin && results.find((item) => item.programId === res.resumedProgramId);

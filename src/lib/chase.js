@@ -18,14 +18,6 @@ export const CHASE = {
   overviewUrl: `${CHASE_ORIGIN}/home`,
 };
 
-export const CHASE_LOGIN_KEY = 'chaseLogin';
-export const CHASE_LOGIN_ALARM = 'chase-login';
-export const CHASE_LOGIN_ACTION = {
-  type: 'chase-login',
-  get label() { return t('前往 Chase 官网'); },
-  get detail() { return t('打开 ultimaterewardspoints.chase.com，完成登录后自动读取可用积分。'); },
-};
-
 const chasePath = (url) => pathOn(url, CHASE_ORIGIN)?.toLowerCase().replace(/\/$/, '') ?? null;
 
 export const isChaseAccountPage = (url) => ['/account-selector', '/home'].includes(chasePath(url));
@@ -470,6 +462,14 @@ export const chase = {
   site: 'ultimaterewardspoints.chase.com',
   origins: CHASE.origins,
   visitOrigins: CHASE.visitOrigins,
+  // Signing in again reads the very tab the user signed in, once it shows the card list or a card's
+  // home (background/login-wait.js): in a background tab the list renders late or not at all (see
+  // foregroundRead). Chase signs in on another host, so the tab leaving the rewards site is the
+  // sign-out a wait for another sign-in waits for.
+  signInTab: {
+    name: 'Chase', page: isChaseAccountPage, site: isChaseRewardsUrl,
+    get wrongPage() { return t('请先切到 Chase Ultimate Rewards 的账户列表或积分首页。'); },
+  },
   openUrl: CHASE.selectorUrl,
   isSiteUrl: isChaseReadPage,
   isAccountPage: isChaseReadPage,

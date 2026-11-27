@@ -4,7 +4,7 @@
 //   capture.js    reading an account tab, and a program's pages in a tab it opens
 //   one-click.js  the popup's one-click run and its permission hand-off
 //   auto.js       refresh on visiting a site (src/page/visit.js tells it of each page loaded there)
-//   login-wait.js signing in again, then reading (Chase: chase-login.js)
+//   login-wait.js signing in again, then reading
 //   tab-watch.js  the tab events a sign-in wait needs, listened to only while one is going
 //   notify.js     reminders, the badge and other notifications
 //   messages.js   requests from the popup
@@ -14,7 +14,6 @@
 // alarms and the popup, not for whatever else the user browses.
 
 import { syncVisitScript } from './background/auto.js';
-import { cancelChaseLogin, CHASE_LOGIN_ALARM, resumeChaseLogin } from './background/chase-login.js';
 import { LOGIN_WAIT_ALARM, onLoginPermissionAdded, pruneLogins, resumeLogins, startLogin } from './background/login-wait.js';
 import { logEvent } from './background/debug.js';
 import { onMessage } from './background/messages.js';
@@ -22,7 +21,6 @@ import { openFromNotification, runChecks } from './background/notify.js';
 import { onPermissionsAdded } from './background/one-click.js';
 import { noteRevoked } from './background/state.js';
 import { onWaitsChanged, watchWaits } from './background/tab-watch.js';
-import { CHASE } from './lib/chase.js';
 import { followLanguage, languageLoaded } from './lib/i18n.js';
 import { PROGRAMS } from './lib/programs.js';
 
@@ -55,7 +53,6 @@ chrome.runtime.onStartup.addListener(async () => {
 });
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   await languageLoaded();
-  if (alarm.name === CHASE_LOGIN_ALARM) return resumeChaseLogin().catch(() => {});
   if (alarm.name === LOGIN_WAIT_ALARM) return resumeLogins().catch(() => {});
   if (alarm.name === ALARM) await runChecks();
 });
@@ -80,7 +77,6 @@ chrome.permissions.onRemoved.addListener((removed) => {
   if (programsOf(removed.origins).length) logEvent('permission', { revoked: programsOf(removed.origins) });
   noteRevoked(programsOf(removed.origins), true).catch(() => {});
   syncVisitScript();
-  if (removed.origins?.some((origin) => CHASE.origins.includes(origin))) cancelChaseLogin().catch(() => {});
   pruneLogins().catch(() => {});
 });
 chrome.runtime.onMessage.addListener(onMessage);

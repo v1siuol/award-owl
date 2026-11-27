@@ -52,6 +52,10 @@
 //                 BofA's accounts overview, Capital One's summary). The cards saved from one list read
 //                 share record.groupAt: they are one sign-in (signed-in.js) and one card in the popup.
 // cardName(record): the card's name on its line in that card, or null.
+// signInTab:      { name, page(url), site(url), wrongPage }: signing in again reads the tab the user
+//                 signs in, once it shows one of the `page`s, in place of opening the program's pages
+//                 (background/login-wait.js); the tab leaving `site` is a sign-out. name: the program
+//                 as its messages say it; wrongPage: why "我已登录" can't read the tab in front.
 // refreshOnVisit: false for a site a visit never reads, in place or in a background tab: it is read
 //                 only when the user asks (background/auto.js registers no visit script there).
 

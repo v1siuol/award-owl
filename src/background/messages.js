@@ -2,14 +2,12 @@
 // site's page has loaded (src/page/visit.js), the only message taken from a tab.
 
 import { todayISO } from '../lib/dates.js';
-import { CHASE } from '../lib/chase.js';
 import { formatLog, outlineEntries, settingsChanges } from '../lib/debug-log.js';
 import { popupPrefs, readBackup, restoredState, toBackup } from '../lib/backup.js';
 import { isAccountKey } from '../lib/member-suffix.js';
 import { withoutSpan } from '../lib/series.js';
 import { normalizeSettings } from '../lib/store.js';
 import { onPageVisit, syncVisitScript } from './auto.js';
-import { cancelChaseLogin, startChaseLogin } from './chase-login.js';
 import { armLogin, cancelLogins, disarmLogin, pruneLogins, readLoginNow, startLogin } from './login-wait.js';
 import { clearLog, logChange, logEvent, readLog, readPageOutlines } from './debug.js';
 import { runChecks, runChecksUnlocked, sendTestNotification } from './notify.js';
@@ -125,16 +123,11 @@ const handlers = {
   // programIds: only these sites (a card's own button); none for every synced site. skipFresh: the
   // toolbar's run of every site, which passes over sites read in full a moment ago.
   oneClick: (msg) => oneClick(Array.isArray(msg.programIds) ? msg.programIds.map(String) : null, { skipFresh: msg.skipFresh === true }),
-  // Sign in again, then read: any program (Chase through its own flow).
+  // Sign in again, then read: any program.
   // expect: a card's own account (lib/signed-in.js), to wait until the site is signed in as that one;
   // another: to wait until it is signed in as another account than now, to add it (login-wait.js).
   startLogin: (msg) => startLogin(String(msg.programId), msg.currentPage === true, expectedAccount(msg), msg.another === true),
-  startChaseLogin: (msg) => startChaseLogin(msg.currentPage === true, expectedAccount(msg), msg.another === true),
   loginReadNow: (msg) => readLoginNow(String(msg.programId)),
-  async cancelChaseLogin() {
-    await cancelChaseLogin();
-    return { ok: true };
-  },
   async cancelLogins() {
     await cancelLogins();
     return { ok: true };
@@ -159,7 +152,6 @@ const handlers = {
         ? [...current.syncPrograms, msg.programId]
         : current.syncPrograms.filter((id) => id !== msg.programId),
     }));
-    if (msg.programId === CHASE.id && msg.enabled !== true) await cancelChaseLogin();
     if (msg.enabled !== true) await pruneLogins();
     await syncVisitScript();
     await runChecks();
@@ -169,8 +161,7 @@ const handlers = {
   async setSyncPrograms(msg) {
     await disarmOneClick();
     const ids = Array.isArray(msg.programIds) ? msg.programIds.map(String) : [];
-    const settings = await changeSettings((current) => ({ ...current, syncPrograms: ids }));
-    if (!settings.syncPrograms.includes(CHASE.id)) await cancelChaseLogin();
+    await changeSettings((current) => ({ ...current, syncPrograms: ids }));
     await pruneLogins();
     await syncVisitScript();
     await runChecks();
@@ -232,7 +223,6 @@ const handlers = {
     return { ok: true };
   },
   async clearAll() {
-    await cancelChaseLogin();
     await cancelLogins();
     await clearLog();
     await clearStorage();

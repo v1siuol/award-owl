@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 import { BILT } from '../src/lib/bilt.js';
-import { CHASE, CHASE_LOGIN_KEY } from '../src/lib/chase.js';
+import { CHASE } from '../src/lib/chase.js';
 import { HILTON } from '../src/lib/hilton.js';
 import { HYATT } from '../src/lib/hyatt.js';
 import { IHG } from '../src/lib/ihg.js';
@@ -77,12 +77,10 @@ test('the worker hears of tabs only while a sign-in waits, and of visits only on
   try {
     assert.equal((await send({ type: 'startLogin', programId: 'hyatt' })).ok, true);
     assert.deepEqual(listening(), [1, 1]);
-    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id })).ok, true);
     assert.deepEqual(listening(), [1, 1], 'one listener however many waits');
     await send({ type: 'cancelLogins' });
-    assert.deepEqual(listening(), [1, 1], "Chase's wait still goes on");
-    await send({ type: 'cancelChaseLogin' });
-    assert.deepEqual(listening(), [0, 0]);
+    assert.deepEqual(listening(), [0, 0], "every wait ends, Chase's too");
     // Closing the waiting tab ends its wait, and with it the listening.
     assert.equal((await send({ type: 'startLogin', programId: 'hyatt' })).ok, true);
     await tabRemoved(session.dump().loginWaits.hyatt.tabId);
@@ -640,28 +638,28 @@ test('signing in in another tab ends the wait: read by refresh on visit, or on r
   try {
     // Chase: waiting on the tab AwardOwl opened; the user signs in in a tab of their own instead.
     await send({ type: 'saveSettings', settings: { autoCapture: true } });
-    assert.equal((await send({ type: 'startChaseLogin' })).ok, true);
-    await settle(() => session.dump()[CHASE_LOGIN_KEY]?.status === 'waiting');
-    opened.push(session.dump()[CHASE_LOGIN_KEY].tabId);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id })).ok, true);
+    await settle(() => session.dump().loginWaits?.chase?.status === 'waiting');
+    opened.push(session.dump().loginWaits?.chase.tabId);
     const own = { id: fake.nextTab++, url: CHASE.selectorUrl, status: 'complete', active: true };
     tabs.set(own.id, own);
     opened.push(own.id);
     activate(own.id);
     await onUpdated(own.id, { status: 'complete' }, { ...own });
-    await settle(() => session.dump()[CHASE_LOGIN_KEY] === null);
-    assert.equal(session.dump()[CHASE_LOGIN_KEY], null, 'refresh on visit read Chase, so the wait is over');
-    assert.equal(alarmSettings.has('chase-login'), false);
+    await settle(() => !session.dump().loginWaits?.chase);
+    assert.equal(session.dump().loginWaits?.chase, undefined, 'refresh on visit read Chase, so the wait is over');
+    assert.equal(alarmSettings.has('login-wait'), false);
 
-    // With refresh on visit off, "读取当前页" reads the Chase page in front.
+    // With refresh on visit off, "我已登录" reads the Chase page in front.
     await send({ type: 'saveSettings', settings: { autoCapture: false } });
-    assert.equal((await send({ type: 'startChaseLogin' })).ok, true, 'brings back the waiting tab or opens one');
-    await settle(() => session.dump()[CHASE_LOGIN_KEY]?.status === 'waiting');
-    opened.push(session.dump()[CHASE_LOGIN_KEY].tabId);
+    assert.equal((await send({ type: 'startLogin', programId: CHASE.id })).ok, true, 'brings back the waiting tab or opens one');
+    await settle(() => session.dump().loginWaits?.chase?.status === 'waiting');
+    opened.push(session.dump().loginWaits?.chase.tabId);
     activate(own.id);
     const before = local.dump().records['chase:2468'].capturedAt;
-    const readNow = await send({ type: 'startChaseLogin', currentPage: true });
+    const readNow = await send({ type: 'startLogin', programId: CHASE.id, currentPage: true });
     assert.equal(readNow.ok, true, readNow.error);
-    await settle(() => session.dump()[CHASE_LOGIN_KEY] === null);
+    await settle(() => !session.dump().loginWaits?.chase);
     assert.notEqual(local.dump().records['chase:2468'].capturedAt, before);
 
     // Any other site: "我已登录" reads it without waiting for the tab AwardOwl opened.
@@ -676,7 +674,7 @@ test('signing in in another tab ends the wait: read by refresh on visit, or on r
   } finally {
     REDIRECTS[CHASE.selectorUrl] = CHASE.overviewUrl;
     delete REDIRECTS[HYATT.awardsUrl];
-    await send({ type: 'cancelChaseLogin' });
+    await send({ type: 'cancelLogins' });
     await send({ type: 'cancelLogins' });
     for (const id of opened) tabs.delete(id);
     activate(USER_TAB.id);

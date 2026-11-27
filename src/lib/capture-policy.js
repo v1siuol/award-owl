@@ -2,7 +2,7 @@
 // Pure: no chrome.* here, so every branch can be tested with plain objects.
 
 import { captureChangeDetails } from './capture-changes.js';
-import { CHASE, CHASE_LOGIN_ACTION } from './chase.js';
+import { CHASE } from './chase.js';
 import { loginAction } from './login-wait.js';
 import { memberText } from './mask.js';
 import { agoText } from './next-step.js';
@@ -197,7 +197,7 @@ export function programSummary(program, res) {
   const blocker = steps.find(({ reason }) => reason === 'blocked-by-dialog');
   const first = steps[0];
   if (program.id === CHASE.id && (result === 'login-needed' || first?.reason === 'balance-unavailable')) {
-    return { ...base, ok: false, skipped: true, text: t('Chase 尚未显示可用积分。在官网登录后会自动继续。'), action: CHASE_LOGIN_ACTION };
+    return { ...base, ok: false, skipped: true, text: t('Chase 尚未显示可用积分。在官网登录后会自动继续。'), action: loginAction(program, t('前往 Chase 官网')) };
   }
   if (program.id === CHASE.id && first?.reason === 'card-list-incomplete') {
     return { ...base, ok: false, text: first.error, action: { label: t('打开 Chase 账户列表'), url: CHASE.selectorUrl } };

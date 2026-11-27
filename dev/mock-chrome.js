@@ -12,7 +12,7 @@
 //   /dev/preview.html?paused=1        -> scheduled refresh found Hyatt signed out twice and paused
 //   &notify=denied                    -> Chrome blocks AwardOwl's notifications
 //   &os=win                           -> the system the notification steps are for (default mac)
-//   &chaseread=fail                   -> "读取当前页" on Chase finds no balance
+//   &chaseread=fail                   -> "我已登录" on Chase finds no balance
 //   &here=1                           -> the popup is over the Chase tab a sign-in waits on
 //   /dev/preview.html?unread=1        -> Hyatt read on its overview only (no award page yet)
 //   /dev/preview.html?twohyatt=1      -> a second Hyatt account; the site is signed in as the first
@@ -365,33 +365,33 @@ const handlers = {
     record.hidden = hidden.size ? [...hidden].sort() : undefined;
     return { ok: true };
   },
-  // The preview has no Chase tab to wait on: it only checks what the worker checks first.
   // Signing in again: the preview has no site tab, so a wait just shows until it is cancelled.
+  // Chase's (a program that reads the sign-in tab) waits on tab 98; "我已登录" reads it at once.
   startLogin: async ({ programId, currentPage, expect, another }) => {
     const program = PROGRAMS.find((p) => p.id === programId);
     if (!state.settings.syncPrograms.includes(programId)) return { ok: false, error: t('请先在「设置 › 网站」开启 {name}。', { name: program.name }) };
     if (!program.origins.every((origin) => grantedOrigins.has(origin))) return { ok: false, error: t('请授予读取 {site} 的权限。', { site: program.site }) };
     console.log('[mock] sign-in started', programId);
-    if (programId !== CHASE.id) {
-      const expecting = expect ? { expect, sawSignedOut: false } : another ? { another: true, from: auto[programId]?.signedInAccounts || [], sawSignedOut: false } : {};
-      await sessionSet({ loginWaits: { ...session.loginWaits, [programId]: { status: 'waiting', tabId: 99, expiresAt: Date.now() + 600000, ...expecting } } });
-      // addread=1: a sign-in to another account reads one new to AwardOwl after a moment.
-      if (another && params.get('addread') === '1') setTimeout(() => addAnotherAccount(program), 1500);
-    } else if (currentPage && params.get('chaseread') === 'fail') {
+    if (currentPage && program.signInTab) {
       await sleep(800);
-      return { ok: false, error: sentences([t('Chase 积分页面还没显示可用积分。'), t('如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志发给开发者。')]) };
-    } else {
-      // "读取当前页" finishes the wait at once; otherwise Chase waits like the real one.
-      await sessionSet({ chaseLogin: currentPage ? null : { status: 'waiting', tabId: 98, expiresAt: Date.now() + 600000,
-        ...(expect && { expect, sawSignedOut: false }), ...(!expect && another && { another: true, from: auto.chase?.signedInAccounts || [], sawSignedOut: false }) } });
+      if (params.get('chaseread') === 'fail') {
+        return { ok: false, error: sentences([t('Chase 积分页面还没显示可用积分。'), t('如果这一页明明显示了可用积分，请在「设置 › 诊断信息」复制调试日志发给开发者。')]) };
+      }
+      const { [programId]: _, ...others } = session.loginWaits || {};
+      await sessionSet({ loginWaits: Object.keys(others).length ? others : undefined });
+      return { ok: true };
     }
+    const expecting = expect ? { expect, sawSignedOut: false } : another ? { another: true, from: auto[programId]?.signedInAccounts || [], sawSignedOut: false } : {};
+    const tabId = program.signInTab ? 98 : 99;
+    await sessionSet({ loginWaits: { ...session.loginWaits, [programId]: { status: 'waiting', tabId, expiresAt: Date.now() + 600000, ...expecting } } });
+    // addread=1: a sign-in to another account reads one new to AwardOwl after a moment.
+    if (another && params.get('addread') === '1') setTimeout(() => addAnotherAccount(program), 1500);
     return { ok: true };
   },
   cancelLogins: async () => {
     await sessionSet({ loginWaits: undefined });
     return { ok: true };
   },
-  cancelChaseLogin: () => ({ ok: true }),
   loginReadNow: async () => {
     await sessionSet({ loginWaits: undefined });
     return { ok: true };

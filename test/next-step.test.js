@@ -48,7 +48,7 @@ test("a site's sign-in, dialog or timeout is on its card, not the top line", () 
     result: 'login-needed', text: '上次抓取时没登录',
     action: { type: 'login', programId: 'hyatt', label: '登录并抓取', detail: '打开 hyatt.com，登录后会自动读取。' },
   });
-  assert.equal(siteIssue(programById('chase'), { lastResult: 'login-needed' }).action.type, 'chase-login', 'Chase signs in its own way');
+  assert.deepEqual(siteIssue(programById('chase'), { lastResult: 'login-needed' }).action.programId, 'chase', 'Chase signs in like the others');
   const dialog = siteIssue(programById('marriott'), auto.marriott);
   assert.deepEqual(dialog, { result: 'blocked-by-dialog', text: '上次被网页弹窗挡住了' },
     'no action: the refresh icon tries again, and a dialog still there gets its button in the result');
@@ -161,7 +161,7 @@ test('Chase: each sign-in is a group of cards, and a group card says which group
   const status = { lastResult: 'ok', signedInAccounts: g2.map((c) => c.accountKey) };
   const issue = accountIssue(chase, status, g1, accounts);
   assert.deepEqual([issue.result, issue.text, issue.action.type, issue.action.expect],
-    ['other-account', '网站当前登录的是尾号 2222 等 3 张卡', 'chase-login', 'chase:0075'],
+    ['other-account', '网站当前登录的是尾号 2222 等 3 张卡', 'login', 'chase:0075'],
     'each group is named by an ending only it has, not the shared 0075');
   assert.match(issue.action.detail, /登录有尾号 1111 等 2 张卡的账号/);
   assert.equal(accountIssue(chase, status, g2, accounts), null);
