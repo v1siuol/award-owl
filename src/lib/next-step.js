@@ -104,8 +104,19 @@ export function nextStep({ dashboard, busy = false, notifyPromptDone = false }) 
   const uncaptured = selected.filter((p) => !captured.has(p.id));
   if (uncaptured.length) {
     const programIds = uncaptured.map((program) => program.id);
+    // A site whose last run found it signed out would only be skipped again: its way is to sign in.
+    const signedOut = uncaptured.filter((p) => dashboard.auto?.[p.id]?.lastResult === 'login-needed');
+    const ready = uncaptured.filter((p) => !signedOut.includes(p));
+    if (!ready.length) {
+      const [first] = signedOut;
+      return { kind: 'new-program', text: named(uncaptured), programs: programIds,
+        detail: signedOut.length === 1 ? t('上次抓取时没登录。打开 {site}，登录后会自动读取。', { site: first.site })
+          : t('上次抓取时都没登录。先打开 {site}，登录后会自动读取。', { site: first.site }),
+        action: { ...loginAction(first), label: t('登录并抓取'), prominent: true } };
+    }
     return { kind: 'new-program', text: named(uncaptured), programs: programIds,
-      action: { type: 'one-click', label: t('抓取'), prominent: true, programIds } };
+      ...(signedOut.length && { detail: t('{names} 上次抓取时没登录，先登录它再抓取。', { names: listText(signedOut.map((p) => p.name)) }) }),
+      action: { type: 'one-click', label: t('抓取'), prominent: true, programIds: ready.map((p) => p.id) } };
   }
 
   // Stale is either old (refreshAge ≥ the stale period) or never read: a site with awards whose

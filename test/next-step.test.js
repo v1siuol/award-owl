@@ -78,6 +78,20 @@ test('then a missing permission for refresh on visit, a site never captured, and
   assert.deepEqual(step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] } }).action.programIds.sort(), ['delta', 'marriott']);
   assert.equal(step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] } }).text, '2 个网站还没抓取');
 
+  // Signed out at the last run: "抓取" would only skip it again, so the button signs in.
+  const signedOut = { lastResult: 'login-needed' };
+  const login = step({ settings: { syncPrograms: ['hyatt', 'delta'] }, auto: { delta: signedOut } });
+  assert.deepEqual([login.kind, login.text, login.action.type, login.action.programId, login.action.label, login.action.prominent],
+    ['new-program', 'Delta Air Lines 还没抓取', 'login', 'delta', '登录并抓取', true]);
+  assert.match(login.detail, /^上次抓取时没登录。打开 delta\.com/);
+  const both = step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] }, auto: { delta: signedOut, marriott: signedOut } });
+  assert.deepEqual([both.text, both.action.type, both.action.programId], ['2 个网站还没抓取', 'login', 'marriott'], 'the first in the site list');
+  assert.match(both.detail, /^上次抓取时都没登录/);
+  // Some signed out, some never tried: "抓取" reads only the others, and the line says which waits for a sign-in.
+  const mixed = step({ settings: { syncPrograms: ['hyatt', 'delta', 'marriott'] }, auto: { delta: signedOut } });
+  assert.deepEqual([mixed.text, mixed.action.type, mixed.action.programIds], ['2 个网站还没抓取', 'one-click', ['marriott']]);
+  assert.equal(mixed.detail, 'Delta Air Lines 上次抓取时没登录，先登录它再抓取。');
+
   const stale = step({ accounts: [account('hyatt', { stale: true, refreshAge: 45 })] });
   assert.deepEqual([stale.kind, stale.text, stale.action.label, stale.reason, stale.programs, stale.action.programIds],
     ['stale', 'World of Hyatt 45 天没更新', '刷新', 'old', ['hyatt'], ['hyatt']], 'its button reads only the sites it names');
