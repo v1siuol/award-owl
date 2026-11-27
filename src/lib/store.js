@@ -1,6 +1,7 @@
 // Pure functions for merging captures and building the popup view. No chrome.* here.
 
 import { amexMonthEnd } from './amex.js';
+import { balanceAmount } from './balances.js';
 import { listed } from './chase.js';
 import { daysBetween, localDateOf } from './dates.js';
 import { withMemberNumber } from './member-suffix.js';
@@ -68,6 +69,7 @@ export function mergeRecord(prev, next) {
       ...next,
       ...(next.account && { account: withMemberNumber(account, memberNumber) }),
       ...stamped(next),
+      ...(next.credits && { credits: Object.fromEntries(Object.entries(next.credits).map(([kind, { zeroConfirmed, ...credit }]) => [kind, credit])) }),
       awards: tookAwards ? next.awards : [],
       awardsCapturedAt: tookAwards ? next.capturedAt : null,
     };
@@ -97,8 +99,21 @@ export function mergeRecord(prev, next) {
   const credits = { ...prev.credits };
   // A card read by itself (a follow-up, a visit) keeps the group its list read gave it.
   const previousGroup = programById(prev.program)?.groupsCards ? prev.groupAt ?? prev.capturedAt : null;
+  const declared = new Set((programById(next.program)?.balances || []).map(({ key }) => key));
   for (const [kind, snapshot] of Object.entries(next.credits || {})) {
-    credits[kind] = { ...credits[kind], ...snapshot };
+    const stored = credits[kind];
+    // A declared balance (TravelBank, Bilt Cash, ...) read as 0 where one was stored waits for a
+    // second read, as the points do: its page drew $0.00 before the amount came in (United's
+    // TravelBank, November 2026). Until then the credit stays as it was, dated rows included.
+    // A 0 the page says in words (zeroConfirmed: "you have no PlusPoints") is taken at once.
+    if (declared.has(kind) && balanceAmount(snapshot?.balance) === 0 && !snapshot.zeroConfirmed && balanceAmount(stored?.balance) > 0
+      && !stored.zeroSeenAt) {
+      credits[kind] = { ...stored, zeroSeenAt: next.capturedAt };
+      continue;
+    }
+    const { zeroSeenAt, zeroConfirmed, ...rest } = { ...stored, ...snapshot };
+    // A balance read again (the 0 confirmed, or another amount) ends the wait; a read without one keeps it.
+    credits[kind] = snapshot?.balance == null && zeroSeenAt ? { ...rest, zeroSeenAt } : rest;
   }
   return {
     ...prev,

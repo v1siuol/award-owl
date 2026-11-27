@@ -110,6 +110,36 @@ test('TravelBank stores the total and each expiry amount, excluding transaction 
   assert.deepEqual(parseBank(travelBank.replace('$1,022.45', '$0.00')).record.credits.travelBank.entries, []);
 });
 
+// My United's TravelBank total, in the account summary or on Wallet's card.
+const withTravelBank = (amount, cls = 'app-components-MyUnited-AccountSummaryDetails-TravelBank-TravelBankComponent__travelBankPoints--sample') =>
+  html.replace('</main>', `<div class="${cls}"><span>${amount}</span></div></main>`);
+// The TravelBank page before its balance arrives: $0.00, no expiry rows, the activity still loading.
+const loadingBank = travelBank.replace('$1,022.45', '$0.00').replace(/<tbody>[\s\S]*?<\/tbody>/, '<tbody></tbody>');
+
+test('My United gives the TravelBank total; a TravelBank page still showing $0.00 does not replace it', () => {
+  const overview = parse(withTravelBank('$1,022.45')).record;
+  assert.deepEqual(overview.credits.travelBank, { balance: { amount: 1022.45, currency: 'USD' }, capturedAt: '2026-11-20T14:00:00Z' },
+    'a total without rows, so rows read before are kept');
+  assert.deepEqual(parse(withTravelBank('$22.45', 'app-components-MyUnited-TravelBank-styles__travelBankBalance--sample')).record.credits.travelBank.balance,
+    { amount: 22.45, currency: 'USD' }, "Wallet's TravelBank card when the summary has none");
+  assert.deepEqual(parse(withTravelBank('$0.00')).record.credits.travelBank.entries, [], 'spent: no rows left');
+  assert.equal(parse().record.credits.travelBank, undefined, 'no TravelBank shown, none kept');
+
+  const loading = parseUnitedPage({ html: loadingBank, url: UNITED.travelBankUrl, capturedAt: '2026-11-20T14:01:00Z', overviewMember: '23456', overviewRecord: overview });
+  assert.deepEqual([loading.ok, loading.reason], [false, 'not-loaded']);
+  assert.match(loading.error, /还没加载完/);
+  const spent = parseUnitedPage({ html: loadingBank, url: UNITED.travelBankUrl, capturedAt: '2026-11-20T14:01:00Z', overviewMember: '23456',
+    overviewRecord: parse(withTravelBank('$0.00')).record });
+  assert.deepEqual(spent.record.credits.travelBank.balance, { amount: 0, currency: 'USD' }, 'zero on both pages is zero');
+  assert.equal(parseBank(loadingBank).ok, true, 'without My United to compare with, the page is taken as it is');
+
+  // A run: the rows from an earlier read stay under the total My United shows.
+  const earlier = applyCapture({}, {}, parseBank().record);
+  const run = applyCapture(earlier.records, earlier.series, overview);
+  assert.equal(run.saved.after.credits.travelBank.entries.length, 2);
+  assert.ok(entriesCoverBalance(run.saved.after.credits.travelBank));
+});
+
 test('a Wallet snapshot preserves the amount, currency and deadline type with no booking identifiers', () => {
   const result = parse(withWallet());
   const { entries } = result.record.credits.wallet;
@@ -145,6 +175,33 @@ test('Wallet and TravelBank refresh independently and share display, export and 
   const emptyWallet = applyCapture(balanceOnly.records, balanceOnly.series, parse().record);
   assert.deepEqual(emptyWallet.saved.after.credits.wallet.entries, []);
   assert.equal(emptyWallet.saved.after.credits.travelBank.entries.length, 2);
+});
+
+test('a TravelBank 0 where a balance was stored waits for a second read, as points do', () => {
+  const at = (minute) => `2026-11-20T14:${String(minute).padStart(2, '0')}:00Z`;
+  const bank = (source, minute) => parseUnitedPage({ html: source, url: UNITED.travelBankUrl, capturedAt: at(minute), overviewMember: '23456' }).record;
+  const read = (state, source, minute) => applyCapture(state.records, state.series, bank(source, minute));
+  const stored = read({ records: {}, series: {} }, travelBank, 1);
+  const zero = read(stored, loadingBank, 2);
+  const waiting = zero.saved.after.credits.travelBank;
+  assert.deepEqual([waiting.balance.amount, waiting.entries.length, waiting.capturedAt, waiting.zeroSeenAt], [1022.45, 2, at(1), at(2)],
+    'the stored credit stays, rows and read time too');
+  assert.deepEqual(captureChanges(zero.saved, '2026-11-20'), ['读到 TravelBank 余额 为 0，和上次不同：下次再读到 0 才更新']);
+  const spans = (state) => state.series['united:23456']['credit:travelBank'];
+  assert.deepEqual(spans(zero).map(({ v }) => v), [1022.45], 'the history has no 0 yet');
+
+  const confirmed = read(zero, loadingBank, 3);
+  assert.deepEqual([confirmed.saved.after.credits.travelBank.balance.amount, confirmed.saved.after.credits.travelBank.entries,
+    confirmed.saved.after.credits.travelBank.zeroSeenAt], [0, [], undefined]);
+  assert.deepEqual(spans(confirmed).map(({ v, from }) => [v, from]), [[1022.45, at(1)], [0, at(2)]], 'the 0 counts from its first read');
+  assert.equal(read(zero, travelBank, 3).saved.after.credits.travelBank.zeroSeenAt, undefined, 'a balance read again ends the wait');
+
+  // A 0 the page says in words is taken at once.
+  const noPlusPoints = (minute) => parseUnitedPage({ html: '<main><h2>PlusPoints</h2><p>You have no PlusPoints.</p></main>', url: UNITED.plusPointsUrl,
+    capturedAt: at(minute), overviewMember: '23456', sections: { plusPoints: 'You have no PlusPoints.' } }).record;
+  const withPlusPoints = applyCapture({}, {}, { ...bank(travelBank, 1), credits: { plusPoints: { balance: 40, capturedAt: at(1) } } });
+  const spent = applyCapture(withPlusPoints.records, withPlusPoints.series, noPlusPoints(2)).saved.after.credits.plusPoints;
+  assert.deepEqual([spent.balance, spent.zeroSeenAt, spent.zeroConfirmed], [0, undefined, undefined]);
 });
 
 test('next Premier tier gap', () => {

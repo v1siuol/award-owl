@@ -3,7 +3,11 @@
 // change summary and the export list them without knowing which program they belong to.
 
 import { creditAmount } from './awards.js';
+import { t } from './i18n.js';
 import { programById } from './programs.js';
+
+// A credit's balance as a number: a count (PlusPoints) or money's amount (TravelBank).
+export const balanceAmount = (balance) => (typeof balance === 'number' ? balance : balance?.amount ?? null);
 
 const present = (spec, balance) => (spec.money ? Boolean(balance) : balance != null);
 
@@ -31,6 +35,10 @@ export function balanceChanges(before, after) {
     const old = before?.credits?.[spec.key]?.balance;
     const credit = after.credits?.[spec.key];
     const value = credit?.balance;
+    // A 0 this read showed and the balance did not take yet (store.js mergeRecord).
+    if (credit?.zeroSeenAt && credit.zeroSeenAt === after.capturedAt) {
+      return t('读到 {label} 为 0，和上次不同：下次再读到 0 才更新', { label: spec.changeLabel || spec.label });
+    }
     if (!present(spec, value)) return [];
     const same = spec.money ? value.amount === old?.amount && value.currency === old?.currency : value === old;
     if (same) return [];

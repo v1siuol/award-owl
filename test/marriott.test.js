@@ -68,12 +68,22 @@ test('balance stays within its node and uses the live snapshot when present', ()
   assert.ok(parse(null).warnings.includes('没读到积分余额。'));
 });
 
-test('an empty Awards panel is a valid empty list', () => {
-  const html = fixture('marriott-overview.html').replace(/<div class="nights-wrapper[\s\S]*?<\/div><\/div>\s*/g, '');
-  const r = parseMarriottPage({ html, url: OVERVIEW, today: TODAY }).record;
-  assert.deepEqual(r.awards, []);
-  assert.equal(r.sourcePage, 'awards');
-  assert.equal(r.noAwards, true);
+test("an Awards panel is an empty list only when each of its sections says so", () => {
+  // Two sections as the live panel has them (id="…_body"), with Marriott's empty message, or still without rows.
+  const panel = (free, suite) => fixture('marriott-overview.html').replace(/<div class="nights-wrapper[\s\S]*?<\/div><\/div>\s*/g, '')
+    .replace('<button type="button">Close</button>', `<div id="free-night-awards_body">${free}</div><div id="suite-night-awards_body">${suite}</div><button type="button">Close</button>`);
+  const empty = '<div data-testid="empty-awards-instruction"><p>Members with free night awards see them here.</p></div>';
+  const r = parseMarriottPage({ html: panel(empty, empty), url: OVERVIEW, today: TODAY }).record;
+  assert.deepEqual([r.awards, r.sourcePage, r.noAwards], [[], 'awards', true]);
+
+  // Opened before its rows came in: the list last read stays.
+  const before = applyCapture({}, {}, parseMarriottPage({ html: fixture('marriott-overview.html'), url: OVERVIEW, capturedAt: CAPTURED_AT, today: TODAY }).record);
+  for (const [free, suite] of [['', ''], ['', empty]]) {
+    const loading = parseMarriottPage({ html: panel(free, suite), url: OVERVIEW, capturedAt: '2026-12-01T12:00:00.000Z', today: TODAY }).record;
+    assert.deepEqual([loading.sourcePage, loading.noAwards], ['other', false]);
+    assert.ok(loading.warnings.includes('Awards 面板里的券还没加载出来，券列表保持上次的结果。'));
+    assert.equal(applyCapture(before.records, before.series, loading).saved.after.awards.length, 3);
+  }
 });
 
 test('a signed-out or unrelated Marriott page is rejected', () => {

@@ -91,7 +91,14 @@ function awardsFromModal(source) {
   } else {
     fromLines(htmlToLines(modal)); // markup changed: any "label / Expires: date" pair in the panel
   }
-  return raw;
+  if (raw.length) return raw;
+  // No award in the panel is an empty list only when the panel says so: each of its sections (Free
+  // Night Awards, Suite Night Awards, ...: id="…_body") shows Marriott's empty message
+  // (data-testid="empty-awards-instruction", seen live November 2026). A panel opened before its
+  // rows came in shows neither, and keeps the list last read.
+  const empties = modal.match(new RegExp(ATTR('data-testid', 'empty-awards-instruction').source, 'gi'))?.length ?? 0;
+  const sections = modal.match(/\bid=["'][\w-]+_body["']/gi)?.length ?? 0;
+  return empties && empties >= sections ? [] : null;
 }
 
 /**
@@ -151,7 +158,10 @@ export function parseMarriottPage({ html, url = '', title = '', capturedAt = new
   }
 
   const warnings = [];
-  if (onOverview && !rawAwards) warnings.push(t('没打开 Awards 面板，券列表保持上次的结果。'));
+  if (onOverview && !rawAwards) {
+    warnings.push(ATTR('id', 'gift-cards-modal').test(source) ? t('Awards 面板里的券还没加载出来，券列表保持上次的结果。')
+      : t('没打开 Awards 面板，券列表保持上次的结果。'));
+  }
   if (!onOverview) warnings.push(t('这个页面不是 Marriott 的 My Account 总览页，只更新了会籍和积分。'));
   if (balance == null) warnings.push(t(MARRIOTT_BALANCE_MISSING));
   if (balance != null && !expiresAt) warnings.push(t('没读到积分过期日。'));

@@ -195,7 +195,9 @@ export function parseAlaskaPage({ html, url, capturedAt = new Date().toISOString
     account: withMemberNumber({ memberSuffix, tier, status: null }, memberNumber),
     points: { balance: onWallet ? null : balance, lastActivity: null, expiresAt: null, expiresInferred: false },
     ...(tierProgress && { tierProgress }),
-    ...(walletBalance != null && { credits: { alaskaWallet: { balance: { amount: walletBalance, currency: 'USD' }, capturedAt } } }),
+    // A 0 gets here only with the Wallet's own empty message or its full list (readWallet): it is the page's word.
+    ...(walletBalance != null && { credits: { alaskaWallet: { balance: { amount: walletBalance, currency: 'USD' }, capturedAt,
+      ...(walletBalance === 0 && { zeroConfirmed: true }) } } }),
     awards: awards || [],
     sourcePage: awards ? 'awards' : 'overview',
     noAwards: Boolean(awards) && awards.length === 0,

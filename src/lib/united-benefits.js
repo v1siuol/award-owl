@@ -128,7 +128,7 @@ function datedEntries(lines, type, label, quantityFor) {
 export function readPlusPoints(text, capturedAt) {
   const lines = linesOf(text || '');
   if (lines.some((line) => /^you (?:have|currently have) no PlusPoints\.?$/i.test(line))) {
-    return { balance: 0, entries: [], capturedAt };
+    return { balance: 0, entries: [], capturedAt, zeroConfirmed: true };
   }
   const available = new RegExp(`^(?:available(?: PlusPoints)?|(?:your )?PlusPoints balance)\\s*:?\\s*(?:${count}(?: PlusPoints)?)?$`, 'i');
   const availableAfter = new RegExp(`^${count} PlusPoints available$`, 'i');

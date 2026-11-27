@@ -4,6 +4,8 @@ import { htmlToLines, htmlWithinClass } from './text.js';
 export const UNITED_WALLET_CLASS = 'Wallet-TravelCredit-styles__travelCreditContainer--';
 export const UNITED_TRAVEL_BANK_BALANCE_CLASS = 'MyAccountTravelBank-BalanceSummary-styles__todayBalance--';
 export const UNITED_TRAVEL_BANK_TABLE_CLASS = 'MyAccountTravelBank-BalanceSummary-styles__balanceTable--';
+// My United shows the TravelBank total twice: in the account summary, and on Wallet's TravelBank card.
+export const UNITED_OVERVIEW_TRAVEL_BANK_CLASSES = ['TravelBankComponent__travelBankPoints--', 'MyUnited-TravelBank-styles__travelBankBalance--'];
 
 const FIAT = '(?:USD|CAD|EUR|GBP|AUD|JPY|MXN)';
 const AMOUNT = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)';
@@ -81,13 +83,27 @@ export function readUnitedWalletCredits(source, capturedAt) {
   return { entries: creditEntries(entries), capturedAt };
 }
 
+const moneyWithin = (source, fragment) => {
+  const html = htmlWithinClass(source, fragment);
+  return html == null ? null : htmlToLines(html).map(readMoney).find(Boolean) ?? null;
+};
+
+// A zero balance has no dated amounts: none are kept from before.
+const travelBankCredit = (balance, capturedAt) => ({ balance, capturedAt,
+  ...(balance.amount === 0 && { entries: [], entriesCapturedAt: capturedAt }) });
+
+// The TravelBank total as My United shows it (no expiry rows there), or null when it shows none.
+export function readUnitedOverviewTravelBank(source, capturedAt) {
+  const balance = UNITED_OVERVIEW_TRAVEL_BANK_CLASSES.map((fragment) => moneyWithin(source, fragment)).find(Boolean);
+  return balance ? travelBankCredit(balance, capturedAt) : null;
+}
+
 export function readUnitedTravelBank(source, capturedAt) {
-  const summary = htmlWithinClass(source, UNITED_TRAVEL_BANK_BALANCE_CLASS);
-  const balance = summary == null ? null : htmlToLines(summary).map(readMoney).find(Boolean);
+  const balance = moneyWithin(source, UNITED_TRAVEL_BANK_BALANCE_CLASS);
   if (!balance) return null;
 
-  const credit = { balance, capturedAt };
-  if (balance.amount === 0) return { ...credit, entries: [], entriesCapturedAt: capturedAt };
+  const credit = travelBankCredit(balance, capturedAt);
+  if (balance.amount === 0) return credit;
   const table = htmlWithinClass(source, UNITED_TRAVEL_BANK_TABLE_CLASS);
   if (!table) return credit;
 

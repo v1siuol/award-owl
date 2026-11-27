@@ -247,6 +247,7 @@ export const EN = {
   '没找到可用于推算有效期的 IHG 积分交易。': 'No IHG points activity found to estimate the expiry from.',
   '没识别到任何账户信息。确认已经登录 marriott.com、页面加载完了，再试一次。': "No account details found. Make sure you're signed in to marriott.com and the page has loaded, then try again.",
   '没打开 Awards 面板，券列表保持上次的结果。': "The Awards panel wasn't opened; the award list keeps the last result.",
+  'Awards 面板里的券还没加载出来，券列表保持上次的结果。': "The awards in the Awards panel hadn't loaded, so the award list stays as last read.",
   '这个页面不是 Marriott 的 My Account 总览页，只更新了会籍和积分。': "This page isn't Marriott's My Account overview; only status and points were updated.",
   '没读到积分过期日。': "Couldn't read the points expiry.",
   '没读到会籍（页头{header}）。': "Couldn't read the status (header: {header}).",
@@ -264,6 +265,7 @@ export const EN = {
   'United 页面未显示可读取的 PlusPoints。': "The United page doesn't show PlusPoints that can be read.",
   '请先刷新一次 United，核对 MileagePlus 账号后再同步 TravelBank。': 'Refresh United once to confirm the MileagePlus account before syncing TravelBank.',
   '没读到 TravelBank 余额。': "Couldn't read the TravelBank balance.",
+  'TravelBank 页面还没加载完，这次没读到到期明细；总额按账户总览记。': "The TravelBank page hadn't finished loading, so its expiry details weren't read this time; the total is the one My United shows.",
   '没读到 TravelBank 到期明细。': "Couldn't read the TravelBank expiry details.",
 
   // --- A run's result -------------------------------------------------------------------------
@@ -375,6 +377,7 @@ export const EN = {
   '{label}的变化': ({ label }) => `${label} over time`,
   '读到{label}余额 {n}': ({ label, n }) => `Read ${lower(label)} balance ${n}`,
   '读到{label} 0，和上次不同：下次再读到 0 才更新': ({ label }) => `Read 0 ${lower(label)}, unlike last time: it updates once a read shows 0 again`,
+  '读到 {label} 为 0，和上次不同：下次再读到 0 才更新': 'Read {label} as 0, unlike last time: it updates once a read shows 0 again',
   '{label}到期日': ({ label }) => `${label} expiry`,
   '最后一次{label}活动': ({ label }) => `Last ${lower(label)} activity`,
   '3% 自选类别': '3% choice category',

@@ -140,7 +140,8 @@ async function captureOnce(tabId, source, deadline,
   }
   if (!read?.html && !read?.textMatches) return { ok: false, reason: 'empty', error: t('页面还没加载出内容，稍等再试。') };
 
-  const parsed = program.parse({ ...read, capturedAt: new Date().toISOString(), today: todayISO(), overviewMember, overviewTier, settings,
+  const parsed = program.parse({ ...read, capturedAt: new Date().toISOString(), today: todayISO(), overviewMember, overviewTier,
+    overviewRecord: overview?.record ?? null, settings,
     ...(followCard && { followCard }), ...(cardHome && { cardHome }) });
   const results = (parsed.records ? parsed.records.map((record) => ({ ...parsed, record })) : [parsed])
     .map((item) => capturedRecord({ program, read, parsed: item, source, readOnly, expectedMember }));

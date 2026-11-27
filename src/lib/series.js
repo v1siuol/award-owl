@@ -44,17 +44,20 @@ function extend(spans = [], { v, year }, at, from = at) {
 }
 
 // An account's series with a read added. before / after: the account's record before the read and
-// as mergeRecord left it. A 0 the record has not taken yet (store.js, points.zeroSeenAt) is not
-// written; the read that confirms it starts the 0's span when the first 0 was read.
+// as mergeRecord left it. A 0 the record has not taken yet (store.js: points.zeroSeenAt, or a
+// credit's) is not written; the read that confirms it starts the 0's span when the first 0 was read.
 export function withRead(account, read, before, after) {
   const at = read.capturedAt;
   if (!at) return account;
-  const waitingZero = after?.points?.zeroSeenAt === at;
-  const zeroFrom = read.points?.balance === 0 && after?.points?.balance === 0 ? before?.points?.zeroSeenAt : null;
+  // The points, or a credit's balance (credits[key].zeroSeenAt), each wait the same way.
+  const held = (metric) => (metric === 'points' ? (record) => record?.points
+    : metric.startsWith('credit:') ? (record) => record?.credits?.[metric.slice('credit:'.length)] : () => null);
   let next = account;
   for (const observed of readMetrics(read)) {
-    if (observed.metric === 'points' && waitingZero) continue;
-    const from = observed.metric === 'points' && zeroFrom ? zeroFrom : at;
+    const of = held(observed.metric);
+    if (of(after)?.zeroSeenAt === at) continue;
+    const zeroFrom = observed.v === 0 && of(before)?.zeroSeenAt;
+    const from = zeroFrom || at;
     next = { ...next, [observed.metric]: extend(next?.[observed.metric], observed, at, from) };
   }
   return next;

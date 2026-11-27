@@ -6,7 +6,10 @@
 
 import { compatibleMemberSuffix, memberNumberOf, memberSuffixOf, preferMemberSuffix, withMemberNumber } from './member-suffix.js';
 import { htmlToLines, htmlWithinClass, stripNonContent } from './text.js';
-import { readUnitedTravelBank, readUnitedWalletCredits, UNITED_TRAVEL_BANK_BALANCE_CLASS, UNITED_TRAVEL_BANK_TABLE_CLASS, UNITED_WALLET_CLASS } from './united-credits.js';
+import {
+  readUnitedOverviewTravelBank, readUnitedTravelBank, readUnitedWalletCredits, UNITED_OVERVIEW_TRAVEL_BANK_CLASSES, UNITED_TRAVEL_BANK_BALANCE_CLASS,
+  UNITED_TRAVEL_BANK_TABLE_CLASS, UNITED_WALLET_CLASS,
+} from './united-credits.js';
 import {
   CLUB_PASSES_CLASS, CLUB_PASSES_HEADING, PLUS_POINTS_CLASS, PLUS_POINTS_HEADING, PREMIER_PROGRESS_CLASS, PREMIER_YEAR_CLASS,
   readClubPasses, readPlusPoints, readPremierProgress,
@@ -48,8 +51,8 @@ export const UNITED_SIGNED_IN_SELECTOR = '#loginButton[aria-label^="Hi,"]';
 
 // Everything My United shows that AwardOwl keeps: miles, Wallet credits, PlusPoints, Club passes
 // and Premier progress, besides the member number, status and badge.
-const OVERVIEW_CLASSES = [MEMBER_CLASS, STATUS_CLASS, BADGE_CLASS, MILES_CLASS, UNITED_WALLET_CLASS, PLUS_POINTS_CLASS,
-  CLUB_PASSES_CLASS, PREMIER_PROGRESS_CLASS, PREMIER_YEAR_CLASS];
+const OVERVIEW_CLASSES = [MEMBER_CLASS, STATUS_CLASS, BADGE_CLASS, MILES_CLASS, UNITED_WALLET_CLASS, ...UNITED_OVERVIEW_TRAVEL_BANK_CLASSES,
+  PLUS_POINTS_CLASS, CLUB_PASSES_CLASS, PREMIER_PROGRESS_CLASS, PREMIER_YEAR_CLASS];
 
 export function unitedReadOptions(url) {
   if (isUnitedTravelBankPage(url)) return travelBankRead;
@@ -109,9 +112,12 @@ function readMiles(lines, memberHeader) {
   return amount ? parseMiles(amount[1]) : null;
 }
 
-export function parseUnitedPage({ html, url, title = '', capturedAt = new Date().toISOString(), overviewMember, sections = {} }) {
+// overviewRecord: what this run read on My United, which a TravelBank page still loading contradicts.
+export function parseUnitedPage({ html, url, title = '', capturedAt = new Date().toISOString(), overviewMember, overviewRecord = null, sections = {} }) {
   const source = stripNonContent(html);
-  if (isUnitedTravelBankPage(url)) return parseTravelBankPage(source, url, title, capturedAt, overviewMember);
+  if (isUnitedTravelBankPage(url)) {
+    return parseTravelBankPage(source, url, title, capturedAt, overviewMember, overviewRecord?.credits?.travelBank?.balance);
+  }
   if (isUnitedPlusPointsPage(url)) {
     return parsePlusPointsPage(source, sections.plusPoints, url, title, capturedAt, overviewMember);
   }
@@ -140,6 +146,7 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
   const balance = mileageValue ? parseMiles(mileageValue[1]) : readMiles(lines, Boolean(member || tier));
   const sectionText = (kind, fragment) => sections[kind] || htmlToLines(htmlWithinClass(source, fragment)).join('\n');
   const wallet = readUnitedWalletCredits(source, capturedAt);
+  const travelBank = readUnitedOverviewTravelBank(source, capturedAt);
   const plusPoints = readPlusPoints(sectionText('plusPoints', PLUS_POINTS_CLASS), capturedAt);
   const clubPasses = readClubPasses(sectionText('clubPasses', CLUB_PASSES_CLASS), capturedAt);
   const premierProgress = readPremierProgress(source);
@@ -149,7 +156,7 @@ export function parseUnitedPage({ html, url, title = '', capturedAt = new Date()
   const warnings = member ? [] : [t('没读到 MileagePlus 会员号。')];
   if (balance == null) warnings.push(t('没读到 MileagePlus 里程余额。'));
   if (!wallet) warnings.push(t('Wallet 的旅行额度未能完整读取。'));
-  const credits = { ...(wallet && { wallet }), ...(plusPoints && { plusPoints }), ...(clubPasses && { clubPasses }) };
+  const credits = { ...(wallet && { wallet }), ...(travelBank && { travelBank }), ...(plusPoints && { plusPoints }), ...(clubPasses && { clubPasses }) };
   return {
     ok: true,
     diagnostics: { strategy: 'account-summary' },
@@ -198,13 +205,19 @@ function accountCapture(url, title, capturedAt, member) {
   };
 }
 
-function parseTravelBankPage(source, url, title, capturedAt, member) {
+// overviewBalance: the TravelBank total My United showed in this run, if it showed one.
+function parseTravelBankPage(source, url, title, capturedAt, member, overviewBalance) {
   const travelBank = readUnitedTravelBank(source, capturedAt);
   if (!travelBank && SIGN_IN.test(htmlToLines(source).join(' '))) {
     return { ok: false, reason: 'login-needed', error: t('请先登录 United MileagePlus。') };
   }
   if (!member) return { ok: false, reason: 'missing-member', error: t('请先刷新一次 United，核对 MileagePlus 账号后再同步 TravelBank。') };
   if (!travelBank) return { ok: false, reason: 'missing-balance', error: t('没读到 TravelBank 余额。') };
+  // The page draws $0.00 before its balance arrives. With a balance on My United, that is the page
+  // still loading, not a spent TravelBank: the total from My United stands, and its rows wait.
+  if (travelBank.balance.amount === 0 && overviewBalance?.amount > 0) {
+    return { ok: false, reason: 'not-loaded', error: t('TravelBank 页面还没加载完，这次没读到到期明细；总额按账户总览记。') };
+  }
   return {
     ok: true,
     diagnostics: { strategy: 'travel-bank' },
