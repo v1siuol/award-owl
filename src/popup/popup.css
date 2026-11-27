@@ -404,13 +404,13 @@ button.copy-member:hover { color: var(--accent); }
 button.copy-member.copied { color: var(--ok); }
 button.more { margin-right: -6px; color: var(--muted); }
 button.more[aria-expanded="true"] { color: var(--accent); background: var(--accent-tint); }
-/* Drag handle: in the card's left margin, hidden until the card is hovered or it has focus. */
+/* Drag handle: in the card's left margin, hidden until the card is hovered. */
 .drag-handle {
   position: absolute; left: 0; top: 21px; width: var(--row-x); padding: 0; border-radius: 4px;
   color: var(--faint); font-size: 13px; line-height: 1; text-align: center; cursor: grab; opacity: 0;
   touch-action: none;
 }
-.account:hover .drag-handle, .drag-handle:focus-visible, .account.dragging .drag-handle { opacity: 1; }
+.account:hover .drag-handle, .account.dragging .drag-handle { opacity: 1; }
 .account.dragging { opacity: 0.4; }
 /* While a card is carried: no text selection, and the grabbing hand wherever the pointer is. */
 body.sorting, body.sorting * { user-select: none; cursor: grabbing !important; }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { captureChanges, trackCapture } from '../src/lib/capture-changes.js';
 import { expiryIsFar, firstReminderDays } from '../src/lib/expiry.js';
-import { applyOrder, moveKey, stepKey } from '../src/lib/order.js';
+import { applyOrder, moveKey } from '../src/lib/order.js';
 import { addMonths, calendarSpan, daysBetween, findDate, lastDateIn, spanText, todayISO } from '../src/lib/dates.js';
 import { csvCell, toCSV, toJSON } from '../src/lib/export.js';
 import { dueReminders } from '../src/lib/reminders.js';
@@ -437,9 +437,6 @@ test('the user\'s card order', () => {
   assert.deepEqual(moveKey(order, 'd', 'a'), ['d', 'a', 'b', 'c']);
   assert.deepEqual(moveKey(order, 'a', 'c', true), ['b', 'c', 'a', 'd']);
   assert.deepEqual(moveKey(order, 'b', 'b'), order);
-  assert.deepEqual(stepKey(order, 'c', -1), ['a', 'c', 'b', 'd']);
-  assert.deepEqual(stepKey(order, 'a', -1), order, 'already first');
-  assert.deepEqual(stepKey(order, 'd', 1), order, 'already last');
 });
 
 test('each piece remembers when it was last read', () => {

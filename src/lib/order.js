@@ -16,13 +16,3 @@ export function moveKey(keys, key, target, after = false) {
   const at = rest.indexOf(target) + (after ? 1 : 0);
   return [...rest.slice(0, at), key, ...rest.slice(at)];
 }
-
-// The order after moving `key` one place up (-1) or down (+1).
-export function stepKey(keys, key, step) {
-  const i = keys.indexOf(key);
-  const j = i + step;
-  if (i === -1 || j < 0 || j >= keys.length) return [...keys];
-  const next = [...keys];
-  [next[i], next[j]] = [next[j], next[i]];
-  return next;
-}

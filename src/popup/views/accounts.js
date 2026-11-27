@@ -1,20 +1,18 @@
-// The account cards in the user's own order, by drag and drop or ↑/↓ on a card's handle.
+// The account cards in the user's own order, by dragging a card's handle.
 // Like the theme the order only concerns this popup, so it lives in the popup's localStorage.
 
-import { applyOrder, moveKey, stepKey } from '../../lib/order.js';
+import { applyOrder, moveKey } from '../../lib/order.js';
 import { accountGroupsForDisplay } from '../../lib/store.js';
 import { h, hideTip } from '../dom.js';
 import { render, savedOrder, ui, writePref } from '../ui.js';
 import { accountView, canChooseSections, groupView, sectionsHintDue } from './account.js';
-import { t } from '../../lib/i18n.js';
 
 export const shownGroups = () => accountGroupsForDisplay(applyOrder(ui.dashboard?.accounts || [], savedOrder()));
 const shownKeys = () => shownGroups().map(([first]) => first.accountKey);
-function reorder(order, focusKey) {
+function reorder(order) {
   const groups = new Map(shownGroups().map((group) => [group[0].accountKey, group]));
   writePref('accountOrder', JSON.stringify(order.flatMap((key) => groups.get(key).map((acc) => acc.accountKey))));
   render();
-  if (focusKey) document.querySelector(`.account[data-key="${CSS.escape(focusKey)}"] .drag-handle`)?.focus();
 }
 
 // Scrolls to an account's card (and the award in it, when given) and flashes it, for a line in
@@ -31,10 +29,11 @@ export function revealAccount(accountKey, awardId = null) {
     el.classList.add('flash');
     setTimeout(() => el.classList.remove('flash'), 1600);
   }
-  card.querySelector('.drag-handle, button')?.focus({ preventScroll: true });
+  card.querySelector('button')?.focus({ preventScroll: true });
 }
 
-// Dragging starts only from the handle, so text in a card can still be selected. It runs on
+// Dragging starts only from the handle, so text in a card can still be selected. The handle is a
+// pointer's alone: not a stop for the Tab key, and hidden from screen readers. It runs on
 // pointer events rather than HTML drag and drop: a popup doesn't scroll itself during a native
 // drag, so a card couldn't be carried past what fits on screen. Near the top or bottom edge the
 // page scrolls, faster the closer the pointer gets, and Esc puts the card back.
@@ -108,8 +107,8 @@ function onDragKey(event) {
 }
 
 function dragHandle(key) {
-  return h('button', {
-    type: 'button', class: 'drag-handle', 'aria-label': t('调整顺序：拖动，或按上下方向键'),
+  return h('span', {
+    class: 'drag-handle', 'aria-hidden': 'true',
     onpointerdown: (event) => {
       if (event.button !== 0 || drag) return;
       const handle = event.currentTarget;
@@ -134,12 +133,6 @@ function dragHandle(key) {
     onpointerup: (event) => { if (drag?.pointerId === event.pointerId) endDrag(true); },
     onpointercancel: () => endDrag(false),
     onlostpointercapture: () => endDrag(false), // e.g. the list was redrawn under the drag
-    onkeydown: (event) => {
-      const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-      if (!step) return;
-      event.preventDefault();
-      reorder(stepKey(shownKeys(), key, step), key);
-    },
   }, '⠿');
 }
 

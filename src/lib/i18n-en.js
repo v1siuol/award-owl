@@ -542,7 +542,6 @@ export const EN = {
   '没能复制，请再点一次': "Couldn't copy; click again",
   '没有券': 'No awards',
   '还没读到券。': "Awards haven't been read yet.",
-  '调整顺序：拖动，或按上下方向键': 'Reorder: drag, or press the up and down arrow keys',
   '跳到卡片': 'Go to a card',
   '{name}，有即将到期的项目': '{name}, something expires soon',
 
